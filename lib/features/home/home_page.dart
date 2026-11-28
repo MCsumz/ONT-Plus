@@ -391,7 +391,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 day: entryDay,
                 title: S.of(context).activityLabel,
                 userActivityList: userActivities,
-                onItemLongPressedCallback: onActivityItemLongPressed,
                 onItemTappedCallback: onActivityItemTapped,
                 onSwipeDeleteCallback: (activity) =>
                     _homeBloc.deleteUserActivityItem(activity),
@@ -469,26 +468,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ),
       ],
     );
-  }
-
-  void onActivityItemLongPressed(
-    BuildContext context,
-    UserActivityEntity activityEntity,
-  ) async {
-    final deleteIntake = await showDialog<bool>(
-      context: context,
-      builder: (context) => const DeleteDialog(),
-    );
-
-    if (deleteIntake != null) {
-      await _homeBloc.deleteUserActivityItem(activityEntity);
-      _homeBloc.add(const LoadItemsEvent());
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(S.of(context).itemDeletedSnackbar)),
-        );
-      }
-    }
   }
 
   void onIntakeItemLongPressed(

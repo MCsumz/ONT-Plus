@@ -44,7 +44,7 @@ Everything from OpenNutriTracker 2.7.0, plus:
 - **Your profile, your name** — the Profile tab and title show your profile's name and picture once
   you set them, instead of "You" and a generic icon.
 - **Swipe to delete** — swipe a logged food or activity left and confirm. Replaces dragging it onto
-  the trash bar.
+  the trash bar and the long-press delete.
 - **Log the calories you burned** — when adding an activity, switch its unit from *min* to *kcal*
   (or kJ) and type the figure your watch or machine showed, instead of having it estimated from the
   minutes. It is kept as typed when you edit, copy or share the activity.

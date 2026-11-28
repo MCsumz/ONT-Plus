@@ -5,11 +5,9 @@ import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_activity_entity.dart';
 import 'package:opennutritracker/core/presentation/widgets/activity_vertial_list.dart';
-import 'package:opennutritracker/core/presentation/widgets/copy_or_delete_dialog.dart';
 import 'package:opennutritracker/core/presentation/widgets/macro_nutriments_widget.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/presentation/widgets/empty_hint.dart';
-import 'package:opennutritracker/core/presentation/widgets/delete_dialog.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
 import 'package:opennutritracker/core/utils/custom_icons.dart';
@@ -285,7 +283,10 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                 day: widget.selectedDay,
                 title: S.of(context).activityLabel,
                 userActivityList: widget.userActivities,
-                onItemLongPressedCallback: onActivityItemLongPressed,
+                // Swipe left deletes; long-press only copies a past day's
+                // activity to today.
+                onItemLongPressedCallback:
+                    _showsCurrentDay ? null : onActivityItemLongPressed,
                 onItemTappedCallback: widget.onEditActivity,
                 onCopyActivityCallback:
                     _showsCurrentDay
@@ -495,27 +496,27 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
     BuildContext context,
     UserActivityEntity activityEntity,
   ) async {
-    final day = widget.selectedDay;
-    if (DateUtils.isSameDay(day, widget.currentDay)) {
-      final shouldDelete = await showDialog<bool>(
-        context: context,
-        builder: (context) => const DeleteDialog(),
-      );
-      if (shouldDelete != null) {
-        widget.onDeleteActivity(activityEntity, day);
-      }
-    } else {
-      final copyOrDelete = await showDialog<bool>(
-        context: context,
-        builder: (context) => const CopyOrDeleteDialog(),
-      );
-      if (context.mounted) {
-        if (copyOrDelete == false) {
-          widget.onDeleteActivity(activityEntity, day);
-        } else if (copyOrDelete == true) {
-          widget.onCopyActivity(activityEntity, widget.trackedDayEntity);
-        }
-      }
+    // The entry as listed when it was pressed, should "today" move on
+    // while the dialog is open (#1360).
+    final trackedDay = widget.trackedDayEntity;
+    final copy = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(activityEntity.physicalActivityEntity.getName(context)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(S.of(context).dialogCancelLabel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(S.of(context).dialogCopyLabel),
+          ),
+        ],
+      ),
+    );
+    if (copy == true && context.mounted) {
+      widget.onCopyActivity(activityEntity, trackedDay);
     }
   }
 }

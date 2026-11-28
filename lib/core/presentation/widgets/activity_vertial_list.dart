@@ -17,7 +17,7 @@ class ActivityVerticalList extends StatefulWidget {
   final DateTime day;
   final String title;
   final List<UserActivityEntity> userActivityList;
-  final Function(BuildContext, UserActivityEntity) onItemLongPressedCallback;
+  final Function(BuildContext, UserActivityEntity)? onItemLongPressedCallback;
   final Function(BuildContext, UserActivityEntity)? onItemTappedCallback;
   final Function(bool isDragging)? onItemDragCallback;
   final Function(UserActivityEntity)? onCopyActivityCallback;
@@ -30,7 +30,7 @@ class ActivityVerticalList extends StatefulWidget {
     required this.day,
     required this.title,
     required this.userActivityList,
-    required this.onItemLongPressedCallback,
+    this.onItemLongPressedCallback,
     this.onItemTappedCallback,
     this.onItemDragCallback,
     this.onCopyActivityCallback,

@@ -11,7 +11,8 @@ import 'package:opennutritracker/generated/l10n.dart';
 /// accent icon chip, the activity name and duration, and the burned energy.
 class ActivityCard extends StatelessWidget {
   final UserActivityEntity activityEntity;
-  final Function(BuildContext, UserActivityEntity) onItemLongPressed;
+  /// Null: long-press does nothing (swipe left deletes).
+  final Function(BuildContext, UserActivityEntity)? onItemLongPressed;
   final Function(BuildContext, UserActivityEntity)? onItemTapped;
   final Function(bool isDragging)? onItemDragCallback;
   final bool firstListElement;
@@ -19,7 +20,7 @@ class ActivityCard extends StatelessWidget {
   const ActivityCard({
     super.key,
     required this.activityEntity,
-    required this.onItemLongPressed,
+    this.onItemLongPressed,
     required this.firstListElement,
     this.onItemTapped,
     this.onItemDragCallback,
@@ -45,8 +46,8 @@ class ActivityCard extends StatelessWidget {
           onTap: onItemTapped != null
               ? () => onItemTapped!(context, activityEntity)
               : null,
-          onLongPress: onItemDragCallback == null
-              ? () => onItemLongPressed(context, activityEntity)
+          onLongPress: onItemDragCallback == null && onItemLongPressed != null
+              ? () => onItemLongPressed!(context, activityEntity)
               : null,
           child: AppCard(
             borderRadius: Dimens.radiusM,

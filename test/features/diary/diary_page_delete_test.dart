@@ -304,9 +304,10 @@ void main() {
 
   Future<void> deleteRide(WidgetTester tester) async {
     await tester.ensureVisible(find.byType(ActivityCard));
-    await tester.longPress(find.byType(ActivityCard));
+    // Swiping the activity left asks to confirm the delete, as for foods.
+    await tester.drag(find.byType(ActivityCard), const Offset(-500, 0));
     await settle(tester);
-    await tester.tap(find.text(l10nEn.dialogDeleteLabel.toUpperCase()));
+    await tester.tap(find.text(l10nEn.dialogOKLabel));
     await settle(tester);
   }
 
@@ -405,7 +406,7 @@ void main() {
       await openToday(tester);
 
       await tester.ensureVisible(find.byType(ActivityCard));
-      await tester.longPress(find.byType(ActivityCard));
+      await tester.drag(find.byType(ActivityCard), const Offset(-500, 0));
       await settle(tester);
       await passMidnight(tester);
       await tester.tap(find.text(l10nEn.dialogOKLabel));
