@@ -292,6 +292,9 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                         ? null
                         : (activity) =>
                             widget.onCopyActivity(activity, widget.trackedDayEntity),
+                // Bound to the day listed now: "today" can move on while the
+                // confirm dialog is open (#1360).
+                onSwipeDeleteCallback: _deleteActivityOnShownDay,
               ),
             ],
             // #150 follow-up: a 0% share hides an empty section so OMAD users
@@ -474,6 +477,12 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
 
   bool get _showsCurrentDay =>
       DateUtils.isSameDay(widget.selectedDay, widget.currentDay);
+
+  /// A swiped-away activity is deleted on the day it was listed under.
+  Future<void> Function(UserActivityEntity) get _deleteActivityOnShownDay {
+    final day = widget.selectedDay;
+    return (activity) async => widget.onDeleteActivity(activity, day);
+  }
 
   /// A section's "delete all" deletes on the day it was listed under, so
   /// the callback is bound to that day per build.

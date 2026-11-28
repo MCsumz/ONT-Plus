@@ -243,6 +243,18 @@ class _ImportActivityScannerScreenState
         skipped++;
         continue;
       }
+      // Logged by its energy on the sending phone: that figure, as typed.
+      final kcal = item.kcal;
+      if (kcal != null) {
+        await _activityDetailBloc.persistActivity(
+          kcal.toString(),
+          kcal,
+          activity,
+          today,
+          asEnergy: !activity.isCustom,
+        );
+        continue;
+      }
       final burnedKcal =
           METCalc.getTotalBurnedKcal(user, activity, item.duration);
       await _activityDetailBloc.persistActivity(

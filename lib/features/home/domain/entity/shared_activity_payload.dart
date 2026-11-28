@@ -8,18 +8,30 @@ class SharedActivityParseException implements Exception {
   SharedActivityParseException(this.message);
 }
 
-// Array field order: [code, duration]
+// Array field order: [code, duration] or, for an activity logged by its
+// energy (ONT+), [code, duration, kcal]. Readers that know only the first
+// two ignore the third.
 class SharedActivityItem {
   final String code;
   final double duration;
 
-  const SharedActivityItem({required this.code, required this.duration});
+  /// The kcal the user typed for it, when it was logged by energy.
+  final double? kcal;
+
+  const SharedActivityItem({
+    required this.code,
+    required this.duration,
+    this.kcal,
+  });
 
   factory SharedActivityItem.fromUserActivityEntity(
       UserActivityEntity activity) {
     return SharedActivityItem(
       code: activity.physicalActivityEntity.code,
       duration: activity.duration,
+      kcal: activity.loggedAsEnergy
+          ? (activity.userKcal ?? activity.burnedKcal)
+          : null,
     );
   }
 
@@ -27,10 +39,11 @@ class SharedActivityItem {
     return SharedActivityItem(
       code: a[0] as String,
       duration: (a[1] as num).toDouble(),
+      kcal: a.length > 2 && a[2] is num ? (a[2] as num).toDouble() : null,
     );
   }
 
-  List<dynamic> toArray() => [code, duration];
+  List<dynamic> toArray() => [code, duration, if (kcal != null) kcal];
 }
 
 class SharedActivityPayload {

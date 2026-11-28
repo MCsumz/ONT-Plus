@@ -43,7 +43,13 @@ Everything from OpenNutriTracker 2.7.0, plus:
   not only the weight.
 - **Your profile, your name** — the Profile tab and title show your profile's name and picture once
   you set them, instead of "You" and a generic icon.
-- **Swipe to delete** — swipe a logged food left and confirm. Replaces dragging it onto the trash bar.
+- **Swipe to delete** — swipe a logged food or activity left and confirm. Replaces dragging it onto
+  the trash bar.
+- **Log the calories you burned** — when adding an activity, switch its unit from *min* to *kcal*
+  (or kJ) and type the figure your watch or machine showed, instead of having it estimated from the
+  minutes. It is kept as typed when you edit, copy or share the activity.
+- **Keyboard stays with you** — switch to another app mid-entry and back, and the field you were
+  typing in has its keyboard open again.
 - **Move between meals** — long-press a food and drag it onto Breakfast, Lunch, Dinner or Snack.
   The target section lights up, and the page scrolls while you hold the food near the top or bottom.
   Or use **Move to…** in the food's ⋮ menu. Only the meal changes; the day's totals stay as they are.

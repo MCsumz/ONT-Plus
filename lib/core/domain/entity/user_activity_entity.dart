@@ -23,6 +23,13 @@ class UserActivityEntity extends Equatable {
   /// See `UserActivityDBO.externalId` for how it is used to dedupe.
   final String? externalId;
 
+  /// Logged by the energy burned rather than by minutes: a Custom activity,
+  /// or any other one whose calories were typed in (stored with no
+  /// duration and the typed figure in [userKcal]). Edited in kcal too.
+  bool get loggedAsEnergy =>
+      physicalActivityEntity.isCustom ||
+      (externalId == null && duration <= 0 && userKcal != null);
+
   /// Device-reported energy of an imported workout, before the calorie-credit
   /// multiplier. See `UserActivityDBO.sourceReportedKcal`.
   final double? sourceReportedKcal;

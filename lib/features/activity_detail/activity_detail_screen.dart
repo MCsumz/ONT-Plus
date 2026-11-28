@@ -45,6 +45,23 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
   late double totalQuantity;
   late double totalKcal;
 
+  /// The user chose to type the energy burned (kcal or kJ) instead of the
+  /// minutes; always so for a Custom activity.
+  bool _entersEnergy = false;
+
+  bool get _byEnergy => activityEntity.isCustom || _entersEnergy;
+
+  void _setEntersEnergy(bool value) {
+    if (value == _entersEnergy) return;
+    setState(() {
+      _entersEnergy = value;
+      totalKcal = 0;
+      totalQuantity = 0;
+    });
+    // A minutes figure is not a kcal figure: start the field afresh.
+    quantityTextController.text = '';
+  }
+
   @override
   void initState() {
     _activityDetailBloc = locator<ActivityDetailBloc>();
@@ -100,6 +117,8 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
           quantityTextController: quantityTextController,
           activityEntity: activityEntity,
           activityDetailBloc: _activityDetailBloc,
+          entersEnergy: _entersEnergy,
+          onEnergyModeChanged: _setEntersEnergy,
         ),
       ),
     );
@@ -184,7 +203,7 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
                           // so the leading tilde (which implies an estimate) is
                           // dropped: the figure on screen is exactly what they
                           // typed in.
-                          activityEntity.isCustom
+                          _byEnergy
                               ? EnergyDisplay.formatWithUnit(context, totalKcal)
                               : '~${EnergyDisplay.formatWithUnit(context, totalKcal)}',
                           style: text.headlineSmall?.copyWith(
@@ -195,7 +214,7 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
                         // For Custom activities the duration line would just
                         // mirror the kcal figure, which is confusing — so we
                         // hide it.
-                        if (!activityEntity.isCustom)
+                        if (!_byEnergy)
                           Text(
                             ' / ${totalQuantity.toInt()} ${S.of(context).minuteShortLabel}',
                             style: text.titleMedium?.copyWith(
@@ -226,7 +245,7 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
   /// stays in kcal regardless of the display setting, so toggling units
   /// later just re-renders the same underlying energy.
   double _convertTypedToKcal(double typed) {
-    if (!activityEntity.isCustom) return typed;
+    if (!_byEnergy) return typed;
     final usesKj =
         Provider.of<EnergyUnitProvider>(context, listen: false).usesKilojoules;
     return usesKj ? UnitCalc.kjToKcal(typed) : typed;
@@ -240,11 +259,14 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
       // For custom: the quantity field IS the energy figure; convert it
       // to kcal up front so the bloc only ever sees stored units.
       final quantityInKcal = _convertTypedToKcal(newQuantity);
-      final newTotalKcal = _activityDetailBloc.getTotalKcalBurned(
-        state.userEntity,
-        activityEntity,
-        quantityInKcal,
-      );
+      // Typed as energy: that is the figure, no estimate from minutes.
+      final newTotalKcal = _entersEnergy
+          ? quantityInKcal
+          : _activityDetailBloc.getTotalKcalBurned(
+              state.userEntity,
+              activityEntity,
+              quantityInKcal,
+            );
       setState(() {
         totalQuantity = newQuantity;
         totalKcal = newTotalKcal;
@@ -274,7 +296,7 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
     // here rather than the raw text. Compendium activities pass through
     // unchanged.
     String quantityForBloc = quantityTextController.text;
-    if (activityEntity.isCustom) {
+    if (_byEnergy) {
       try {
         final typed = double.parse(quantityTextController.text);
         final kcal = _convertTypedToKcal(typed);
@@ -290,6 +312,7 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
       totalKcal,
       activityEntity,
       _day,
+      asEnergy: _entersEnergy,
     );
 
     // #70 follow-up: optionally remember the Custom activity as a

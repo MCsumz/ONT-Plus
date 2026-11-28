@@ -110,13 +110,16 @@ class ActivityDetailBloc
     String quantityText,
     double totalKcalBurned,
     PhysicalActivityEntity activityEntity,
-    DateTime day,
-  ) async {
+    DateTime day, {
+    bool asEnergy = false,
+  }) async {
     final parsedQuantity = double.parse(quantityText);
     // Custom activities log the kcal directly: duration is meaningless, so
     // we store 0 there, and `userKcal` records the user's entered value so
     // the edit dialog can prefill it later.
-    final isCustom = activityEntity.isCustom;
+    // [asEnergy]: a compendium activity logged by the kcal the user typed
+    // instead of minutes, stored the way a Custom activity is.
+    final isCustom = activityEntity.isCustom || asEnergy;
     final duration = isCustom ? 0.0 : parsedQuantity;
     final burnedKcal = isCustom ? parsedQuantity : totalKcalBurned;
 

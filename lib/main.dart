@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:logging/logging.dart';
+import 'package:opennutritracker/core/utils/keyboard_resume_restorer.dart';
 import 'package:opennutritracker/core/data/data_source/remote_search_cache_data_source.dart';
 import 'package:opennutritracker/core/data/data_source/user_data_source.dart';
 import 'package:opennutritracker/core/data/repository/config_repository.dart';
@@ -69,6 +70,8 @@ Future<void> _refreshDailyReminder(Locale? locale) =>
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Reopens the keyboard for a field still active after an app switch.
+  KeyboardResumeRestorer.install();
   LoggerConfig.intiLogger();
   await _bootstrapApp();
 }

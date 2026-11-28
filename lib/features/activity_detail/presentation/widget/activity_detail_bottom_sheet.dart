@@ -28,12 +28,19 @@ class ActivityDetailBottomSheet extends StatefulWidget {
   final TextEditingController quantityTextController;
   final ActivityDetailBloc activityDetailBloc;
 
+  /// For a compendium activity: whether the field takes the energy burned
+  /// instead of minutes, and how to switch.
+  final bool entersEnergy;
+  final ValueChanged<bool>? onEnergyModeChanged;
+
   const ActivityDetailBottomSheet({
     super.key,
     required this.onAddButtonPressed,
     required this.quantityTextController,
     required this.activityEntity,
     required this.activityDetailBloc,
+    this.entersEnergy = false,
+    this.onEnergyModeChanged,
   });
 
   @override
@@ -171,6 +178,7 @@ class _ActivityDetailBottomSheetState extends State<ActivityDetailBottomSheet> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = isDark ? AppPalette.dark : AppPalette.light;
     final isCustom = widget.activityEntity.isCustom;
+    final byEnergy = isCustom || widget.entersEnergy;
     // For Custom activities the input field follows the user's Energy
     // unit setting — typing happens in the same unit the rest of the
     // app is showing, with conversion back to the stored kcal handled
@@ -270,14 +278,14 @@ class _ActivityDetailBottomSheetState extends State<ActivityDetailBottomSheet> {
                                 ],
                                 decoration: _fieldDecoration(
                                   context,
-                                  labelText: isCustom
+                                  labelText: byEnergy
                                       ? (usesKj
                                           ? S.of(context).mealEnergyLabel
                                           : S
                                               .of(context)
                                               .customActivityKcalLabel)
                                       : S.of(context).quantityLabel,
-                                  hintText: isCustom
+                                  hintText: byEnergy
                                       ? S.of(context).customActivityKcalHint
                                       : null,
                                 ),
@@ -286,22 +294,37 @@ class _ActivityDetailBottomSheetState extends State<ActivityDetailBottomSheet> {
                           ),
                           const SizedBox(width: Dimens.spacing16),
                           Expanded(
-                            child: DropdownButtonFormField(
-                              itemHeight: null,
-                              decoration: _fieldDecoration(
-                                context,
-                                labelText: S.of(context).unitLabel,
-                              ),
-                              items: <DropdownMenuItem<String>>[
-                                DropdownMenuItem(
-                                  child: Text(
-                                    isCustom
-                                        ? customUnitSuffix
-                                        : S.of(context).minuteShortLabel,
-                                  ),
+                            // Minutes (calories estimated) or the energy
+                            // burned typed in directly; a Custom activity
+                            // only ever takes energy.
+                            child: Semantics(
+                              identifier: 'activity-detail-unit',
+                              child: DropdownButtonFormField<String>(
+                                itemHeight: null,
+                                initialValue: byEnergy ? 'energy' : 'minutes',
+                                key: ValueKey(byEnergy),
+                                decoration: _fieldDecoration(
+                                  context,
+                                  labelText: S.of(context).unitLabel,
                                 ),
-                              ],
-                              onChanged: (Object? value) {},
+                                items: <DropdownMenuItem<String>>[
+                                  if (!isCustom)
+                                    DropdownMenuItem(
+                                      value: 'minutes',
+                                      child: Text(
+                                        S.of(context).minuteShortLabel,
+                                      ),
+                                    ),
+                                  DropdownMenuItem(
+                                    value: 'energy',
+                                    child: Text(customUnitSuffix),
+                                  ),
+                                ],
+                                onChanged: isCustom
+                                    ? null
+                                    : (value) => widget.onEnergyModeChanged
+                                        ?.call(value == 'energy'),
+                              ),
                             ),
                           ),
                         ],

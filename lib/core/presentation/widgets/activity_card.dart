@@ -79,11 +79,14 @@ class ActivityCard extends StatelessWidget {
                         minFontSize: 11,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${activityEntity.duration.toInt()} ${S.of(context).minuteShortLabel}',
-                        style: textTheme.bodySmall?.copyWith(color: palette.textMuted),
-                      ),
+                      // Logged by its calories: there are no minutes to show.
+                      if (activityEntity.duration > 0) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          '${activityEntity.duration.toInt()} ${S.of(context).minuteShortLabel}',
+                          style: textTheme.bodySmall?.copyWith(color: palette.textMuted),
+                        ),
+                      ],
                     ],
                   ),
                 ),

@@ -45,7 +45,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final log = Logger('HomePage');
 
   late HomeBloc _homeBloc;
-  bool _isActivityDragging = false;
 
   @override
   void initState() {
@@ -394,7 +393,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 userActivityList: userActivities,
                 onItemLongPressedCallback: onActivityItemLongPressed,
                 onItemTappedCallback: onActivityItemTapped,
-                onItemDragCallback: onActivityItemDrag,
+                onSwipeDeleteCallback: (activity) =>
+                    _homeBloc.deleteUserActivityItem(activity),
               ),
             // #150 follow-up: a 0% share (e.g. OMAD sets snack to 0) hides an
             // empty section so the home view doesn't carry a header the user
@@ -467,48 +467,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             const SizedBox(height: 48.0),
           ],
         ),
-        Align(
-          alignment: Alignment.bottomCenter,
-          child: Visibility(
-            visible: _isActivityDragging,
-            child: SizedBox(
-              height: 70,
-              // Food entries are deleted by swiping left; only activities
-              // still drop here to be deleted.
-              child: DragTarget<UserActivityEntity>(
-                onAcceptWithDetails: (data) {
-                  _confirmDeleteActivity(context, data.data);
-                },
-                onLeave: (data) {
-                  setState(() {
-                    _isActivityDragging = false;
-                  });
-                },
-                builder: (context, candidateData, rejectedData) {
-                  return Container(
-                    margin: const EdgeInsets.fromLTRB(
-                      Dimens.spacing16,
-                      0,
-                      Dimens.spacing16,
-                      Dimens.spacing12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.error,
-                      borderRadius: Dimens.borderRadiusL,
-                    ),
-                    child: Center(
-                      child: Icon(
-                        Icons.delete_rounded,
-                        size: 32,
-                        color: Theme.of(context).colorScheme.onError,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-        ),
       ],
     );
   }
@@ -553,14 +511,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         );
       }
     }
-  }
-
-  void onActivityItemDrag(bool isDragging) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      setState(() {
-        _isActivityDragging = isDragging;
-      });
-    });
   }
 
   void onActivityItemTapped(
@@ -612,23 +562,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   ) async {
     await _homeBloc.deleteIntakeItem(intake);
     _homeBloc.add(const LoadItemsEvent());
-  }
-
-  void _confirmDeleteActivity(
-    BuildContext context,
-    UserActivityEntity activity,
-  ) async {
-    final delete = await showDialog<bool>(
-      context: context,
-      builder: (context) => const DeleteDialog(),
-    );
-    if (delete == true) {
-      await _homeBloc.deleteUserActivityItem(activity);
-      _homeBloc.add(const LoadItemsEvent());
-    }
-    setState(() {
-      _isActivityDragging = false;
-    });
   }
 
   /// Show disclaimer dialog after build method

@@ -18,7 +18,8 @@ class _EditActivityDialogState extends State<EditActivityDialog> {
   late TextEditingController _quantityController;
   bool _didSeed = false;
 
-  bool get _isCustom => widget.activityEntity.physicalActivityEntity.isCustom;
+  /// Edited in kcal (or kJ) when it was logged that way.
+  bool get _isCustom => widget.activityEntity.loggedAsEnergy;
 
   @override
   void initState() {

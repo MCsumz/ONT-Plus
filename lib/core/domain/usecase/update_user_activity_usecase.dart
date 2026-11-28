@@ -27,7 +27,7 @@ class UpdateUserActivityUsecase {
     UserActivityEntity activity,
     double newValue,
   ) async {
-    if (activity.physicalActivityEntity.isCustom) {
+    if (activity.loggedAsEnergy) {
       return _userActivityRepository.updateUserActivity(
         activity.id,
         0.0,

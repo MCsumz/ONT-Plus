@@ -279,7 +279,9 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     TrackedDayEntity? trackedDayEntity,
   ) async {
     final activity = userActivityEntity.physicalActivityEntity;
-    if (activity.isCustom) {
+    // Logged by its energy (a Custom activity, or calories typed in): the
+    // copy keeps that figure; a minutes estimate would come out as zero.
+    if (userActivityEntity.loggedAsEnergy) {
       // Custom activities (#70) store the user-entered kcal directly — the
       // MET formula would just return zero for them, so we pass the saved
       // kcal figure through unchanged so a copied entry keeps its calories.
@@ -290,6 +292,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
         kcal,
         activity,
         DateTime.now(),
+        asEnergy: !activity.isCustom,
       );
     } else {
       final user = await locator<GetUserUsecase>().getUserData();
