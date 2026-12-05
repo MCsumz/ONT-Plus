@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:logging/logging.dart';
 import 'package:opennutritracker/core/utils/user_image_storage.dart';
 import 'package:opennutritracker/core/utils/image_decode_size.dart';
@@ -16,6 +17,7 @@ import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
+import 'package:opennutritracker/core/utils/id_generator.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/demo/unsplash_attribution.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
@@ -37,6 +39,12 @@ import 'package:opennutritracker/generated/l10n.dart';
 
 class MealDetailScreen extends StatefulWidget {
   const MealDetailScreen({super.key});
+
+  /// Takes or picks a photo for a logged entry and stores it under
+  /// [ownerId]; completes with its relative path, or null when the user
+  /// backed out. Swapped in tests, which have no camera.
+  @visibleForTesting
+  static EntryPhotoPicker pickEntryPhoto = _pickAndStoreEntryPhoto;
 
   @override
   State<MealDetailScreen> createState() => _MealDetailScreenState();
@@ -65,6 +73,16 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
   /// pre-filled with that entry, and the button saves the change back
   /// instead of logging the food again.
   IntakeEntity? _editingIntake;
+
+  /// The logged entry's photo as it stands in the editor: the one it was
+  /// logged with until the user adds, replaces or removes it.
+  String? _entryPhoto;
+
+  /// Photos stored while this editor was open, and the one that was saved
+  /// with the entry, if any; the rest are deleted when the screen closes.
+  final List<String> _pickedPhotos = [];
+  String? _savedPhoto;
+  bool _pickingPhoto = false;
   bool _showMicronutrients = false;
   // #1126: preloaded from `ConfigEntity.defaultToRawFoodUnits`. False keeps
   // the pre-existing "serving wins whenever one exists" default; true
@@ -108,6 +126,11 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
 
   @override
   void dispose() {
+    // Photos picked here and not saved with the entry (backed out, or
+    // replaced again before saving) would otherwise stay on the phone.
+    for (final photo in _pickedPhotos) {
+      if (photo != _savedPhoto) UserImageStorage.delete(photo);
+    }
     _scrollController.removeListener(_handleScroll);
     _scrollController.dispose();
     quantityTextController.dispose();
@@ -161,6 +184,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
       _usesImperialUnits = args.usesImperialUnits;
       _logTray = args.logTray;
       _editingIntake = args.editingIntake;
+      _entryPhoto = args.editingIntake?.meal.localImagePath;
       _argumentsRead = true;
 
       // Thin OFF search results get hydrated to the full product record
@@ -331,6 +355,9 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
     final editing = _editingIntake;
     if (editing == null) return;
     final state = _mealDetailBloc.state;
+    final photo = _entryPhoto;
+    final photoChanged = photo != editing.meal.localImagePath;
+    if (photoChanged) _savedPhoto = photo;
     final unchanged =
         quantityTextController.text == _initialQuantity &&
         state.selectedUnit == _initialUnit;
@@ -341,6 +368,84 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
             : double.parse(state.totalQuantityConverted.replaceAll(',', '.')),
         unit: unchanged ? editing.unit : state.selectedUnit,
         type: type,
+        photoChanged: photoChanged,
+        localImagePath: photo,
+      ),
+    );
+  }
+
+  /// Takes or picks a new photo for the entry being edited. A fresh file
+  /// name every time, so a phone that already has the old picture still
+  /// receives the new one through phone sync.
+  Future<void> _pickEntryPhoto(ImageSource source) async {
+    final editing = _editingIntake;
+    if (editing == null || _pickingPhoto) return;
+    setState(() => _pickingPhoto = true);
+    try {
+      final stored = await MealDetailScreen.pickEntryPhoto(
+        source,
+        'entry_${editing.id}_${IdGenerator.getUniqueID()}',
+      );
+      if (stored == null) return;
+      _pickedPhotos.add(stored);
+      if (mounted) setState(() => _entryPhoto = stored);
+    } catch (e, st) {
+      log.warning('Entry photo failed', e, st);
+    } finally {
+      if (mounted) setState(() => _pickingPhoto = false);
+    }
+  }
+
+  /// Takes the photo off the entry. The file itself goes only when this
+  /// editor made it: a photo the entry came with may be shared with a copy
+  /// of the entry or with the custom food it was logged from.
+  void _removeEntryPhoto() {
+    final photo = _entryPhoto;
+    if (photo == null) return;
+    setState(() => _entryPhoto = null);
+    if (_pickedPhotos.remove(photo)) UserImageStorage.delete(photo);
+  }
+
+  /// Add, replace or remove the logged entry's photo, below the picture.
+  Widget _buildEntryPhotoRow(BuildContext context) {
+    final s = S.of(context);
+    final hasPhoto = _entryPhoto != null;
+    return Padding(
+      padding: const EdgeInsets.only(top: Dimens.spacing8),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: Dimens.spacing8,
+        children: [
+          Semantics(
+            identifier: 'meal-detail-entry-take-photo',
+            child: TextButton.icon(
+              onPressed: _pickingPhoto
+                  ? null
+                  : () => _pickEntryPhoto(ImageSource.camera),
+              icon: const Icon(Icons.photo_camera_outlined),
+              label: Text(s.mealImageTakePhoto),
+            ),
+          ),
+          Semantics(
+            identifier: 'meal-detail-entry-choose-photo',
+            child: TextButton.icon(
+              onPressed: _pickingPhoto
+                  ? null
+                  : () => _pickEntryPhoto(ImageSource.gallery),
+              icon: const Icon(Icons.photo_library_outlined),
+              label: Text(s.mealImagePickFromGallery),
+            ),
+          ),
+          if (hasPhoto)
+            Semantics(
+              identifier: 'meal-detail-entry-remove-photo',
+              child: TextButton.icon(
+                onPressed: _pickingPhoto ? null : _removeEntryPhoto,
+                icon: const Icon(Icons.delete_outline_rounded),
+                label: Text(s.mealImageRemove),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -523,8 +628,11 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                 borderRadius: BorderRadius.circular(80),
                 // A photo taken on the phone (Quick add, a custom food) is
                 // shown from the phone; others come from the food database.
-                child: meal.localImagePath != null
-                    ? _LocalMealPhoto(relativePath: meal.localImagePath!)
+                child: _shownLocalPhoto != null
+                    ? _LocalMealPhoto(
+                        key: ValueKey(_shownLocalPhoto),
+                        relativePath: _shownLocalPhoto!,
+                      )
                     : GestureDetector(
                         child: Hero(
                           tag: ImageFullScreen.fullScreenHeroTag,
@@ -552,6 +660,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                       ),
               ),
             ),
+            if (_editingIntake != null) _buildEntryPhotoRow(context),
             UnsplashCreditLine(imageUrl: meal.mainImageUrl),
             Padding(
               padding: const EdgeInsets.all(16.0),
@@ -642,6 +751,11 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
     );
   }
 
+  /// The photo stored on the phone to show at the top: while editing a
+  /// logged entry, the entry's photo as edited so far.
+  String? get _shownLocalPhoto =>
+      _editingIntake != null ? _entryPhoto : meal.localImagePath;
+
   void onQuantityOrUnitChanged(String? quantityString, String? unit) {
     if (quantityString == null || unit == null) {
       return;
@@ -682,17 +796,44 @@ class LoggedIntakeEdit {
   final String unit;
   final IntakeTypeEntity type;
 
+  /// True when a photo was added to the entry, replaced or removed; then
+  /// [localImagePath] is the entry's photo from now on, null for none.
+  final bool photoChanged;
+  final String? localImagePath;
+
   const LoggedIntakeEdit({
     required this.amount,
     required this.unit,
     required this.type,
+    this.photoChanged = false,
+    this.localImagePath,
   });
 
   Map<String, dynamic> toUpdateFields() => {
     'amount': amount,
     'unit': unit,
     'type': IntakeTypeDBO.fromIntakeTypeEntity(type),
+    if (photoChanged) 'localImagePath': localImagePath,
   };
+}
+
+/// See [MealDetailScreen.pickEntryPhoto].
+typedef EntryPhotoPicker =
+    Future<String?> Function(ImageSource source, String ownerId);
+
+/// The camera or gallery, then stored and compressed like a Quick add or
+/// custom food photo.
+Future<String?> _pickAndStoreEntryPhoto(
+  ImageSource source,
+  String ownerId,
+) async {
+  final picked = await ImagePicker().pickImage(source: source);
+  if (picked == null) return null;
+  return UserImageStorage.importFrom(
+    kind: UserImageKind.meal,
+    ownerId: ownerId,
+    sourcePath: picked.path,
+  );
 }
 
 /// Opens [intake] in the food detail screen to change its amount, unit and
@@ -745,7 +886,7 @@ class MealDetailScreenArguments {
 class _LocalMealPhoto extends StatefulWidget {
   final String relativePath;
 
-  const _LocalMealPhoto({required this.relativePath});
+  const _LocalMealPhoto({super.key, required this.relativePath});
 
   @override
   State<_LocalMealPhoto> createState() => _LocalMealPhotoState();

@@ -143,6 +143,29 @@ class MealDBO extends HiveObject {
         dataVersion: currentDataVersion,
       );
 
+  /// This row with a different photo of its own, or none; everything else
+  /// is kept as it is, the data version included.
+  MealDBO withLocalImagePath(String? path) => MealDBO(
+        code: code,
+        name: name,
+        brands: brands,
+        thumbnailImageUrl: thumbnailImageUrl,
+        mainImageUrl: mainImageUrl,
+        url: url,
+        mealQuantity: mealQuantity,
+        mealUnit: mealUnit,
+        servingQuantity: servingQuantity,
+        servingUnit: servingUnit,
+        servingSize: servingSize,
+        nutriments: nutriments,
+        source: source,
+        localImagePath: path,
+        detailed: detailed,
+        backendSource: backendSource,
+        machineTranslatedName: machineTranslatedName,
+        dataVersion: dataVersion,
+      );
+
   factory MealDBO.fromJson(Map<String, dynamic> json) =>
       _$MealDBOFromJson(json);
 

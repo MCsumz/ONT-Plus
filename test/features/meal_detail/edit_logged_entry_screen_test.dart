@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:opennutritracker/core/data/data_source/remote_search_cache_data_source.dart';
 import 'package:opennutritracker/core/data/dbo/meal_dbo.dart';
 import 'package:opennutritracker/core/domain/entity/app_theme_entity.dart';
@@ -27,6 +30,8 @@ import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart'
 import 'package:opennutritracker/features/meal_detail/meal_detail_screen.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 import 'package:opennutritracker/generated/l10n.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:provider/provider.dart';
 import '../../helpers/fake_favourites.dart';
 
@@ -45,7 +50,7 @@ const _nutriments = MealNutrimentsEntity(
   fiber100: 1,
 );
 
-MealEntity _solidWithServing() => MealEntity(
+MealEntity _solidWithServing({String? photo}) => MealEntity(
       code: 'edit-entry-solid',
       name: 'Oat bar',
       url: null,
@@ -56,22 +61,52 @@ MealEntity _solidWithServing() => MealEntity(
       servingSize: '30 g',
       nutriments: _nutriments,
       source: MealSourceEntity.custom,
+      localImagePath: photo,
     );
 
-IntakeEntity _logged({required double amount, required String unit}) =>
+IntakeEntity _logged({
+  required double amount,
+  required String unit,
+  String? photo,
+}) =>
     IntakeEntity(
       id: 'entry-1',
       unit: unit,
       amount: amount,
       type: IntakeTypeEntity.breakfast,
-      meal: _solidWithServing(),
+      meal: _solidWithServing(photo: photo),
       dateTime: DateTime(2026, 9, 14, 8),
     );
 
+class _FakePathProvider extends PathProviderPlatform
+    with MockPlatformInterfaceMixin {
+  _FakePathProvider(this.documentsPath);
+
+  final String documentsPath;
+
+  @override
+  Future<String?> getApplicationDocumentsPath() async => documentsPath;
+}
+
 void main() {
   final getIt = GetIt.instance;
+  late Directory documents;
+  late List<(ImageSource, String)> photoRequests;
 
   setUp(() {
+    documents = Directory.systemTemp.createTempSync('ont_entry_photo_');
+    PathProviderPlatform.instance = _FakePathProvider(documents.path);
+    photoRequests = [];
+    // No camera in a test: a "photo" is a file written where the real
+    // picker would store it.
+    MealDetailScreen.pickEntryPhoto = (source, ownerId) async {
+      photoRequests.add((source, ownerId));
+      final relative = 'meal_images/$ownerId.webp';
+      File('${documents.path}/$relative')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync([1, 2, 3]);
+      return relative;
+    };
     getIt.registerLazySingleton<MealDetailBloc>(
       () => MealDetailBloc(
         _FakeAddIntakeUsecase(),
@@ -99,6 +134,7 @@ void main() {
 
   tearDown(() async {
     await getIt.reset();
+    if (documents.existsSync()) documents.deleteSync(recursive: true);
   });
 
   /// Opens [entry] for editing from a host page, as Home and the Diary do,
@@ -224,6 +260,174 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(result(), isNull);
+  });
+
+  group('photo', () {
+    Finder takePhoto() => find.text(l10nEn.mealImageTakePhoto);
+    Finder choosePhoto() => find.text(l10nEn.mealImagePickFromGallery);
+    Finder removePhoto() => find.text(l10nEn.mealImageRemove);
+
+    Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    /// Lets the editor's own file work (deleting photos it made) finish.
+    /// The file calls finish on the real clock and resume on the test's,
+    /// so the two take turns.
+    Future<void> settleFiles(WidgetTester tester) async {
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+    }
+
+    testWidgets('an entry without a photo offers to add one', (tester) async {
+      await openEditor(tester, _logged(amount: 60, unit: 'g'));
+
+      expect(takePhoto(), findsOneWidget);
+      expect(choosePhoto(), findsOneWidget);
+      expect(removePhoto(), findsNothing);
+    });
+
+    testWidgets('a photo taken in the editor is saved with the entry', (
+      tester,
+    ) async {
+      final result = await openEditor(tester, _logged(amount: 60, unit: 'g'));
+
+      await tapVisible(tester, takePhoto());
+      expect(photoRequests.single.$1, ImageSource.camera);
+      expect(photoRequests.single.$2, startsWith('entry_entry-1_'));
+      expect(removePhoto(), findsOneWidget);
+      await save(tester);
+      await settleFiles(tester);
+
+      final edit = result()!;
+      final path = 'meal_images/${photoRequests.single.$2}.webp';
+      expect(edit.photoChanged, isTrue);
+      expect(edit.localImagePath, path);
+      expect(edit.toUpdateFields()['localImagePath'], path);
+      expect(edit.amount, 60, reason: 'the amount is left as it was');
+      expect(
+        File('${documents.path}/$path').existsSync(),
+        isTrue,
+        reason: 'the saved photo stays on the phone',
+      );
+    });
+
+    testWidgets('a quick add photo can be replaced from the gallery', (
+      tester,
+    ) async {
+      final result = await openEditor(
+        tester,
+        _logged(amount: 60, unit: 'g', photo: 'meal_images/quick-1.webp'),
+      );
+
+      expect(removePhoto(), findsOneWidget);
+      await tapVisible(tester, choosePhoto());
+      await save(tester);
+
+      final edit = result()!;
+      expect(photoRequests.single.$1, ImageSource.gallery);
+      expect(edit.photoChanged, isTrue);
+      expect(edit.localImagePath, 'meal_images/${photoRequests.single.$2}.webp');
+    });
+
+    testWidgets('removing the photo saves the entry without one', (
+      tester,
+    ) async {
+      final result = await openEditor(
+        tester,
+        _logged(amount: 60, unit: 'g', photo: 'meal_images/quick-1.webp'),
+      );
+
+      await tapVisible(tester, removePhoto());
+      expect(removePhoto(), findsNothing);
+      await save(tester);
+
+      final edit = result()!;
+      expect(edit.photoChanged, isTrue);
+      expect(edit.localImagePath, isNull);
+      expect(edit.toUpdateFields().containsKey('localImagePath'), isTrue);
+      expect(edit.toUpdateFields()['localImagePath'], isNull);
+    });
+
+    testWidgets('saving without touching the photo leaves it out of the edit', (
+      tester,
+    ) async {
+      final result = await openEditor(
+        tester,
+        _logged(amount: 60, unit: 'g', photo: 'meal_images/quick-1.webp'),
+      );
+
+      await save(tester);
+
+      final edit = result()!;
+      expect(edit.photoChanged, isFalse);
+      expect(edit.toUpdateFields().containsKey('localImagePath'), isFalse);
+    });
+
+    testWidgets('a photo taken and then backed out of is deleted', (
+      tester,
+    ) async {
+      final result = await openEditor(tester, _logged(amount: 60, unit: 'g'));
+
+      await tapVisible(tester, takePhoto());
+      final file = File(
+        '${documents.path}/meal_images/${photoRequests.single.$2}.webp',
+      );
+      expect(file.existsSync(), isTrue);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await settleFiles(tester);
+
+      expect(result(), isNull);
+      expect(file.existsSync(), isFalse);
+    });
+
+    testWidgets('a photo replaced before saving is deleted, the kept one not', (
+      tester,
+    ) async {
+      final result = await openEditor(tester, _logged(amount: 60, unit: 'g'));
+
+      await tapVisible(tester, takePhoto());
+      await tapVisible(tester, choosePhoto());
+      await save(tester);
+      await settleFiles(tester);
+
+      final first = File(
+        '${documents.path}/meal_images/${photoRequests[0].$2}.webp',
+      );
+      final second = File(
+        '${documents.path}/meal_images/${photoRequests[1].$2}.webp',
+      );
+      expect(result()!.localImagePath, 'meal_images/${photoRequests[1].$2}.webp');
+      expect(first.existsSync(), isFalse);
+      expect(second.existsSync(), isTrue);
+    });
+
+    testWidgets("removing the entry's original photo keeps its file", (
+      tester,
+    ) async {
+      // It may belong to a copy of the entry or to the custom food.
+      final original = File('${documents.path}/meal_images/quick-1.webp')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync([1]);
+      await openEditor(
+        tester,
+        _logged(amount: 60, unit: 'g', photo: 'meal_images/quick-1.webp'),
+      );
+
+      await tapVisible(tester, removePhoto());
+      await save(tester);
+      await settleFiles(tester);
+
+      expect(original.existsSync(), isTrue);
+    });
   });
 }
 

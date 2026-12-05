@@ -99,6 +99,13 @@ class IntakeDataSource {
       copy.value.type = fields['type'] ?? copy.value.type;
       // An edit from the detail screen can re-pick the unit with the amount.
       copy.value.unit = fields['unit'] ?? copy.value.unit;
+      // A photo added to (or taken off) the entry after it was logged; the
+      // key is present only when the photo changed, null removing it.
+      if (fields.containsKey('localImagePath')) {
+        copy.value.meal = copy.value.meal.withLocalImagePath(
+          fields['localImagePath'] as String?,
+        );
+      }
     }
     await _intakeBox.putAll({for (final copy in copies) copy.key: copy.value});
     return _intakeBox.get(copies.first.key);
