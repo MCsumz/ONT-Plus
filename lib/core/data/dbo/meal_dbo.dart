@@ -145,7 +145,16 @@ class MealDBO extends HiveObject {
 
   /// This row with a different photo of its own, or none; everything else
   /// is kept as it is, the data version included.
-  MealDBO withLocalImagePath(String? path) => MealDBO(
+  MealDBO withLocalImagePath(String? path) =>
+      _copy(name: name, localImagePath: path);
+
+  /// This row under another name, as a Quick add entry renamed after it
+  /// was logged; everything else is kept as it is.
+  MealDBO withName(String newName) =>
+      _copy(name: newName, localImagePath: localImagePath);
+
+  MealDBO _copy({required String? name, required String? localImagePath}) =>
+      MealDBO(
         code: code,
         name: name,
         brands: brands,
@@ -159,7 +168,7 @@ class MealDBO extends HiveObject {
         servingSize: servingSize,
         nutriments: nutriments,
         source: source,
-        localImagePath: path,
+        localImagePath: localImagePath,
         detailed: detailed,
         backendSource: backendSource,
         machineTranslatedName: machineTranslatedName,

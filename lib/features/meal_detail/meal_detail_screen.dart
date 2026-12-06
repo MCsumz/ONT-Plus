@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:logging/logging.dart';
+import 'package:opennutritracker/core/data/data_source/custom_meal_data_source.dart';
 import 'package:opennutritracker/core/utils/user_image_storage.dart';
 import 'package:opennutritracker/core/utils/image_decode_size.dart';
 import 'package:opennutritracker/core/data/dbo/intake_type_dbo.dart';
@@ -83,6 +84,11 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
   final List<String> _pickedPhotos = [];
   String? _savedPhoto;
   bool _pickingPhoto = false;
+
+  /// The entry's name while editing a Quick add entry, which (unlike a
+  /// food from a database or the custom food library) has no other place
+  /// its name comes from; null when the name is not editable.
+  TextEditingController? _nameController;
   bool _showMicronutrients = false;
   // #1126: preloaded from `ConfigEntity.defaultToRawFoodUnits`. False keeps
   // the pre-existing "serving wins whenever one exists" default; true
@@ -134,6 +140,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
     _scrollController.removeListener(_handleScroll);
     _scrollController.dispose();
     quantityTextController.dispose();
+    _nameController?.dispose();
     super.dispose();
   }
 
@@ -185,6 +192,11 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
       _logTray = args.logTray;
       _editingIntake = args.editingIntake;
       _entryPhoto = args.editingIntake?.meal.localImagePath;
+      if (args.editingIntake != null && args.canRename) {
+        _nameController = TextEditingController(
+          text: args.editingIntake!.meal.name ?? '',
+        );
+      }
       _argumentsRead = true;
 
       // Thin OFF search results get hydrated to the full product record
@@ -358,6 +370,14 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
     final photo = _entryPhoto;
     final photoChanged = photo != editing.meal.localImagePath;
     if (photoChanged) _savedPhoto = photo;
+    // Cleared, it falls back to the name Quick add gives an untitled entry.
+    final nameController = _nameController;
+    String? name;
+    if (nameController != null) {
+      final typed = nameController.text.trim();
+      final newName = typed.isEmpty ? S.of(context).quickAddDefaultName : typed;
+      if (newName != editing.meal.name) name = newName;
+    }
     final unchanged =
         quantityTextController.text == _initialQuantity &&
         state.selectedUnit == _initialUnit;
@@ -370,6 +390,33 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
         type: type,
         photoChanged: photoChanged,
         localImagePath: photo,
+        name: name,
+      ),
+    );
+  }
+
+  /// The Quick add entry's name, editable as it was when it was added.
+  Widget _buildEntryNameField(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        Dimens.spacing16,
+        Dimens.spacing8,
+        Dimens.spacing16,
+        0,
+      ),
+      child: Semantics(
+        identifier: 'meal-detail-entry-name',
+        child: TextField(
+          controller: _nameController,
+          textCapitalization: TextCapitalization.sentences,
+          textInputAction: TextInputAction.done,
+          decoration: InputDecoration(
+            labelText: S.of(context).quickAddTitleHint,
+            hintText: S.of(context).quickAddDefaultName,
+            border: const OutlineInputBorder(),
+            prefixIcon: const Icon(Icons.edit_outlined),
+          ),
+        ),
       ),
     );
   }
@@ -661,6 +708,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
               ),
             ),
             if (_editingIntake != null) _buildEntryPhotoRow(context),
+            if (_nameController != null) _buildEntryNameField(context),
             UnsplashCreditLine(imageUrl: meal.mainImageUrl),
             Padding(
               padding: const EdgeInsets.all(16.0),
@@ -796,6 +844,9 @@ class LoggedIntakeEdit {
   final String unit;
   final IntakeTypeEntity type;
 
+  /// The entry's new name, when a Quick add entry was renamed.
+  final String? name;
+
   /// True when a photo was added to the entry, replaced or removed; then
   /// [localImagePath] is the entry's photo from now on, null for none.
   final bool photoChanged;
@@ -807,6 +858,7 @@ class LoggedIntakeEdit {
     required this.type,
     this.photoChanged = false,
     this.localImagePath,
+    this.name,
   });
 
   Map<String, dynamic> toUpdateFields() => {
@@ -814,6 +866,7 @@ class LoggedIntakeEdit {
     'unit': unit,
     'type': IntakeTypeDBO.fromIntakeTypeEntity(type),
     if (photoChanged) 'localImagePath': localImagePath,
+    if (name != null) 'name': name,
   };
 }
 
@@ -854,9 +907,23 @@ Future<LoggedIntakeEdit?> openLoggedIntakeEditor(
       day,
       usesImperialUnits,
       editingIntake: intake,
+      canRename: isQuickAddEntry(intake),
     ),
   );
   return result is LoggedIntakeEdit ? result : null;
+}
+
+/// True for an entry made with Quick add: a food of the user's own that is
+/// not in the custom food library. Such an entry's name is its own, so it
+/// can be changed on the entry; a library food's name is changed in the
+/// library, which renames its entries with it.
+bool isQuickAddEntry(IntakeEntity intake) {
+  final meal = intake.meal;
+  if (meal.source != MealSourceEntity.custom) return false;
+  if (!locator.isRegistered<CustomMealDataSource>()) return true;
+  return !locator<CustomMealDataSource>().getAllCustomMeals().any(
+    (food) => food.code == meal.code,
+  );
 }
 
 class MealDetailScreenArguments {
@@ -872,6 +939,9 @@ class MealDetailScreenArguments {
   /// A logged entry to edit rather than a food to log.
   final IntakeEntity? editingIntake;
 
+  /// Whether the entry's name can be changed (see [isQuickAddEntry]).
+  final bool canRename;
+
   MealDetailScreenArguments(
     this.mealEntity,
     this.intakeTypeEntity,
@@ -879,6 +949,7 @@ class MealDetailScreenArguments {
     this.usesImperialUnits, {
     this.logTray,
     this.editingIntake,
+    this.canRename = false,
   });
 }
 

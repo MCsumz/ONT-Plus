@@ -5,6 +5,7 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:opennutritracker/core/data/data_source/custom_meal_data_source.dart';
 import 'package:opennutritracker/core/data/data_source/remote_search_cache_data_source.dart';
 import 'package:opennutritracker/core/data/dbo/meal_dbo.dart';
 import 'package:opennutritracker/core/domain/entity/app_theme_entity.dart';
@@ -50,7 +51,10 @@ const _nutriments = MealNutrimentsEntity(
   fiber100: 1,
 );
 
-MealEntity _solidWithServing({String? photo}) => MealEntity(
+MealEntity _solidWithServing({
+  String? photo,
+  MealSourceEntity source = MealSourceEntity.custom,
+}) => MealEntity(
       code: 'edit-entry-solid',
       name: 'Oat bar',
       url: null,
@@ -60,7 +64,7 @@ MealEntity _solidWithServing({String? photo}) => MealEntity(
       servingUnit: 'g',
       servingSize: '30 g',
       nutriments: _nutriments,
-      source: MealSourceEntity.custom,
+      source: source,
       localImagePath: photo,
     );
 
@@ -68,13 +72,14 @@ IntakeEntity _logged({
   required double amount,
   required String unit,
   String? photo,
+  MealSourceEntity source = MealSourceEntity.custom,
 }) =>
     IntakeEntity(
       id: 'entry-1',
       unit: unit,
       amount: amount,
       type: IntakeTypeEntity.breakfast,
-      meal: _solidWithServing(photo: photo),
+      meal: _solidWithServing(photo: photo, source: source),
       dateTime: DateTime(2026, 9, 14, 8),
     );
 
@@ -262,6 +267,87 @@ void main() {
     expect(result(), isNull);
   });
 
+  group('name', () {
+    Finder nameField() => find.byWidgetPredicate(
+      (w) => w is Semantics && w.properties.identifier == 'meal-detail-entry-name',
+    );
+
+    Future<void> rename(WidgetTester tester, String text) async {
+      final field = find.descendant(
+        of: nameField(),
+        matching: find.byType(TextField),
+      );
+      await tester.ensureVisible(field);
+      await tester.pumpAndSettle();
+      await tester.enterText(field, text);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a Quick add entry opens with its name to edit', (
+      tester,
+    ) async {
+      await openEditor(tester, _logged(amount: 100, unit: 'g'));
+
+      expect(nameField(), findsOneWidget);
+      final field = tester.widget<TextField>(
+        find.descendant(of: nameField(), matching: find.byType(TextField)),
+      );
+      expect(field.controller!.text, 'Oat bar');
+    });
+
+    testWidgets('a new name is saved with the entry', (tester) async {
+      final result = await openEditor(tester, _logged(amount: 100, unit: 'g'));
+
+      await rename(tester, '  Chicken bowl ');
+      await save(tester);
+
+      final edit = result()!;
+      expect(edit.name, 'Chicken bowl');
+      expect(edit.toUpdateFields()['name'], 'Chicken bowl');
+      expect(edit.amount, 100, reason: 'the amount is left as it was');
+    });
+
+    testWidgets('an unchanged name stays out of the edit', (tester) async {
+      final result = await openEditor(tester, _logged(amount: 100, unit: 'g'));
+
+      await save(tester);
+
+      expect(result()!.name, isNull);
+      expect(result()!.toUpdateFields().containsKey('name'), isFalse);
+    });
+
+    testWidgets('a cleared name becomes "Quick add"', (tester) async {
+      final result = await openEditor(tester, _logged(amount: 100, unit: 'g'));
+
+      await rename(tester, '   ');
+      await save(tester);
+
+      expect(result()!.name, l10nEn.quickAddDefaultName);
+    });
+
+    testWidgets('a food from the custom food library is renamed there', (
+      tester,
+    ) async {
+      getIt.registerSingleton<CustomMealDataSource>(
+        _FakeCustomMealDataSource([
+          MealDBO.fromMealEntity(_solidWithServing()),
+        ]),
+      );
+      await openEditor(tester, _logged(amount: 100, unit: 'g'));
+
+      expect(nameField(), findsNothing);
+    });
+
+    testWidgets('a database food keeps its name', (tester) async {
+      await openEditor(
+        tester,
+        _logged(amount: 100, unit: 'g', source: MealSourceEntity.off),
+      );
+
+      expect(nameField(), findsNothing);
+    });
+  });
+
   group('photo', () {
     Finder takePhoto() => find.text(l10nEn.mealImageTakePhoto);
     Finder choosePhoto() => find.text(l10nEn.mealImagePickFromGallery);
@@ -429,6 +515,19 @@ void main() {
       expect(original.existsSync(), isTrue);
     });
   });
+}
+
+class _FakeCustomMealDataSource implements CustomMealDataSource {
+  final List<MealDBO> meals;
+
+  _FakeCustomMealDataSource(this.meals);
+
+  @override
+  List<MealDBO> getAllCustomMeals() => meals;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('Unexpected call: ${invocation.memberName}');
 }
 
 class _FakeGetConfigUsecase implements GetConfigUsecase {

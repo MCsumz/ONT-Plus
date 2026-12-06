@@ -107,6 +107,43 @@ void main() {
     expect(stored.meal.localImagePath, 'meal_images/quick-1.webp');
   });
 
+  test('renames a Quick add entry, keeping its photo and nutrients', () async {
+    await box.add(_intake(photo: 'meal_images/quick-1.webp'));
+
+    await dataSource.updateIntake('entry-1', {'name': 'Chicken bowl'});
+
+    final stored = box.values.single;
+    expect(stored.meal.name, 'Chicken bowl');
+    expect(stored.meal.localImagePath, 'meal_images/quick-1.webp');
+    expect(stored.meal.code, 'quick-1');
+    expect(stored.meal.nutriments.energyKcal100, 100);
+    expect(stored.amount, 550);
+  });
+
+  test('an edit without a name keeps the name', () async {
+    await box.add(_intake());
+
+    await dataSource.updateIntake('entry-1', {'amount': 200.0});
+
+    expect(box.values.single.meal.name, 'Lunch plate');
+  });
+
+  test('entries differing only in their name are not equal', () {
+    final renamed = IntakeDBO(
+      id: 'entry-1',
+      unit: 'g',
+      amount: 550,
+      type: IntakeTypeDBO.lunch,
+      meal: _meal().withName('Chicken bowl'),
+      dateTime: DateTime.utc(2026, 12, 5, 12),
+    );
+
+    expect(
+      IntakeEntity.fromIntakeDBO(renamed),
+      isNot(IntakeEntity.fromIntakeDBO(_intake())),
+    );
+  });
+
   test('entries differing only in their photo are not equal', () {
     final without = IntakeEntity.fromIntakeDBO(_intake());
     final withPhoto = IntakeEntity.fromIntakeDBO(

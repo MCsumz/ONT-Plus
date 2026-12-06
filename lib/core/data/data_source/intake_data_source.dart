@@ -106,6 +106,9 @@ class IntakeDataSource {
           fields['localImagePath'] as String?,
         );
       }
+      // A Quick add entry renamed after it was logged.
+      final name = fields['name'] as String?;
+      if (name != null) copy.value.meal = copy.value.meal.withName(name);
     }
     await _intakeBox.putAll({for (final copy in copies) copy.key: copy.value});
     return _intakeBox.get(copies.first.key);
