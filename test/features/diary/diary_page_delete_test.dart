@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:opennutritracker/core/data/data_source/config_data_source.dart';
+import 'package:opennutritracker/core/data/data_source/custom_meal_data_source.dart';
+import 'package:opennutritracker/core/data/dbo/meal_dbo.dart';
 import 'package:opennutritracker/core/data/data_source/intake_data_source.dart';
 import 'package:opennutritracker/core/data/data_source/recipe_data_source.dart';
 import 'package:opennutritracker/core/data/data_source/tracked_day_data_source.dart';
@@ -246,7 +248,11 @@ void main() {
       ..registerFactory<MealDetailBloc>(_FakeMealDetailBloc.new)
       ..registerFactory<ActivityDetailBloc>(_FakeActivityDetailBloc.new)
       ..registerSingleton<HomeBloc>(_FakeHomeBloc())
-      ..registerFactory<GetProfilesUsecase>(_SingleProfile.new);
+      ..registerFactory<GetProfilesUsecase>(_SingleProfile.new)
+      // Toast is in My foods, so its entry opens in the food screen.
+      ..registerSingleton<CustomMealDataSource>(
+        _MyFoods([MealDBO.fromMealEntity(_meal)]),
+      );
   }
 
   Future<void> settle(WidgetTester tester) async {
@@ -417,6 +423,19 @@ void main() {
       expect(rowOf(tomorrow), isNull);
     });
   });
+}
+
+class _MyFoods implements CustomMealDataSource {
+  final List<MealDBO> meals;
+
+  _MyFoods(this.meals);
+
+  @override
+  List<MealDBO> getAllCustomMeals() => meals;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('Unexpected call: ${invocation.memberName}');
 }
 
 /// Stands in for the food detail screen opened on a logged entry: saving

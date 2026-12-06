@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opennutritracker/core/data/dbo/meal_nutriments_dbo.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:opennutritracker/core/data/data_source/config_data_source.dart';
@@ -212,6 +213,58 @@ void main() {
       expect(IntakeEntity.fromIntakeDBO(intakeBox.values.single).amount, 150);
     },
   );
+
+  // A Quick add entry corrected after logging keeps its amount; the day's
+  // totals still follow its new calories and macros, each either way.
+  test('new nutrients at the same amount move the day by the difference', () async {
+    await bloc.updateIntakeItem('toast', {
+      'nutriments': MealNutrimentsDBO(
+        energyKcal100: 260,
+        carbohydrates100: 30,
+        fat100: 2,
+        proteins100: 20,
+        sugars100: null,
+        saturatedFat100: null,
+        fiber100: null,
+      ),
+    });
+
+    final day = trackedDayBox.get('2026-10-05')!;
+    expect(day.caloriesTracked, 260);
+    expect(day.carbsTracked, 30);
+    expect(day.fatTracked, 2);
+    expect(day.proteinTracked, 20);
+    final stored = IntakeEntity.fromIntakeDBO(intakeBox.values.single);
+    expect(stored.amount, 100);
+    expect(stored.totalKcal, 260);
+  });
+
+  test('a removed macro comes off the day', () async {
+    await bloc.updateIntakeItem('toast', {
+      'nutriments': MealNutrimentsDBO(
+        energyKcal100: 200,
+        carbohydrates100: null,
+        fat100: 2,
+        proteins100: 6,
+        sugars100: null,
+        saturatedFat100: null,
+        fiber100: null,
+      ),
+    });
+
+    final day = trackedDayBox.get('2026-10-05')!;
+    expect(day.caloriesTracked, 200);
+    expect(day.carbsTracked, 0);
+  });
+
+  test('an edit that changes no total leaves the day alone', () async {
+    await bloc.updateIntakeItem('toast', {'name': 'Rye toast'});
+
+    final day = trackedDayBox.get('2026-10-05')!;
+    expect(day.caloriesTracked, 200);
+    expect(day.carbsTracked, 40);
+    expect(intakeBox.values.single.meal.name, 'Rye toast');
+  });
 
   test(
     'a delete completes only once the entry and its row are written',

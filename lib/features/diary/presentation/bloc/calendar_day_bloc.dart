@@ -243,6 +243,24 @@ class CalendarDayBloc extends Bloc<CalendarDayEvent, CalendarDayState> {
           proteinTracked:
               newIntake.totalProteinsGram - oldIntake.totalProteinsGram,
         );
+      } else {
+        // The same amount with other nutrients (a Quick add entry's
+        // calories or macros corrected): the totals move by the
+        // difference, which may go either way per nutrient.
+        final kcal = newIntake.totalKcal - oldIntake.totalKcal;
+        final carbs = newIntake.totalCarbsGram - oldIntake.totalCarbsGram;
+        final fat = newIntake.totalFatsGram - oldIntake.totalFatsGram;
+        final protein =
+            newIntake.totalProteinsGram - oldIntake.totalProteinsGram;
+        if (kcal != 0 || carbs != 0 || fat != 0 || protein != 0) {
+          await _addTrackedDayUsecase.addDayCaloriesTracked(day, kcal);
+          await _addTrackedDayUsecase.addDayMacrosTracked(
+            day,
+            carbsTracked: carbs,
+            fatTracked: fat,
+            proteinTracked: protein,
+          );
+        }
       }
     });
   }

@@ -21,6 +21,7 @@ import 'package:opennutritracker/core/domain/usecase/get_kcal_goal_usecase.dart'
 import 'package:opennutritracker/core/domain/usecase/get_macro_goal_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_tracked_day_usecase.dart';
 import 'package:opennutritracker/core/utils/energy_unit_provider.dart';
+import 'package:opennutritracker/core/utils/entry_photo.dart';
 import 'package:opennutritracker/features/add_meal/data/repository/products_repository.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
@@ -39,7 +40,9 @@ import '../../helpers/fake_favourites.dart';
 import '../../helpers/test_l10n.dart';
 
 // Tapping a logged entry opens the food detail screen pre-filled with it;
-// the button saves amount, unit and meal back instead of logging anew.
+// the button saves amount, unit, meal and photo back instead of logging
+// anew. (A Quick add entry opens in the Quick add form instead: see
+// quick_add_edit_test.dart.)
 
 const _nutriments = MealNutrimentsEntity(
   energyKcal100: 100,
@@ -104,7 +107,12 @@ void main() {
     photoRequests = [];
     // No camera in a test: a "photo" is a file written where the real
     // picker would store it.
-    MealDetailScreen.pickEntryPhoto = (source, ownerId) async {
+    // The food is in My foods, so its entries open in the food screen
+    // (a Quick add entry opens in the Quick add form instead).
+    getIt.registerSingleton<CustomMealDataSource>(
+      _FakeCustomMealDataSource([MealDBO.fromMealEntity(_solidWithServing())]),
+    );
+    EntryPhoto.pick = (source, ownerId) async {
       photoRequests.add((source, ownerId));
       final relative = 'meal_images/$ownerId.webp';
       File('${documents.path}/$relative')
@@ -265,87 +273,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(result(), isNull);
-  });
-
-  group('name', () {
-    Finder nameField() => find.byWidgetPredicate(
-      (w) => w is Semantics && w.properties.identifier == 'meal-detail-entry-name',
-    );
-
-    Future<void> rename(WidgetTester tester, String text) async {
-      final field = find.descendant(
-        of: nameField(),
-        matching: find.byType(TextField),
-      );
-      await tester.ensureVisible(field);
-      await tester.pumpAndSettle();
-      await tester.enterText(field, text);
-      await tester.pumpAndSettle();
-    }
-
-    testWidgets('a Quick add entry opens with its name to edit', (
-      tester,
-    ) async {
-      await openEditor(tester, _logged(amount: 100, unit: 'g'));
-
-      expect(nameField(), findsOneWidget);
-      final field = tester.widget<TextField>(
-        find.descendant(of: nameField(), matching: find.byType(TextField)),
-      );
-      expect(field.controller!.text, 'Oat bar');
-    });
-
-    testWidgets('a new name is saved with the entry', (tester) async {
-      final result = await openEditor(tester, _logged(amount: 100, unit: 'g'));
-
-      await rename(tester, '  Chicken bowl ');
-      await save(tester);
-
-      final edit = result()!;
-      expect(edit.name, 'Chicken bowl');
-      expect(edit.toUpdateFields()['name'], 'Chicken bowl');
-      expect(edit.amount, 100, reason: 'the amount is left as it was');
-    });
-
-    testWidgets('an unchanged name stays out of the edit', (tester) async {
-      final result = await openEditor(tester, _logged(amount: 100, unit: 'g'));
-
-      await save(tester);
-
-      expect(result()!.name, isNull);
-      expect(result()!.toUpdateFields().containsKey('name'), isFalse);
-    });
-
-    testWidgets('a cleared name becomes "Quick add"', (tester) async {
-      final result = await openEditor(tester, _logged(amount: 100, unit: 'g'));
-
-      await rename(tester, '   ');
-      await save(tester);
-
-      expect(result()!.name, l10nEn.quickAddDefaultName);
-    });
-
-    testWidgets('a food from the custom food library is renamed there', (
-      tester,
-    ) async {
-      getIt.registerSingleton<CustomMealDataSource>(
-        _FakeCustomMealDataSource([
-          MealDBO.fromMealEntity(_solidWithServing()),
-        ]),
-      );
-      await openEditor(tester, _logged(amount: 100, unit: 'g'));
-
-      expect(nameField(), findsNothing);
-    });
-
-    testWidgets('a database food keeps its name', (tester) async {
-      await openEditor(
-        tester,
-        _logged(amount: 100, unit: 'g', source: MealSourceEntity.off),
-      );
-
-      expect(nameField(), findsNothing);
-    });
   });
 
   group('photo', () {

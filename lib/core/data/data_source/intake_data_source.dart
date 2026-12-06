@@ -5,6 +5,7 @@ import 'package:opennutritracker/core/data/data_source/box_upsert.dart';
 import 'package:opennutritracker/core/data/dbo/intake_dbo.dart';
 import 'package:opennutritracker/core/data/dbo/intake_type_dbo.dart';
 import 'package:opennutritracker/core/data/dbo/meal_dbo.dart';
+import 'package:opennutritracker/core/data/dbo/meal_nutriments_dbo.dart';
 import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 
@@ -109,6 +110,11 @@ class IntakeDataSource {
       // A Quick add entry renamed after it was logged.
       final name = fields['name'] as String?;
       if (name != null) copy.value.meal = copy.value.meal.withName(name);
+      // ...or with its calories and macros corrected.
+      final nutriments = fields['nutriments'] as MealNutrimentsDBO?;
+      if (nutriments != null) {
+        copy.value.meal = copy.value.meal.withNutriments(nutriments);
+      }
     }
     await _intakeBox.putAll({for (final copy in copies) copy.key: copy.value});
     return _intakeBox.get(copies.first.key);

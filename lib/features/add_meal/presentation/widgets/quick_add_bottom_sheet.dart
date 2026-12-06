@@ -12,6 +12,7 @@ import 'package:opennutritracker/core/domain/usecase/get_kcal_goal_usecase.dart'
 import 'package:opennutritracker/core/domain/usecase/get_macro_goal_usecase.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
 import 'package:opennutritracker/core/utils/energy_unit_provider.dart';
+import 'package:opennutritracker/core/utils/entry_photo.dart';
 import 'package:opennutritracker/core/utils/id_generator.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
@@ -24,6 +25,7 @@ import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
+import 'package:opennutritracker/features/meal_detail/meal_detail_screen.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -46,12 +48,18 @@ class QuickAddBottomSheet extends StatefulWidget {
   /// which logging on its own would leave and lose.
   final bool addsToListOnly;
 
+  /// A logged Quick add entry to edit instead of adding a new one: the
+  /// form opens filled in, and Save changes closes it with a
+  /// [LoggedIntakeEdit] for the caller to store.
+  final IntakeEntity? editing;
+
   const QuickAddBottomSheet({
     super.key,
     required this.intakeType,
     required this.day,
     this.logTray,
     this.addsToListOnly = false,
+    this.editing,
   });
 
   @override
@@ -86,9 +94,22 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
   /// not is removed when the sheet closes.
   bool _photoKept = false;
 
+  /// While editing: the meal the entry is filed under, the photos taken in
+  /// this sheet (only those are ever deleted here — the entry's own may be
+  /// shared with a copy of it), and the fields' text as they opened, to
+  /// tell what changed.
+  late IntakeTypeEntity _type = widget.intakeType;
+  final List<String> _pickedPhotos = [];
+  String? _savedPhoto;
+  final Map<TextEditingController, String> _openedWith = {};
+
+  bool get _isEditing => widget.editing != null;
+
   @override
   void initState() {
     super.initState();
+    final editing = widget.editing;
+    if (editing != null) _fillFrom(editing);
     _titleController.addListener(_onRequiredFieldChanged);
     _energyController.addListener(_onRequiredFieldChanged);
     // The button reads "Add" or "Add to list" from the list's state, which
@@ -96,11 +117,60 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
     widget.logTray?.addListener(_onTrayChanged);
   }
 
+  /// The form as the entry stands: its totals, not the per-100 values
+  /// they are stored as, since a Quick add entry may have been scaled.
+  void _fillFrom(IntakeEntity editing) {
+    final meal = editing.meal;
+    final usesKj = context.read<EnergyUnitProvider>().usesKilojoules;
+    final n = meal.nutriments;
+    _titleController.text = meal.name ?? '';
+    _energyController.text = _format(
+      usesKj ? UnitCalc.kcalToKj(editing.totalKcal) : editing.totalKcal,
+    );
+    _carbsController.text = n.carbohydrates100 == null
+        ? ''
+        : _format(editing.totalCarbsGram);
+    _fatController.text = n.fat100 == null ? '' : _format(editing.totalFatsGram);
+    _proteinController.text = n.proteins100 == null
+        ? ''
+        : _format(editing.totalProteinsGram);
+    for (final c in [
+      _energyController,
+      _carbsController,
+      _fatController,
+      _proteinController,
+    ]) {
+      _openedWith[c] = c.text;
+    }
+    final photo = meal.localImagePath;
+    if (photo != null) {
+      _photoPath = photo;
+      UserImageStorage.absolutePath(photo).then((file) {
+        if (mounted && _photoPath == photo) setState(() => _photoFile = file);
+      });
+    }
+  }
+
+  /// Up to two decimals, without trailing zeros: 80 rather than 80.00.
+  static String _format(double value) {
+    final rounded = (value * 100).round() / 100;
+    if (rounded == rounded.roundToDouble()) {
+      return rounded.toInt().toString();
+    }
+    return rounded.toString();
+  }
+
   @override
   void dispose() {
-    final photo = _photoPath;
-    if (photo != null && !_photoKept) {
-      UserImageStorage.delete(photo);
+    if (_isEditing) {
+      for (final photo in _pickedPhotos) {
+        if (photo != _savedPhoto) UserImageStorage.delete(photo);
+      }
+    } else {
+      final photo = _photoPath;
+      if (photo != null && !_photoKept) {
+        UserImageStorage.delete(photo);
+      }
     }
     widget.logTray?.removeListener(_onTrayChanged);
     _titleController.removeListener(_onRequiredFieldChanged);
@@ -140,15 +210,16 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
   Future<void> _pickPhoto(ImageSource source) async {
     setState(() => _pickingPhoto = true);
     try {
-      final picked = await ImagePicker().pickImage(source: source);
-      if (picked == null) return;
-      // Compressed and stored like a custom food's photo, under this
-      // entry's food id, so a retake replaces it in place.
-      final relative = await UserImageStorage.importFrom(
-        kind: UserImageKind.meal,
-        ownerId: _mealCode,
-        sourcePath: picked.path,
+      // Compressed and stored like a custom food's photo. A new entry's
+      // under its food id, so a retake replaces it in place; a logged
+      // entry's under a fresh name each time (see [EntryPhoto.newOwnerId]).
+      final editing = widget.editing;
+      final relative = await EntryPhoto.pick(
+        source,
+        editing == null ? _mealCode : EntryPhoto.newOwnerId(editing.id),
       );
+      if (relative == null) return;
+      if (editing != null) _pickedPhotos.add(relative);
       final file = await UserImageStorage.absolutePath(relative);
       FileImage(File(file)).evict();
       if (mounted) {
@@ -171,7 +242,50 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
       _photoPath = null;
       _photoFile = null;
     });
+    // A logged entry's own photo stays on the phone: a copy of the entry
+    // may show it too.
+    if (_isEditing && !_pickedPhotos.remove(photo)) return;
     await UserImageStorage.delete(photo);
+  }
+
+  /// Hands the corrected entry back. Only what changed is in it, so values
+  /// left alone are not rewritten with their rounded display form.
+  void _onSaveEdit(IntakeEntity editing) {
+    final usesKj = context.read<EnergyUnitProvider>().usesKilojoules;
+    final typed = _titleController.text.trim();
+    final title = typed.isNotEmpty ? typed : S.of(context).quickAddDefaultName;
+    final nutrientsChanged = _openedWith.entries.any(
+      (e) => e.key.text != e.value,
+    );
+    MealNutrimentsEntity? nutriments;
+    if (nutrientsChanged) {
+      final energy = _parsed(_energyController)!;
+      // Stored per 100 g and logged as 100 g, as a new Quick add entry is,
+      // so the totals are exactly what was typed.
+      nutriments = MealNutrimentsEntity(
+        energyKcal100: usesKj ? UnitCalc.kjToKcal(energy) : energy,
+        carbohydrates100: _parsed(_carbsController),
+        fat100: _parsed(_fatController),
+        proteins100: _parsed(_proteinController),
+        sugars100: null,
+        saturatedFat100: null,
+        fiber100: null,
+      );
+    }
+    final photo = _photoPath;
+    final photoChanged = photo != editing.meal.localImagePath;
+    if (photoChanged) _savedPhoto = photo;
+    Navigator.of(context).pop(
+      LoggedIntakeEdit(
+        amount: nutrientsChanged ? 100 : editing.amount,
+        unit: nutrientsChanged ? 'g' : editing.unit,
+        type: _type,
+        name: title == editing.meal.name ? null : title,
+        nutriments: nutriments,
+        photoChanged: photoChanged,
+        localImagePath: photo,
+      ),
+    );
   }
 
   /// Whether the main button adds to the list rather than logging.
@@ -182,6 +296,11 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
 
   Future<void> _onSubmit({bool toList = false}) async {
     if (!_canSubmit) return;
+    final editing = widget.editing;
+    if (editing != null) {
+      _onSaveEdit(editing);
+      return;
+    }
     setState(() => _saving = true);
 
     final usesKj = context.read<EnergyUnitProvider>().usesKilojoules;
@@ -359,7 +478,8 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
               label: s.quickAddTitleHint,
               isRequired: _photoPath == null,
               numeric: false,
-              autofocus: true,
+              // Editing opens on the whole entry, not under a keyboard.
+              autofocus: !_isEditing,
             ),
             _field(
               controller: _energyController,
@@ -391,6 +511,7 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
               isRequired: false,
               numeric: true,
             ),
+            if (_isEditing) _buildMealChips(context),
             const SizedBox(height: 16),
             Semantics(
               identifier: 'quick-add-submit',
@@ -405,7 +526,11 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : Text(
-                        _addsToList ? s.addToListLabel : s.quickAddSubmitLabel,
+                        _isEditing
+                            ? s.saveChangesLabel
+                            : _addsToList
+                            ? s.addToListLabel
+                            : s.quickAddSubmitLabel,
                       ),
               ),
             ),
@@ -421,6 +546,30 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
             ],
           ],
         ),
+      ),
+    );
+  }
+
+  /// While editing: the meal the entry is filed under.
+  Widget _buildMealChips(BuildContext context) {
+    return Semantics(
+      identifier: 'quick-add-meal',
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            S.of(context).editLoggedEntryMealLabel,
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          for (final type in IntakeTypeEntity.values)
+            ChoiceChip(
+              label: Text(_intakeTypeLabel(context, type)),
+              selected: _type == type,
+              onSelected: (_) => setState(() => _type = type),
+            ),
+        ],
       ),
     );
   }

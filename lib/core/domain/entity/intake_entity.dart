@@ -42,8 +42,8 @@ class IntakeEntity extends Equatable {
   double get totalProteinsGram =>
       amount * (meal.nutriments.proteinsPerUnit ?? 0);
 
-  // The photo and name too: either changed after logging must redraw the
-  // entry's row.
+  // The photo, name and nutrients too: any of them changed after logging
+  // must redraw the entry's row.
   @override
   List<Object?> get props => [
     id,
@@ -53,5 +53,6 @@ class IntakeEntity extends Equatable {
     dateTime,
     meal.localImagePath,
     meal.name,
+    meal.nutriments,
   ];
 }
