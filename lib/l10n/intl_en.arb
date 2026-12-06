@@ -446,6 +446,10 @@
   "duplicateRecipeLabel": "Duplicate",
   "duplicateRecipeNameSuffix": "(copy)",
   "editItemDialogTitle": "Edit item",
+  "editEntryLabel": "Edit",
+  "@editEntryLabel": {
+    "description": "Item in a logged food entry's ⋮ menu that opens it for editing."
+  },
   "editMealLabel": "Edit meal",
   "editRecipeTitle": "Edit Recipe",
   "energyLabel": "energy",

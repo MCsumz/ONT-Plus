@@ -41,7 +41,7 @@ Everything from OpenNutriTracker 2.7.0, plus:
   it becomes the entry's thumbnail and shows when you open the entry — tap it to view it full screen and zoom in, and with a photo the title is optional — photo, calories, done.
   Forgot the photo? Open any logged entry and **Take photo** / **Choose from gallery** below its picture
   (or **Remove photo**), then **Save changes** — the photo can be added, replaced or removed at any time.
-  Tapping a logged Quick add entry opens the **Quick add form, filled in** — correct its name, calories,
+  Tapping a logged Quick add entry (or **⋮ → Edit**) opens the **Quick add form, filled in** — correct its name, calories,
   carbs, fat, protein, photo or meal and **Save changes**; the day's totals follow.
 - **Pieces at a glance** — a food logged in servings shows the count on its row, e.g. *2 slices · 76 g*,
   not only the weight.

@@ -149,7 +149,10 @@ class IntakeCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (onShare != null || onMove != null || onCopy != null)
+                if (onItemTapped != null ||
+                    onShare != null ||
+                    onMove != null ||
+                    onCopy != null)
                   Semantics(
                     identifier: 'intake-item-menu',
                     container: true,
@@ -160,6 +163,17 @@ class IntakeCard extends StatelessWidget {
                       ),
                       shape: Dimens.shapeM,
                       itemBuilder: (_) => [
+                        // The same editor tapping the entry opens, where
+                        // the menu's other actions are.
+                        if (onItemTapped != null)
+                          PopupMenuItem<void>(
+                            onTap: () =>
+                                onTappedItem(context, usesImperialUnits),
+                            child: Semantics(
+                              identifier: 'intake-edit-food',
+                              child: Text(s.editEntryLabel),
+                            ),
+                          ),
                         if (onMove != null)
                           PopupMenuItem<void>(
                             onTap: onMove,

@@ -213,6 +213,61 @@ void main() {
 
   String headerKcalOnly() => '200 ${l10nEn.kcalLabel}';
 
+  // Edit sits in the entry's ⋮ menu with Move, Copy and Share, and opens
+  // the same editor as tapping the entry.
+  testWidgets('Edit in the menu opens the entry like a tap', (tester) async {
+    final selected = _buildIntake(
+      id: 'selected',
+      name: 'Selected food',
+      amount: 60,
+      kcal100: 200,
+      carbs100: 20,
+      fat100: 10,
+      protein100: 5,
+    );
+    final opened = <String>[];
+    await tester.pumpWidget(
+      _wrapWithMaterial(
+        IntakeVerticalList(
+          day: DateTime(2026, 1, 1),
+          title: 'Breakfast',
+          listIcon: Icons.bakery_dining_outlined,
+          addMealType: AddMealType.breakfastType,
+          intakeList: [intakes.single, selected],
+          usesImperialUnits: false,
+          onDeleteIntakeCallback: (_, _) {},
+          onItemTappedCallback: (_, intake, _) => opened.add(intake.id),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('selected')),
+        matching: find.byIcon(Icons.more_vert_rounded),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final labels = [
+      l10nEn.editEntryLabel,
+      l10nEn.moveToMealLabel,
+      l10nEn.shareFoodLabel,
+    ];
+    for (var i = 1; i < labels.length; i++) {
+      expect(
+        tester.getTopLeft(find.text(labels[i])).dy,
+        greaterThan(tester.getTopLeft(find.text(labels[i - 1])).dy),
+        reason: '${labels[i - 1]} comes first',
+      );
+    }
+    await tester.tap(find.text(l10nEn.editEntryLabel));
+    await tester.pumpAndSettle();
+
+    expect(opened, ['selected']);
+  });
+
   testWidgets('sharing one food exports only its logged portion', (
     tester,
   ) async {
