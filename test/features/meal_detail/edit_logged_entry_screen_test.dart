@@ -340,6 +340,42 @@ void main() {
       expect(picture.fit, BoxFit.contain, reason: 'not cropped to fill');
     });
 
+    testWidgets('double-tap zooms in on the picture and back out', (
+      tester,
+    ) async {
+      await openEditor(
+        tester,
+        _logged(
+          amount: 60,
+          unit: 'g',
+          source: MealSourceEntity.off,
+          imageUrl: 'https://images.example/skyr.jpg',
+        ),
+      );
+      await tester.tap(byId('meal-detail-photo'));
+      await tester.pumpAndSettle();
+
+      final viewer = find.byType(InteractiveViewer);
+      double scale() => tester
+          .widget<InteractiveViewer>(viewer)
+          .transformationController!
+          .value
+          .getMaxScaleOnAxis();
+      Future<void> doubleTap() async {
+        await tester.tap(viewer);
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.tap(viewer);
+        await tester.pumpAndSettle();
+      }
+
+      expect(tester.widget<InteractiveViewer>(viewer).maxScale, 5);
+      expect(scale(), closeTo(1, 0.001));
+      await doubleTap();
+      expect(scale(), closeTo(2.5, 0.001));
+      await doubleTap();
+      expect(scale(), closeTo(1, 0.001));
+    });
+
     testWidgets('a photo taken on the phone opens the same way', (
       tester,
     ) async {
