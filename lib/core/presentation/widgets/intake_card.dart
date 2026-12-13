@@ -31,6 +31,10 @@ class IntakeCard extends StatelessWidget {
   final VoidCallback? onShare;
   final VoidCallback? onMove;
   final VoidCallback? onCopy;
+
+  /// ⋮ → Edit; given for Quick add entries only, whose name, calories and
+  /// macros are their own. Others open in their food screen on a tap.
+  final VoidCallback? onEdit;
   final bool firstListElement;
   final bool usesImperialUnits;
   final DiarySortType? sortType;
@@ -43,6 +47,7 @@ class IntakeCard extends StatelessWidget {
     this.onShare,
     this.onMove,
     this.onCopy,
+    this.onEdit,
     required this.firstListElement,
     required this.usesImperialUnits,
     this.sortType,
@@ -149,7 +154,7 @@ class IntakeCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (onItemTapped != null ||
+                if (onEdit != null ||
                     onShare != null ||
                     onMove != null ||
                     onCopy != null)
@@ -163,12 +168,9 @@ class IntakeCard extends StatelessWidget {
                       ),
                       shape: Dimens.shapeM,
                       itemBuilder: (_) => [
-                        // The same editor tapping the entry opens, where
-                        // the menu's other actions are.
-                        if (onItemTapped != null)
+                        if (onEdit != null)
                           PopupMenuItem<void>(
-                            onTap: () =>
-                                onTappedItem(context, usesImperialUnits),
+                            onTap: onEdit,
                             child: Semantics(
                               identifier: 'intake-edit-food',
                               child: Text(s.editEntryLabel),

@@ -80,6 +80,10 @@ class DayInfoWidget extends StatefulWidget {
   ) onCopyActivity;
   final Function(BuildContext context, IntakeEntity intake, bool usesImperialUnits)?
       onEditIntake;
+
+  /// ⋮ → Edit on a Quick add entry.
+  final Function(BuildContext context, IntakeEntity intake, bool usesImperialUnits)?
+      onEditQuickAdd;
   final Function(BuildContext context, UserActivityEntity activity)?
       onEditActivity;
 
@@ -102,6 +106,7 @@ class DayInfoWidget extends StatefulWidget {
     required this.onCopyIntake,
     required this.onCopyActivity,
     this.onEditIntake,
+    this.onEditQuickAdd,
     this.onEditActivity,
     this.breakfastKcalTarget = 0,
     this.lunchKcalTarget = 0,
@@ -315,6 +320,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                     .apply(widget.breakfastIntake),
                 onDeleteIntakeCallback: _deleteIntakeOnShownDay,
                 onItemTappedCallback: widget.onEditIntake,
+                onEditQuickAddCallback: widget.onEditQuickAdd,
                 onCopyIntakeCallback:
                     _showsCurrentDay
                         ? null
@@ -340,6 +346,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                     .apply(widget.lunchIntake),
                 onDeleteIntakeCallback: _deleteIntakeOnShownDay,
                 onItemTappedCallback: widget.onEditIntake,
+                onEditQuickAddCallback: widget.onEditQuickAdd,
                 usesImperialUnits: widget.usesImperialUnits,
                 showMealMacros: widget.showMealMacros,
                 onCopyIntakeCallback:
@@ -365,6 +372,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                     .apply(widget.dinnerIntake),
                 onDeleteIntakeCallback: _deleteIntakeOnShownDay,
                 onItemTappedCallback: widget.onEditIntake,
+                onEditQuickAddCallback: widget.onEditQuickAdd,
                 onCopyIntakeCallback:
                     _showsCurrentDay
                         ? null
@@ -389,6 +397,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                     .apply(widget.snackIntake),
                 onDeleteIntakeCallback: _deleteIntakeOnShownDay,
                 onItemTappedCallback: widget.onEditIntake,
+                onEditQuickAddCallback: widget.onEditQuickAdd,
                 usesImperialUnits: widget.usesImperialUnits,
                 showMealMacros: widget.showMealMacros,
                 onCopyIntakeCallback:

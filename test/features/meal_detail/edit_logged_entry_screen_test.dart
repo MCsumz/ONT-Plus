@@ -41,7 +41,7 @@ import '../../helpers/test_l10n.dart';
 
 // Tapping a logged entry opens the food detail screen pre-filled with it;
 // the button saves amount, unit, meal and photo back instead of logging
-// anew. (A Quick add entry opens in the Quick add form instead: see
+// anew. (A Quick add entry's ⋮ → Edit opens the Quick add form: see
 // quick_add_edit_test.dart.)
 
 const _nutriments = MealNutrimentsEntity(
@@ -107,8 +107,7 @@ void main() {
     photoRequests = [];
     // No camera in a test: a "photo" is a file written where the real
     // picker would store it.
-    // The food is in My foods, so its entries open in the food screen
-    // (a Quick add entry opens in the Quick add form instead).
+    // The food is in My foods.
     getIt.registerSingleton<CustomMealDataSource>(
       _FakeCustomMealDataSource([MealDBO.fromMealEntity(_solidWithServing())]),
     );

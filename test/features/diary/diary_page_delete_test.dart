@@ -249,7 +249,7 @@ void main() {
       ..registerFactory<ActivityDetailBloc>(_FakeActivityDetailBloc.new)
       ..registerSingleton<HomeBloc>(_FakeHomeBloc())
       ..registerFactory<GetProfilesUsecase>(_SingleProfile.new)
-      // Toast is in My foods, so its entry opens in the food screen.
+      // Toast is in My foods.
       ..registerSingleton<CustomMealDataSource>(
         _MyFoods([MealDBO.fromMealEntity(_meal)]),
       );

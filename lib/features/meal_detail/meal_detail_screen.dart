@@ -827,17 +827,19 @@ class LoggedIntakeEdit {
   };
 }
 
-/// Opens [intake] to edit: a Quick add entry in the Quick add form, filled
-/// in (name, calories, macros, photo, meal); any other in the food detail
-/// screen to change its amount, unit, meal and photo. Completes with the
-/// change, or null when the user backed out.
+/// Opens [intake] in the food detail screen, as tapping an entry does, to
+/// change its amount, unit, meal and photo. Completes with the change, or
+/// null when the user backed out.
 Future<LoggedIntakeEdit?> openLoggedIntakeEditor(
   BuildContext context,
   IntakeEntity intake,
   DateTime day,
-  bool usesImperialUnits,
-) async {
-  if (isQuickAddEntry(intake)) {
+  bool usesImperialUnits, {
+  bool quickAddForm = false,
+}) async {
+  // A Quick add entry's ⋮ → Edit: the Quick add form, filled in, for its
+  // name, calories, macros, photo and meal.
+  if (quickAddForm) {
     return showModalBottomSheet<LoggedIntakeEdit>(
       context: context,
       isScrollControlled: true,

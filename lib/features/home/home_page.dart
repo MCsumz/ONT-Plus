@@ -411,6 +411,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 intakeList: breakfastIntakeList,
                 onDeleteIntakeCallback: onDeleteIntake,
                 onItemTappedCallback: onIntakeItemTapped,
+                onEditQuickAddCallback: onQuickAddEdit,
                 usesImperialUnits: usesImperialUnits,
                 showMealMacros: showMealMacros,
                 mealKcalTarget: breakfastKcalTarget,
@@ -427,6 +428,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 intakeList: lunchIntakeList,
                 onDeleteIntakeCallback: onDeleteIntake,
                 onItemTappedCallback: onIntakeItemTapped,
+                onEditQuickAddCallback: onQuickAddEdit,
                 usesImperialUnits: usesImperialUnits,
                 showMealMacros: showMealMacros,
                 mealKcalTarget: lunchKcalTarget,
@@ -443,6 +445,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 intakeList: dinnerIntakeList,
                 onDeleteIntakeCallback: onDeleteIntake,
                 onItemTappedCallback: onIntakeItemTapped,
+                onEditQuickAddCallback: onQuickAddEdit,
                 usesImperialUnits: usesImperialUnits,
                 showMealMacros: showMealMacros,
                 mealKcalTarget: dinnerKcalTarget,
@@ -459,6 +462,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 intakeList: snackIntakeList,
                 onDeleteIntakeCallback: onDeleteIntake,
                 onItemTappedCallback: onIntakeItemTapped,
+                onEditQuickAddCallback: onQuickAddEdit,
                 usesImperialUnits: usesImperialUnits,
                 showMealMacros: showMealMacros,
                 mealKcalTarget: snackKcalTarget,
@@ -515,7 +519,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     BuildContext context,
     IntakeEntity intakeEntity,
     bool usesImperialUnits,
-  ) async {
+  ) => _editIntake(context, intakeEntity, usesImperialUnits);
+
+  /// ⋮ → Edit on a Quick add entry: its name, calories and macros.
+  void onQuickAddEdit(
+    BuildContext context,
+    IntakeEntity intakeEntity,
+    bool usesImperialUnits,
+  ) => _editIntake(
+    context,
+    intakeEntity,
+    usesImperialUnits,
+    quickAddForm: true,
+  );
+
+  Future<void> _editIntake(
+    BuildContext context,
+    IntakeEntity intakeEntity,
+    bool usesImperialUnits, {
+    bool quickAddForm = false,
+  }) async {
     // The full food screen, pre-filled with the entry: amount, unit and
     // meal can all change, with the nutrients updating as they do.
     final edit = await openLoggedIntakeEditor(
@@ -523,6 +546,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       intakeEntity,
       _homeBloc.viewedDay ?? DateTime.now(),
       usesImperialUnits,
+      quickAddForm: quickAddForm,
     );
     if (edit != null) {
       await _homeBloc.updateIntakeItem(intakeEntity.id, edit.toUpdateFields());

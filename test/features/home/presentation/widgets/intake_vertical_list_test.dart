@@ -213,59 +213,133 @@ void main() {
 
   String headerKcalOnly() => '200 ${l10nEn.kcalLabel}';
 
-  // Edit sits in the entry's ⋮ menu with Move, Copy and Share, and opens
-  // the same editor as tapping the entry.
-  testWidgets('Edit in the menu opens the entry like a tap', (tester) async {
-    final selected = _buildIntake(
-      id: 'selected',
-      name: 'Selected food',
-      amount: 60,
-      kcal100: 200,
-      carbs100: 20,
-      fat100: 10,
-      protein100: 5,
-    );
-    final opened = <String>[];
-    await tester.pumpWidget(
-      _wrapWithMaterial(
-        IntakeVerticalList(
-          day: DateTime(2026, 1, 1),
-          title: 'Breakfast',
-          listIcon: Icons.bakery_dining_outlined,
-          addMealType: AddMealType.breakfastType,
-          intakeList: [intakes.single, selected],
-          usesImperialUnits: false,
-          onDeleteIntakeCallback: (_, _) {},
-          onItemTappedCallback: (_, intake, _) => opened.add(intake.id),
+  // A tap opens every entry's food screen; ⋮ → Edit is for Quick add
+  // entries only, whose name, calories and macros are their own.
+  group('Edit in the menu', () {
+    Future<(List<String>, List<String>)> pump(
+      WidgetTester tester,
+      IntakeEntity entry,
+    ) async {
+      final tapped = <String>[];
+      final edited = <String>[];
+      await tester.pumpWidget(
+        _wrapWithMaterial(
+          IntakeVerticalList(
+            day: DateTime(2026, 1, 1),
+            title: 'Breakfast',
+            listIcon: Icons.bakery_dining_outlined,
+            addMealType: AddMealType.breakfastType,
+            intakeList: [entry],
+            usesImperialUnits: false,
+            onDeleteIntakeCallback: (_, _) {},
+            onItemTappedCallback: (_, intake, _) => tapped.add(intake.id),
+            onEditQuickAddCallback: (_, intake, _) => edited.add(intake.id),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const ValueKey('selected')),
-        matching: find.byIcon(Icons.more_vert_rounded),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final labels = [
-      l10nEn.editEntryLabel,
-      l10nEn.moveToMealLabel,
-      l10nEn.shareFoodLabel,
-    ];
-    for (var i = 1; i < labels.length; i++) {
-      expect(
-        tester.getTopLeft(find.text(labels[i])).dy,
-        greaterThan(tester.getTopLeft(find.text(labels[i - 1])).dy),
-        reason: '${labels[i - 1]} comes first',
       );
+      await tester.pumpAndSettle();
+      return (tapped, edited);
     }
-    await tester.tap(find.text(l10nEn.editEntryLabel));
-    await tester.pumpAndSettle();
 
-    expect(opened, ['selected']);
+    Future<void> openMenu(WidgetTester tester, String id) async {
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(ValueKey(id)),
+          matching: find.byIcon(Icons.more_vert_rounded),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a Quick add entry has Edit first, opening its form', (
+      tester,
+    ) async {
+      final entry = _buildIntake(
+        id: 'quick',
+        amount: 100,
+        kcal100: 200,
+        carbs100: 20,
+        fat100: 10,
+        protein100: 5,
+      );
+      final (tapped, edited) = await pump(tester, entry);
+
+      await openMenu(tester, 'quick');
+      final labels = [
+        l10nEn.editEntryLabel,
+        l10nEn.moveToMealLabel,
+        l10nEn.shareFoodLabel,
+      ];
+      for (var i = 1; i < labels.length; i++) {
+        expect(
+          tester.getTopLeft(find.text(labels[i])).dy,
+          greaterThan(tester.getTopLeft(find.text(labels[i - 1])).dy),
+          reason: '${labels[i - 1]} comes first',
+        );
+      }
+      await tester.tap(find.text(l10nEn.editEntryLabel));
+      await tester.pumpAndSettle();
+
+      expect(edited, ['quick']);
+      expect(tapped, isEmpty);
+    });
+
+    testWidgets('a tap on a Quick add entry opens its food screen', (
+      tester,
+    ) async {
+      final entry = _buildIntake(
+        id: 'quick',
+        name: 'Quick lunch',
+        amount: 100,
+        kcal100: 200,
+        carbs100: 20,
+        fat100: 10,
+        protein100: 5,
+      );
+      final (tapped, edited) = await pump(tester, entry);
+
+      await tester.tap(find.text('Quick lunch'));
+      await tester.pumpAndSettle();
+
+      expect(tapped, ['quick']);
+      expect(edited, isEmpty);
+    });
+
+    testWidgets('a database food has no Edit', (tester) async {
+      final custom = _buildIntake(
+        id: 'db',
+        amount: 100,
+        kcal100: 200,
+        carbs100: 20,
+        fat100: 10,
+        protein100: 5,
+      );
+      final entry = IntakeEntity(
+        id: custom.id,
+        unit: custom.unit,
+        amount: custom.amount,
+        type: custom.type,
+        dateTime: custom.dateTime,
+        meal: MealEntity(
+          code: '4001234567890',
+          name: 'Skyr',
+          url: null,
+          mealQuantity: '100',
+          mealUnit: 'g',
+          servingQuantity: null,
+          servingUnit: 'g',
+          servingSize: null,
+          nutriments: custom.meal.nutriments,
+          source: MealSourceEntity.off,
+        ),
+      );
+      await pump(tester, entry);
+
+      await openMenu(tester, 'db');
+
+      expect(find.text(l10nEn.editEntryLabel), findsNothing);
+      expect(find.text(l10nEn.moveToMealLabel), findsOneWidget);
+    });
   });
 
   testWidgets('sharing one food exports only its logged portion', (

@@ -170,6 +170,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                 onCopyIntake: _onCopyIntakeItem,
                 onCopyActivity: _onCopyActivityItem,
                 onEditIntake: _onEditIntakeItem,
+                onEditQuickAdd: _onEditQuickAddItem,
                 onEditActivity: _onEditActivityItem,
                 usesImperialUnits: usesImperialUnits,
                 showMealMacros: showMealMacros,
@@ -315,7 +316,26 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     BuildContext context,
     IntakeEntity intakeEntity,
     bool usesImperialUnits,
-  ) async {
+  ) => _editIntake(context, intakeEntity, usesImperialUnits);
+
+  /// ⋮ → Edit on a Quick add entry: its name, calories and macros.
+  void _onEditQuickAddItem(
+    BuildContext context,
+    IntakeEntity intakeEntity,
+    bool usesImperialUnits,
+  ) => _editIntake(
+    context,
+    intakeEntity,
+    usesImperialUnits,
+    quickAddForm: true,
+  );
+
+  Future<void> _editIntake(
+    BuildContext context,
+    IntakeEntity intakeEntity,
+    bool usesImperialUnits, {
+    bool quickAddForm = false,
+  }) async {
     // The day the entry is listed under now: "today" can move on while
     // the dialog is open (#1360), and the row to adjust is this one.
     final day = _selectedDate;
@@ -324,6 +344,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
       intakeEntity,
       day,
       usesImperialUnits,
+      quickAddForm: quickAddForm,
     );
     if (edit != null) {
       await _calendarDayBloc.updateIntakeItem(

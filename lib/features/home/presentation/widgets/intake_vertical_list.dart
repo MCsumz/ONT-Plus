@@ -1,5 +1,6 @@
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/features/meal_detail/meal_detail_screen.dart';
 import 'package:opennutritracker/core/data/repository/recipe_repository.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
@@ -43,6 +44,10 @@ class IntakeVerticalList extends StatefulWidget {
   final Function(BuildContext, IntakeEntity)? onItemLongPressedCallback;
   final Function(bool)? onItemDragCallback;
   final Function(BuildContext, IntakeEntity, bool)? onItemTappedCallback;
+
+  /// ⋮ → Edit on a Quick add entry (see [isQuickAddEntry]); other entries
+  /// have no Edit in their menu.
+  final Function(BuildContext, IntakeEntity, bool)? onEditQuickAddCallback;
   final Function(
     IntakeEntity intake,
     TrackedDayEntity? trackedDayEntity,
@@ -80,6 +85,7 @@ class IntakeVerticalList extends StatefulWidget {
     this.onItemLongPressedCallback,
     this.onItemDragCallback,
     this.onItemTappedCallback,
+    this.onEditQuickAddCallback,
     this.onCopyIntakeCallback,
     this.trackedDayEntity,
     this.mealKcalTarget,
@@ -518,6 +524,7 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
         intake: intakeEntity,
         onItemLongPressed: widget.onItemLongPressedCallback,
         onItemTapped: widget.onItemTappedCallback,
+        onEdit: _quickAddEditFor(context, intakeEntity),
         onMove: () => _pickMealAndMove(context, intakeEntity),
         onCopy: widget.onCopyIntakeCallback == null
             ? null
@@ -532,6 +539,12 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
         sortType: widget.sortType,
       ),
     );
+  }
+
+  VoidCallback? _quickAddEditFor(BuildContext context, IntakeEntity intake) {
+    final edit = widget.onEditQuickAddCallback;
+    if (edit == null || !isQuickAddEntry(intake)) return null;
+    return () => edit(context, intake, widget.usesImperialUnits);
   }
 
   Future<void> _pickMealAndMove(

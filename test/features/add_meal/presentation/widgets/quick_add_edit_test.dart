@@ -18,9 +18,10 @@ import 'package:provider/provider.dart';
 
 import '../../../../helpers/test_l10n.dart';
 
-// Tapping a logged Quick add entry opens the Quick add form filled in, so
-// its name, calories, macros, photo and meal can all be corrected, on a
-// sheet with nothing else on it.
+// ⋮ → Edit on a logged Quick add entry opens the Quick add form filled in,
+// so its name, calories, macros, photo and meal can all be corrected, on a
+// sheet with nothing else on it. (A tap opens its food screen, as for any
+// entry.)
 
 class _FakePathProvider extends PathProviderPlatform
     with MockPlatformInterfaceMixin {
@@ -118,6 +119,7 @@ void main() {
                   entry,
                   DateTime(2026, 12, 6),
                   false,
+                  quickAddForm: true,
                 ),
                 child: const Text('open'),
               ),
