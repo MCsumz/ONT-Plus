@@ -36,8 +36,8 @@ class _ImageFullScreenState extends State<ImageFullScreen> {
       body: InteractiveViewer(
         child: Hero(
           tag: ImageFullScreen.fullScreenHeroTag,
-          // A photo taken on the phone is shown whole, to zoom into; a
-          // database picture fills the screen as before.
+          // Every picture is shown whole, to zoom into: a photo taken on the
+          // phone and a database picture alike.
           child: localPath != null
               ? Image.file(
                   File(localPath!),
@@ -52,7 +52,7 @@ class _ImageFullScreenState extends State<ImageFullScreen> {
                   height: double.infinity,
                   cacheManager: locator<CacheManager>(),
                   imageUrl: imageUrl,
-                  fit: BoxFit.cover,
+                  fit: BoxFit.contain,
                   placeholder: (context, string) => const MealPlaceholder(),
                   errorWidget: (context, url, error) => const MealPlaceholder(),
                 ),

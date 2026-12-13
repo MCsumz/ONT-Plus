@@ -4,9 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:opennutritracker/core/data/dbo/meal_nutriments_dbo.dart';
-import 'package:opennutritracker/core/utils/entry_photo.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/quick_add_bottom_sheet.dart';
 import 'package:logging/logging.dart';
@@ -71,16 +69,6 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
   /// pre-filled with that entry, and the button saves the change back
   /// instead of logging the food again.
   IntakeEntity? _editingIntake;
-
-  /// The logged entry's photo as it stands in the editor: the one it was
-  /// logged with until the user adds, replaces or removes it.
-  String? _entryPhoto;
-
-  /// Photos stored while this editor was open, and the one that was saved
-  /// with the entry, if any; the rest are deleted when the screen closes.
-  final List<String> _pickedPhotos = [];
-  String? _savedPhoto;
-  bool _pickingPhoto = false;
   bool _showMicronutrients = false;
   // #1126: preloaded from `ConfigEntity.defaultToRawFoodUnits`. False keeps
   // the pre-existing "serving wins whenever one exists" default; true
@@ -124,11 +112,6 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
 
   @override
   void dispose() {
-    // Photos picked here and not saved with the entry (backed out, or
-    // replaced again before saving) would otherwise stay on the phone.
-    for (final photo in _pickedPhotos) {
-      if (photo != _savedPhoto) UserImageStorage.delete(photo);
-    }
     _scrollController.removeListener(_handleScroll);
     _scrollController.dispose();
     quantityTextController.dispose();
@@ -182,7 +165,6 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
       _usesImperialUnits = args.usesImperialUnits;
       _logTray = args.logTray;
       _editingIntake = args.editingIntake;
-      _entryPhoto = args.editingIntake?.meal.localImagePath;
       _argumentsRead = true;
 
       // Thin OFF search results get hydrated to the full product record
@@ -353,9 +335,6 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
     final editing = _editingIntake;
     if (editing == null) return;
     final state = _mealDetailBloc.state;
-    final photo = _entryPhoto;
-    final photoChanged = photo != editing.meal.localImagePath;
-    if (photoChanged) _savedPhoto = photo;
 
     final unchanged =
         quantityTextController.text == _initialQuantity &&
@@ -367,83 +346,6 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
             : double.parse(state.totalQuantityConverted.replaceAll(',', '.')),
         unit: unchanged ? editing.unit : state.selectedUnit,
         type: type,
-        photoChanged: photoChanged,
-        localImagePath: photo,
-      ),
-    );
-  }
-
-  /// Takes or picks a new photo for the entry being edited, under a fresh
-  /// file name (see [EntryPhoto.newOwnerId]).
-  Future<void> _pickEntryPhoto(ImageSource source) async {
-    final editing = _editingIntake;
-    if (editing == null || _pickingPhoto) return;
-    setState(() => _pickingPhoto = true);
-    try {
-      final stored = await EntryPhoto.pick(
-        source,
-        EntryPhoto.newOwnerId(editing.id),
-      );
-      if (stored == null) return;
-      _pickedPhotos.add(stored);
-      if (mounted) setState(() => _entryPhoto = stored);
-    } catch (e, st) {
-      log.warning('Entry photo failed', e, st);
-    } finally {
-      if (mounted) setState(() => _pickingPhoto = false);
-    }
-  }
-
-  /// Takes the photo off the entry. The file itself goes only when this
-  /// editor made it: a photo the entry came with may be shared with a copy
-  /// of the entry or with the custom food it was logged from.
-  void _removeEntryPhoto() {
-    final photo = _entryPhoto;
-    if (photo == null) return;
-    setState(() => _entryPhoto = null);
-    if (_pickedPhotos.remove(photo)) UserImageStorage.delete(photo);
-  }
-
-  /// Add, replace or remove the logged entry's photo, below the picture.
-  Widget _buildEntryPhotoRow(BuildContext context) {
-    final s = S.of(context);
-    final hasPhoto = _entryPhoto != null;
-    return Padding(
-      padding: const EdgeInsets.only(top: Dimens.spacing8),
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        spacing: Dimens.spacing8,
-        children: [
-          Semantics(
-            identifier: 'meal-detail-entry-take-photo',
-            child: TextButton.icon(
-              onPressed: _pickingPhoto
-                  ? null
-                  : () => _pickEntryPhoto(ImageSource.camera),
-              icon: const Icon(Icons.photo_camera_outlined),
-              label: Text(s.mealImageTakePhoto),
-            ),
-          ),
-          Semantics(
-            identifier: 'meal-detail-entry-choose-photo',
-            child: TextButton.icon(
-              onPressed: _pickingPhoto
-                  ? null
-                  : () => _pickEntryPhoto(ImageSource.gallery),
-              icon: const Icon(Icons.photo_library_outlined),
-              label: Text(s.mealImagePickFromGallery),
-            ),
-          ),
-          if (hasPhoto)
-            Semantics(
-              identifier: 'meal-detail-entry-remove-photo',
-              child: TextButton.icon(
-                onPressed: _pickingPhoto ? null : _removeEntryPhoto,
-                icon: const Icon(Icons.delete_outline_rounded),
-                label: Text(s.mealImageRemove),
-              ),
-            ),
-        ],
       ),
     );
   }
@@ -626,39 +528,14 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                 borderRadius: BorderRadius.circular(80),
                 // A photo taken on the phone (Quick add, a custom food) is
                 // shown from the phone; others come from the food database.
-                child: _shownLocalPhoto != null
+                child: meal.localImagePath != null
                     ? _LocalMealPhoto(
-                        key: ValueKey(_shownLocalPhoto),
-                        relativePath: _shownLocalPhoto!,
+                        key: ValueKey(meal.localImagePath),
+                        relativePath: meal.localImagePath!,
                       )
-                    : GestureDetector(
-                        child: Hero(
-                          tag: ImageFullScreen.fullScreenHeroTag,
-                          child: CachedNetworkImage(
-                            width: 250,
-                            height: 250,
-                            memCacheWidth: decodeWidthFor(context, 250),
-                            cacheManager: locator<CacheManager>(),
-                            imageUrl: meal.mainImageUrl ?? "",
-                            fit: BoxFit.cover,
-                            placeholder: (context, string) =>
-                                const MealPlaceholder(),
-                            errorWidget: (context, url, error) =>
-                                const MealPlaceholder(),
-                          ),
-                        ),
-                        onTap: () {
-                          Navigator.of(context).pushNamed(
-                            NavigationOptions.imageFullScreenRoute,
-                            arguments: ImageFullScreenArguments(
-                              meal.mainImageUrl ?? "",
-                            ),
-                          );
-                        },
-                      ),
+                    : _NetworkMealPhoto(imageUrl: meal.mainImageUrl),
               ),
             ),
-            if (_editingIntake != null) _buildEntryPhotoRow(context),
             UnsplashCreditLine(imageUrl: meal.mainImageUrl),
             Padding(
               padding: const EdgeInsets.all(16.0),
@@ -748,11 +625,6 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
       ],
     );
   }
-
-  /// The photo stored on the phone to show at the top: while editing a
-  /// logged entry, the entry's photo as edited so far.
-  String? get _shownLocalPhoto =>
-      _editingIntake != null ? _entryPhoto : meal.localImagePath;
 
   void onQuantityOrUnitChanged(String? quantityString, String? unit) {
     if (quantityString == null || unit == null) {
@@ -903,6 +775,51 @@ class MealDetailScreenArguments {
     this.logTray,
     this.editingIntake,
   });
+}
+
+/// A food's database picture, at the detail screen's 250 pt size. Opens
+/// full screen to zoom in exactly as a photo taken on the phone does (see
+/// [_LocalMealPhoto]); with no picture there is nothing to open.
+class _NetworkMealPhoto extends StatelessWidget {
+  final String? imageUrl;
+
+  const _NetworkMealPhoto({required this.imageUrl});
+
+  @override
+  Widget build(BuildContext context) {
+    final url = imageUrl;
+    final picture = SizedBox(
+      width: 250,
+      height: 250,
+      child: url == null || url.isEmpty
+          ? const MealPlaceholder()
+          : Hero(
+              tag: ImageFullScreen.fullScreenHeroTag,
+              child: CachedNetworkImage(
+                width: 250,
+                height: 250,
+                memCacheWidth: decodeWidthFor(context, 250),
+                cacheManager: locator<CacheManager>(),
+                imageUrl: url,
+                fit: BoxFit.cover,
+                placeholder: (context, string) => const MealPlaceholder(),
+                errorWidget: (context, url, error) => const MealPlaceholder(),
+              ),
+            ),
+    );
+    if (url == null || url.isEmpty) return picture;
+    return Semantics(
+      identifier: 'meal-detail-photo',
+      button: true,
+      child: GestureDetector(
+        onTap: () => Navigator.of(context).pushNamed(
+          NavigationOptions.imageFullScreenRoute,
+          arguments: ImageFullScreenArguments(url),
+        ),
+        child: picture,
+      ),
+    );
+  }
 }
 
 /// A food's photo stored on the phone, at the detail screen's 250 pt size.
