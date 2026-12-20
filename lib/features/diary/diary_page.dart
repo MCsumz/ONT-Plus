@@ -18,6 +18,7 @@ import 'package:opennutritracker/features/diary/presentation/widgets/diary_table
 import 'package:opennutritracker/features/diary/presentation/widgets/day_info_widget.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 import 'package:opennutritracker/features/meal_detail/meal_detail_screen.dart';
+import 'package:opennutritracker/features/sync/presentation/home_sync_indicator.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
 class DiaryPage extends StatefulWidget {
@@ -123,6 +124,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     return ListView(
       padding: const EdgeInsets.only(bottom: Dimens.spacing16),
       children: [
+        const HomeSyncIndicator(),
         DiaryTableCalendar(
           trackedDaysMap: trackedDaysMap,
           daysWithEntries: daysWithEntries,

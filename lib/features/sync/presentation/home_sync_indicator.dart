@@ -6,7 +6,8 @@ import 'package:opennutritracker/features/sync/presentation/home_sync_screen.dar
 import 'package:opennutritracker/generated/l10n.dart';
 
 /// One small line at the top of the main pages: syncing, up to date as of
-/// when, or not synced since when. Tapping it opens the sync settings.
+/// when, or not synced since when. It is the first item of each page's
+/// list, so it scrolls away with it. Tapping it opens the sync settings.
 /// Takes no space while home sync is not set up.
 class HomeSyncIndicator extends StatelessWidget {
   const HomeSyncIndicator({super.key});

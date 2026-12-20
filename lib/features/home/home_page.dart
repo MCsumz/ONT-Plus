@@ -21,6 +21,7 @@ import 'package:opennutritracker/core/domain/usecase/import_workouts_usecase.dar
 import 'package:opennutritracker/core/utils/background_time.dart';
 import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/features/sync/presentation/home_sync_indicator.dart';
 import 'package:opennutritracker/features/sync/presentation/sync_refresh.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_change_watcher.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync.dart';
@@ -364,6 +365,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       children: [
         ListView(
           children: [
+            const HomeSyncIndicator(),
             // Weight, water and fasting record "now", so they show on today
             // only; other days show what was logged on them.
             if (isToday)

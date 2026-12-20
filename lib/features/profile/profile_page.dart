@@ -34,6 +34,7 @@ import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart'
 import 'package:opennutritracker/features/settings/presentation/bloc/settings_bloc.dart';
 import 'package:opennutritracker/features/settings/settings_screen.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/water_goal_dialog.dart';
+import 'package:opennutritracker/features/sync/presentation/home_sync_indicator.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -108,6 +109,7 @@ class _ProfilePageState extends State<ProfilePage> {
         _fabClearance,
       ),
       children: [
+        const HomeSyncIndicator(),
         const ProfileSwitcherHeader(),
         const SizedBox(height: Dimens.spacing24),
         BMIOverview(
