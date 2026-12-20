@@ -31,4 +31,7 @@ fi
 sleep 1
 systemctl --no-pager --lines=5 status ont-plus-sync || true
 echo
-echo "Done. In ONT+: Settings -> Home server sync -> address $(hostname -I | awk '{print $1}'), your passphrase, Sync now."
+# The home network address: 192.168.x / 10.x / 172.16-31.x, not a
+# self-assigned 169.254.x one.
+ADDR=$(hostname -I | tr ' ' '\n' | grep -E '^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)' | head -n 1)
+echo "Done. In ONT+: Settings -> Home server sync -> address ${ADDR:-$(hostname)}, your passphrase, Sync now."
