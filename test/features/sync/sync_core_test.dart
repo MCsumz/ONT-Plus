@@ -2,9 +2,14 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opennutritracker/core/data/dbo/intake_dbo.dart';
+import 'package:opennutritracker/core/data/dbo/intake_type_dbo.dart';
+import 'package:opennutritracker/core/data/dbo/meal_dbo.dart';
 import 'package:opennutritracker/features/sync/domain/sync_cipher.dart';
 import 'package:opennutritracker/features/sync/domain/sync_merge.dart';
 import 'package:opennutritracker/features/sync/domain/sync_offer.dart';
+
+import '../../fixture/meal_entity_fixtures.dart';
 
 Map<String, dynamic> entry(String name, double amount) => {
       'name': name,
@@ -51,6 +56,34 @@ SyncBase baseOf(SyncRecords records) => {
     };
 
 void main() {
+  group('fingerprint', () {
+    // An intake's toJson() holds its meal as an object, not a map; the same
+    // entry read back from a bundle is all maps. Both must fingerprint the
+    // same, or every food entry looks changed at every sync.
+    test('an entry and its copy read back from a bundle match', () {
+      final intake = IntakeDBO(
+        id: 'i1',
+        unit: 'g',
+        amount: 150,
+        type: IntakeTypeDBO.lunch,
+        meal: MealDBO.fromMealEntity(MealEntityFixtures.mealOne),
+        dateTime: DateTime(2026, 12, 20, 12, 30),
+      );
+      final local = intake.toJson();
+      final fromBundle =
+          jsonDecode(jsonEncode(local)) as Map<String, dynamic>;
+      expect(local['meal'], isNot(isA<Map>()));
+      expect(syncFingerprint(local), syncFingerprint(fromBundle));
+    });
+
+    test('differs when the entry differs', () {
+      expect(
+        syncFingerprint(entry('oats', 50)),
+        isNot(syncFingerprint(entry('oats', 60))),
+      );
+    });
+  });
+
   group('three-way merge', () {
     test('a first sync is the union, nothing deleted', () {
       final r = syncBoth(

@@ -14,8 +14,14 @@ typedef SyncBase = Map<String, String>;
 /// A stable fingerprint of [record]: SHA-256 over its JSON with every map's
 /// keys sorted, so the same entry hashes the same on both phones whatever
 /// order its fields were written in.
+///
+/// The record goes through JSON first: a DBO's `toJson()` may hold nested
+/// objects (an intake's meal) rather than maps, and those would be encoded
+/// in their own key order, so the same entry read back from a bundle — all
+/// plain maps — would fingerprint differently and look changed every sync.
 String syncFingerprint(Map<String, dynamic> record) {
-  final bytes = utf8.encode(jsonEncode(_canonical(record)));
+  final plain = jsonDecode(jsonEncode(record));
+  final bytes = utf8.encode(jsonEncode(_canonical(plain)));
   final digest = SHA256Digest().process(Uint8List.fromList(bytes));
   return base64Url.encode(digest).substring(0, 43);
 }
