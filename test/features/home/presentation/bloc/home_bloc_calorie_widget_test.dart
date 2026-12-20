@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
+import 'package:opennutritracker/core/domain/usecase/get_tracked_day_usecase.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:opennutritracker/core/data/data_source/config_data_source.dart';
 import 'package:opennutritracker/core/data/dbo/config_dbo.dart';
@@ -192,6 +194,7 @@ void main() {
   Future<HomeBloc> home(
     CalorieWidgetStore store, {
     void Function()? duringLoad,
+    DateTime Function()? clock,
   }) async {
     final db = FakeHiveDBProvider(
       configBox: await Hive.openBox<ConfigDBO>(
@@ -221,6 +224,8 @@ void main() {
       _UnusedAddWaterIntakeUsecase(),
       _UnusedDeleteWaterIntakeUsecase(),
       calorieWidgetStore: store,
+      getTrackedDayUsecase: _NoTrackedDay(),
+      clock: clock,
     );
     addTearDown(bloc.close);
     return bloc;
@@ -278,6 +283,81 @@ void main() {
     await load(bloc);
     expect(store.written, hasLength(1), reason: 'the next load still writes');
   });
+
+  // Home stays on the day being browsed through short trips out of the
+  // app — the camera, the photo picker, a permission prompt — so adding to
+  // another day does not land back on today; a long absence returns it.
+  group('coming back to the app', () {
+    late DateTime now;
+    final yesterday = DateTime(2026, 10, 4);
+
+    Future<HomeBloc> browsingYesterday() async {
+      DayBoundaryCalc.clock = () => DateTime(2026, 10, 5, 13);
+      now = DateTime(2026, 10, 5, 13);
+      final bloc = await home(_RecordingStore(), clock: () => now);
+      await load(bloc);
+      bloc.add(ChangeHomeDayEvent(yesterday));
+      await pumpEventQueue(times: 200);
+      expect(bloc.viewedDay, yesterday);
+      return bloc;
+    }
+
+    Future<void> resume(HomeBloc bloc) async {
+      bloc.appResumed();
+      await pumpEventQueue(times: 200);
+    }
+
+    test('after a short trip, Home is still on the day browsed', () async {
+      final bloc = await browsingYesterday();
+
+      bloc.appBackgrounded();
+      now = now.add(const Duration(minutes: 5));
+      await resume(bloc);
+
+      expect(bloc.viewedDay, yesterday);
+      expect((bloc.state as HomeLoadedState).viewedDay, yesterday);
+      expect((bloc.state as HomeLoadedState).isToday, isFalse);
+    });
+
+    test('a prompt over the app (never backgrounded) keeps the day', () async {
+      final bloc = await browsingYesterday();
+
+      now = now.add(const Duration(hours: 2));
+      await resume(bloc);
+
+      expect(bloc.viewedDay, yesterday);
+    });
+
+    test('after a long absence, Home is back on today', () async {
+      final bloc = await browsingYesterday();
+
+      bloc.appBackgrounded();
+      now = now.add(HomeBloc.returnToTodayAfter);
+      await resume(bloc);
+
+      expect(bloc.viewedDay, isNull);
+      expect((bloc.state as HomeLoadedState).isToday, isTrue);
+    });
+
+    test('only the latest absence counts', () async {
+      final bloc = await browsingYesterday();
+
+      bloc.appBackgrounded();
+      now = now.add(const Duration(minutes: 1));
+      await resume(bloc);
+      now = now.add(const Duration(hours: 1));
+      bloc.appBackgrounded();
+      now = now.add(const Duration(minutes: 1));
+      await resume(bloc);
+
+      expect(bloc.viewedDay, yesterday);
+    });
+  });
+}
+
+class _NoTrackedDay extends Fake implements GetTrackedDayUsecase {
+  @override
+  Future<TrackedDayEntity?> getTrackedDay(DateTime day) async => null;
 }
 
 class _UnusedDeleteIntakeUsecase extends Fake implements DeleteIntakeUsecase {}

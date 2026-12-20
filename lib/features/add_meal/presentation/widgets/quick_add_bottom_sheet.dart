@@ -16,6 +16,7 @@ import 'package:opennutritracker/core/utils/entry_photo.dart';
 import 'package:opennutritracker/core/utils/id_generator.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
+import 'package:opennutritracker/core/utils/navigation_predicates.dart';
 import 'package:opennutritracker/core/utils/sheet_bottom_inset.dart';
 import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/core/utils/user_image_storage.dart';
@@ -356,14 +357,17 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
       if (!mounted) return;
       final mealTypeLabel = _intakeTypeLabel(context, widget.intakeType);
       final scaffoldMessenger = ScaffoldMessenger.of(context);
-      // Resolve the localized message before navigating: the push below
-      // removes every route (including this sheet's), so reading from
-      // context afterwards would be looking up a deactivated widget.
+      // Resolve the localized message before navigating: the pop below
+      // closes this sheet, so reading from context afterwards would be
+      // looking up a deactivated widget.
       final addedMessage = S.of(context).quickAddAddedSnack(mealTypeLabel);
+      // Back to the main screen as it was — the same tab, and the day being
+      // browsed on Home or in the Diary — as adding any other food does,
+      // rather than a fresh main screen opening on Home's today.
       Navigator.of(
         context,
         rootNavigator: true,
-      ).pushNamedAndRemoveUntil(NavigationOptions.mainRoute, (route) => false);
+      ).popUntil(namedRouteOrFirst(NavigationOptions.mainRoute));
       scaffoldMessenger.showSnackBar(SnackBar(content: Text(addedMessage)));
     } catch (e, st) {
       _log.severe('Quick Add save failed', e, st);

@@ -121,9 +121,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _homeBloc.appBackgrounded();
+    }
     if (state == AppLifecycleState.resumed) {
       log.info('App resumed');
-      _refreshPageOnDayChange();
+      // Home stays on the day being browsed for the session; only a long
+      // absence brings it back to today (HomeBloc.appResumed).
+      _homeBloc.appResumed();
       unawaited(_importHealthWorkouts());
     }
     super.didChangeAppLifecycleState(state);
@@ -581,24 +587,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _homeBloc.add(const LoadItemsEvent());
       }
     });
-  }
-
-  /// Refresh page when day changes
-  ///
-  /// #139: HomeBloc.currentDay is the logical "today" (midnight of the
-  /// configured day boundary). Comparing against a fresh logical "today"
-  /// from the same wall clock requires knowing the offset, which we'd
-  /// have to fetch from config asynchronously. Letting LoadItemsEvent
-  /// re-resolve the offset and reload unconditionally on resume is the
-  /// honest cheap path: it costs one config read plus a few Hive scans,
-  /// and it is correct under any boundary setting.
-  void _refreshPageOnDayChange() {
-    // Home opens on today: coming back to the app leaves a browsed day.
-    if (_homeBloc.viewedDay != null) {
-      _homeBloc.add(const ChangeHomeDayEvent(null));
-    } else {
-      _homeBloc.add(const LoadItemsEvent());
-    }
   }
 
   /// Picks up workouts that landed in the platform health store while the app

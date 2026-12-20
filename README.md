@@ -25,8 +25,9 @@ Everything from OpenNutriTracker 2.7.0, plus:
 - **Swipe through your days on Home** — Home opens on today; swipe left for the next day, right for
   the previous one, and the page slides along with your finger. A date bar has arrows, a calendar
   and a **Today** button. Past days show what you logged against that day's goal; days ahead are
-  for planning, and whatever you add there is logged on that day. The Diary stays the overview
-  and archive.
+  for planning, and whatever you add there is logged on that day — and Home **stays on that day**
+  after adding, through the camera or a quick switch to another app too; it goes back to today
+  after 30 minutes away or on a fresh start. The Diary stays the overview and archive.
 - **Sync with your other phone** — keep ONT+ on two phones (Android and iPhone alike) in step: one
   shows a QR code, the other scans it, and both end up with the same data. Entries added, edited
   or deleted on either phone since the last sync are carried over — a deletion is not brought back

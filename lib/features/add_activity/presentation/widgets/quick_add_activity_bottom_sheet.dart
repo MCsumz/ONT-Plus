@@ -11,6 +11,7 @@ import 'package:opennutritracker/core/utils/energy_unit_provider.dart';
 import 'package:opennutritracker/core/utils/id_generator.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
+import 'package:opennutritracker/core/utils/navigation_predicates.dart';
 import 'package:opennutritracker/core/utils/sheet_bottom_inset.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
@@ -108,13 +109,15 @@ class _QuickAddActivityBottomSheetState
 
       if (!mounted) return;
       final scaffoldMessenger = ScaffoldMessenger.of(context);
-      // Resolve the message before navigating: the push below tears down
+      // Resolve the message before navigating: the pop below tears down
       // this sheet, so reading from context afterwards is unsafe.
       final addedMessage = S.of(context).quickAddActivityAddedSnack;
-      Navigator.of(context, rootNavigator: true).pushNamedAndRemoveUntil(
-        NavigationOptions.mainRoute,
-        (route) => false,
-      );
+      // Back to the main screen as it was — the same tab and day browsed —
+      // rather than a fresh one opening on Home's today.
+      Navigator.of(
+        context,
+        rootNavigator: true,
+      ).popUntil(namedRouteOrFirst(NavigationOptions.mainRoute));
       scaffoldMessenger.showSnackBar(SnackBar(content: Text(addedMessage)));
     } catch (e, st) {
       _log.severe('Quick Add activity save failed', e, st);

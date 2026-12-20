@@ -72,6 +72,39 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   /// The day label Home shows, or null for today.
   DateTime? get viewedDay => _viewedDay;
 
+  /// How long the app may be away before Home goes back to today. Shorter
+  /// trips — the camera or photo picker, a permission prompt, a quick look
+  /// at another app while adding to another day — keep the day browsed.
+  static const returnToTodayAfter = Duration(minutes: 30);
+
+  /// Wall-clock time, for how long the app was away.
+  final DateTime Function() _clock;
+
+  /// When the app last went to the background; null while in front.
+  DateTime? _backgroundedAt;
+
+  /// The app left the screen (paused or hidden, not merely inactive).
+  void appBackgrounded() {
+    _backgroundedAt ??= _clock();
+  }
+
+  /// The app is back in front: Home refreshes on the day it was showing,
+  /// or returns to today after a long absence (see [returnToTodayAfter]).
+  void appResumed() {
+    final since = _backgroundedAt;
+    _backgroundedAt = null;
+    final longAway =
+        since != null &&
+        _clock().difference(since) >= returnToTodayAfter;
+    if (longAway && _viewedDay != null) {
+      add(const ChangeHomeDayEvent(null));
+    } else {
+      // Also picks up a new logical today, and a browsed day that has
+      // become today.
+      add(const LoadItemsEvent());
+    }
+  }
+
   HomeBloc(
     this._getConfigUsecase,
     this._addConfigUsecase,
@@ -90,7 +123,9 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     this._deleteWaterIntakeUsecase, {
     CalorieWidgetStore? calorieWidgetStore,
     GetTrackedDayUsecase? getTrackedDayUsecase,
-  }) : _calorieWidgetStore = calorieWidgetStore ?? HomeWidgetCalorieStore(),
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now,
+       _calorieWidgetStore = calorieWidgetStore ?? HomeWidgetCalorieStore(),
        _trackedDayUsecaseOverride = getTrackedDayUsecase,
        super(HomeInitial()) {
     on<ChangeHomeDayEvent>((event, emit) async {
