@@ -13,6 +13,7 @@ import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/user_image_storage.dart';
 import 'package:opennutritracker/features/settings/domain/full_backup_extras.dart';
 import 'package:opennutritracker/features/settings/domain/goal_settings_backup.dart';
+import 'package:opennutritracker/features/sync/domain/sync_merge.dart';
 import 'package:opennutritracker/features/sync/domain/sync_profile.dart';
 import 'package:pointycastle/digests/sha256.dart';
 
@@ -21,9 +22,9 @@ import 'package:pointycastle/digests/sha256.dart';
 /// boundary), goals (calorie adjustment, macro split, meal shares, water)
 /// and the profile's name and picture.
 ///
-/// It is merged like any entry — against the state both sides had at the
-/// last sync — so a change on one phone travels to the others, and a phone
-/// that changed nothing takes the other's. The weight is left out: it
+/// It is merged setting by setting (see [SyncSettingsMerge]) against the
+/// state both sides had at the last sync, so a change on one phone travels
+/// to the others, also when another setting was changed there. The weight is left out: it
 /// follows the newest weigh-in on each phone. Per phone stay AI keys,
 /// reminders, health import and the language.
 class SyncSettings {
@@ -100,8 +101,17 @@ class SyncSettings {
   /// picture.
   Future<void> apply(Map<String, dynamic> record, Archive archive) async {
     const extras = FullBackupExtras();
-    await extras.restoreProfile(archive);
-    await extras.restorePreferences(archive);
+    final profile = record['profile'];
+    if (profile is Map<String, dynamic>) {
+      final user = await locator<UserRepository>().getUserData();
+      await extras.applyProfile(
+        SyncProfile.fromJson({...profile, 'weightKG': user.weightKG}),
+      );
+    }
+    final preferences = record['preferences'];
+    if (preferences is Map<String, dynamic>) {
+      await extras.applyPreferences(AppPreferencesBackup(preferences));
+    }
 
     final goals = GoalSettingsBackup.fromJson(record['goals']);
     if (goals != null) {
@@ -170,4 +180,165 @@ class SyncSettings {
       .process(Uint8List.fromList(bytes))
       .map((b) => b.toRadixString(16).padLeft(2, '0'))
       .join();
+}
+
+/// The settings of both sides merged one by one, three ways, like the
+/// diary's entries: a setting changed on one side since the last sync wins
+/// over one that was not, whatever else changed.
+class SyncSettingsMerge {
+  /// Settings that only make sense together.
+  static const _together = {
+    'goals.carbGoalPct': 'goals.macros',
+    'goals.proteinGoalPct': 'goals.macros',
+    'goals.fatGoalPct': 'goals.macros',
+    'preferences.useMaterialYou': 'preferences.accent',
+    'preferences.accentColor': 'preferences.accent',
+    'preferences.dayStartOffsetHours': 'preferences.dayStart',
+    'preferences.dayStartOffsetMinutes': 'preferences.dayStart',
+    // The food unit and the older switch it is mirrored to.
+    'profile.usesImperialFoodUnits': 'units.food',
+    'preferences.usesImperialUnits': 'units.food',
+  };
+
+  /// Sent since 2.8.6; an earlier record of the same settings lacks them.
+  static const _newerPreferences = {
+    'diarySortPreferences',
+    'scannerPortraitLock',
+  };
+
+  /// The merged settings.
+  final Map<String, dynamic> record;
+
+  /// Their fingerprints, for the next sync.
+  final SyncBase base;
+
+  /// Whether this phone's settings change.
+  final bool changesLocal;
+
+  /// Whether the other side lacks something of the merged settings.
+  final bool changesRemote;
+
+  const SyncSettingsMerge._({
+    required this.record,
+    required this.base,
+    required this.changesLocal,
+    required this.changesRemote,
+  });
+
+  /// What a sync base holds for [record]: a fingerprint per setting.
+  static SyncBase baseOf(Map<String, dynamic> record) => {
+    for (final MapEntry(:key, :value) in _split(record).entries)
+      key: syncFingerprint(value),
+  };
+
+  /// Merges [local] with [remote] against [base]. Where both changed the
+  /// same setting, or there is no base, [localWins] decides.
+  static SyncSettingsMerge merge({
+    required Map<String, dynamic> local,
+    required Map<String, dynamic> remote,
+    required SyncBase? base,
+    required bool localWins,
+  }) {
+    final ours = _split(local);
+    final theirs = _split(remote);
+    final known = _upgraded(base, local, remote);
+    final merged = <String, Map<String, dynamic>>{};
+    var changesLocal = false;
+    var changesRemote = false;
+    for (final id in {...ours.keys, ...theirs.keys}) {
+      final l = ours[id];
+      final r = theirs[id];
+      final lPrint = l == null ? null : syncFingerprint(l);
+      final rPrint = r == null ? null : syncFingerprint(r);
+      final b = known[id];
+      if (r == null) {
+        // A version of ONT+ that does not know this setting: nothing to
+        // take, and no reason to send it over and over.
+        merged[id] = l!;
+        if (lPrint != b) changesRemote = true;
+      } else if (l == null) {
+        merged[id] = r;
+      } else if (lPrint == rPrint) {
+        merged[id] = l;
+      } else if (b != null && lPrint == b || (rPrint != b && !localWins)) {
+        merged[id] = r;
+        changesLocal = true;
+      } else {
+        merged[id] = l;
+        changesRemote = true;
+      }
+    }
+    return SyncSettingsMerge._(
+      record: _join(merged),
+      base: {
+        for (final MapEntry(:key, :value) in merged.entries)
+          key: syncFingerprint(value),
+      },
+      changesLocal: changesLocal,
+      changesRemote: changesRemote,
+    );
+  }
+
+  /// Until 2.8.5 a base held one fingerprint of all settings. It still
+  /// tells which side is unchanged since.
+  static SyncBase _upgraded(
+    SyncBase? base,
+    Map<String, dynamic> local,
+    Map<String, dynamic> remote,
+  ) {
+    if (base == null) return const {};
+    final whole = base[SyncSettings.id];
+    if (whole == null) return base;
+    for (final record in [local, remote]) {
+      final preferences = record['preferences'];
+      final asBefore = {
+        ...record,
+        if (preferences is Map)
+          'preferences': {
+            for (final MapEntry(:key, :value) in preferences.entries)
+              if (!_newerPreferences.contains(key)) key: value,
+          },
+      };
+      if (syncFingerprint(asBefore) == whole) return baseOf(asBefore);
+    }
+    return const {};
+  }
+
+  /// [record] as separate settings: each a map of paths to values.
+  static Map<String, Map<String, dynamic>> _split(Map<String, dynamic> record) {
+    final settings = <String, Map<String, dynamic>>{};
+    void add(String path, Object? value) =>
+        (settings[_together[path] ?? path] ??= {})[path] = value;
+    for (final MapEntry(:key, :value) in record.entries) {
+      if (key == 'v') continue;
+      if (value is Map) {
+        for (final MapEntry(key: inner, value: setting) in value.entries) {
+          add('$key.$inner', setting);
+        }
+      } else {
+        add(key, value);
+      }
+    }
+    return settings;
+  }
+
+  static Map<String, dynamic> _join(
+    Map<String, Map<String, dynamic>> settings,
+  ) {
+    final record = <String, dynamic>{'v': 1};
+    for (final setting in settings.values) {
+      for (final MapEntry(key: path, :value) in setting.entries) {
+        final dot = path.indexOf('.');
+        if (dot < 0) {
+          record[path] = value;
+        } else {
+          final section =
+              (record[path.substring(0, dot)] ??= <String, dynamic>{})
+                  as Map<String, dynamic>;
+          section[path.substring(dot + 1)] = value;
+        }
+      }
+    }
+    return record;
+  }
 }

@@ -113,6 +113,8 @@ class AppPreferencesBackup {
         'foodSourceToggles': config.foodSourceToggles,
         'dayStartOffsetHours': config.dayStartOffsetHours,
         'dayStartOffsetMinutes': config.dayStartOffsetMinutes,
+        'diarySortPreferences': config.diarySortPreferences,
+        'scannerPortraitLock': config.scannerPortraitLock,
       });
 
   /// Writes every preference present in [values]; an absent or unreadable
@@ -154,11 +156,21 @@ class AppPreferencesBackup {
       await config.setConfigAccentColor(read<int>('accentColor'));
     }
     final sources = read<Map>('foodSourceToggles');
-    if (sources != null && sources.isNotEmpty) {
+    if (sources != null) {
       await config.setConfigFoodSourceToggles(
         sources.map((k, v) => MapEntry(k.toString(), v == true)),
       );
     }
+    final sorting = read<Map>('diarySortPreferences');
+    if (sorting != null) {
+      for (final MapEntry(:key, :value) in sorting.entries) {
+        if (value is int) {
+          await config.setDiarySortPreference(key.toString(), value);
+        }
+      }
+    }
+    final portrait = read<bool>('scannerPortraitLock');
+    if (portrait != null) await config.setConfigScannerPortraitLock(portrait);
   }
 
   /// The day boundary as (hours, minutes), or null when not recorded.

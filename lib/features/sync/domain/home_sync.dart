@@ -90,7 +90,12 @@ class HomeSync extends ChangeNotifier {
 
   /// How long after the last change on this phone it is sent, so a few
   /// quick edits make one sync.
-  static const changeDelay = Duration(seconds: 5);
+  static const changeDelay = Duration(seconds: 3);
+
+  /// How often an open app asks the server whether another phone sent
+  /// something, and how long it waits after that failed.
+  static const serverCheckInterval = Duration(seconds: 10);
+  static const serverRetryInterval = Duration(seconds: 60);
   static const _maxAttempts = 3;
 
   final SyncEngine _engine;
@@ -99,6 +104,8 @@ class HomeSync extends ChangeNotifier {
   final DateTime Function() _clock;
   final Duration _connectTimeout;
   final Duration _changeDelay;
+  final Duration _serverCheckInterval;
+  final Duration _serverRetryInterval;
 
   HomeSyncConfig _config = const HomeSyncConfig();
   HomeSyncStatus _status = const HomeSyncStatus();
@@ -109,6 +116,9 @@ class HomeSync extends ChangeNotifier {
   /// Completes when the sync running now is over.
   Completer<void>? _current;
   Timer? _changeTimer;
+  Timer? _serverTimer;
+  final _serverWatchers = <Object>{};
+  DateTime? _confirmedAt;
   final _autoResults = StreamController<HomeSyncResult>.broadcast();
 
   HomeSync({
@@ -118,12 +128,16 @@ class HomeSync extends ChangeNotifier {
     DateTime Function()? clock,
     Duration connectTimeout = const Duration(seconds: 3),
     Duration changeDelay = HomeSync.changeDelay,
+    Duration serverCheckInterval = HomeSync.serverCheckInterval,
+    Duration serverRetryInterval = HomeSync.serverRetryInterval,
   }) : _engine = engine ?? SyncEngine(),
        _settings = settings ?? HomeSyncSettingsStore(),
        _deviceName = deviceName ?? _defaultDeviceName,
        _clock = clock ?? DateTime.now,
        _connectTimeout = connectTimeout,
-       _changeDelay = changeDelay;
+       _changeDelay = changeDelay,
+       _serverCheckInterval = serverCheckInterval,
+       _serverRetryInterval = serverRetryInterval;
 
   HomeSyncConfig get config => _config;
   HomeSyncStatus get status => _status;
@@ -188,11 +202,23 @@ class HomeSync extends ChangeNotifier {
       (_config.profileId == null ||
           _config.profileId == _engine.activeProfileId);
 
+  /// When this phone was last known to hold what the server holds: the last
+  /// sync, or the last look that found nothing newer.
+  DateTime? get confirmedAt {
+    final synced = _status.lastSuccess;
+    final confirmed = _confirmedAt;
+    if (synced == null || confirmed == null) return synced;
+    return confirmed.isAfter(synced) ? confirmed : synced;
+  }
+
   /// The quiet sync on opening the app and coming back to it. Null when it
-  /// did not run; one already running does its job.
+  /// did not run. One still running is waited for, not relied on: the
+  /// system may have frozen it when the app was left, and it then fails.
   Future<HomeSyncResult?> autoSync() async {
     await load();
-    if (!_syncsByItself || _running || phoneSyncActive) return null;
+    if (!_syncsByItself) return null;
+    await _current?.future;
+    if (phoneSyncActive) return null;
     return _quietSync();
   }
 
@@ -232,13 +258,97 @@ class HomeSync extends ChangeNotifier {
     }
   }
 
+  /// The sync the user asks for: after one already running, rather than
+  /// refused because of it.
+  Future<HomeSyncResult> syncNow() async {
+    await _current?.future;
+    return sync();
+  }
+
+  /// While the app is open: picks up what other phones send. Without it, a
+  /// change sent just after this phone opened would wait for the next time
+  /// it does.
+  ///
+  /// [watcher] is the screen asking. A screen replaced by a new one stops
+  /// only its own watching.
+  void watchServer(Object watcher) {
+    _serverWatchers.add(watcher);
+    _scheduleServerCheck(_serverCheckInterval);
+  }
+
+  void stopWatchingServer(Object watcher) {
+    _serverWatchers.remove(watcher);
+    if (_serverWatchers.isNotEmpty) return;
+    _serverTimer?.cancel();
+    _serverTimer = null;
+  }
+
+  void _scheduleServerCheck(Duration delay) {
+    _serverTimer?.cancel();
+    _serverTimer = Timer(delay, () async {
+      var ok = false;
+      try {
+        ok = await _checkServer();
+      } catch (e, st) {
+        _log.warning('Could not check the home server', e, st);
+      }
+      if (_serverWatchers.isNotEmpty) {
+        _scheduleServerCheck(ok ? _serverCheckInterval : _serverRetryInterval);
+      }
+    });
+  }
+
+  /// Asks only for the server's version, and syncs when it is not the one
+  /// this phone last saw, or when the last sync failed. False when the
+  /// server could not be reached or the sync failed.
+  Future<bool> _checkServer() async {
+    await load();
+    if (!_syncsByItself || _running || phoneSyncActive) return true;
+    final keys = _keys;
+    final address = HomeSyncClient.parseAddress(_config.address);
+    if (keys == null || address == null) return true;
+    final HomeServerState state;
+    try {
+      state = await HomeSyncClient(
+        host: address.host,
+        port: address.port,
+        authKey: keys.auth,
+        connectTimeout: _connectTimeout,
+      ).status();
+    } on HomeSyncClientException {
+      return false;
+    }
+    if (_serverWatchers.isEmpty || _running) return true;
+    if (state.version == _status.serverVersion && _succeeded(_status.outcome)) {
+      _confirmedAt = _clock();
+      notifyListeners();
+      return true;
+    }
+    final result = await _quietSync();
+    return _succeeded(result.outcome.name) ||
+        result.outcome == HomeSyncOutcome.busy;
+  }
+
+  static bool _succeeded(String? outcome) =>
+      outcome == HomeSyncOutcome.synced.name ||
+      outcome == HomeSyncOutcome.upToDate.name ||
+      outcome == HomeSyncOutcome.uploaded.name ||
+      outcome == HomeSyncOutcome.replacedServer.name ||
+      outcome == HomeSyncOutcome.replacedLocal.name;
+
   Future<HomeSyncResult> _quietSync() async {
-    final result = await sync();
+    final result = await sync(quick: true);
     _autoResults.add(result);
     return result;
   }
 
-  Future<HomeSyncResult> sync({HomeSyncMode mode = HomeSyncMode.sync}) async {
+  /// [quick] saves fetching and merging data this phone already has: when
+  /// the server still holds the version of the last sync, only what changed
+  /// here is left to do.
+  Future<HomeSyncResult> sync({
+    HomeSyncMode mode = HomeSyncMode.sync,
+    bool quick = false,
+  }) async {
     await load();
     if (_running || phoneSyncActive) {
       return const HomeSyncResult(HomeSyncOutcome.busy);
@@ -265,7 +375,9 @@ class HomeSync extends ChangeNotifier {
       );
       final cipher = SyncCipher(keys.encryption);
       result = switch (mode) {
-        HomeSyncMode.sync => await _sync(client, cipher),
+        HomeSyncMode.sync =>
+          (quick ? await _syncKnownVersion(client, cipher) : null) ??
+              await _sync(client, cipher),
         HomeSyncMode.replaceServer => await _replaceServer(client, cipher),
         HomeSyncMode.replaceLocal => await _replaceLocal(client, cipher),
       };
@@ -296,6 +408,39 @@ class HomeSync extends ChangeNotifier {
     }
     await _record(result);
     return result;
+  }
+
+  /// The sync when nothing is new on the server: nothing to merge, so this
+  /// phone's data is either the same or replaces the server's as its next
+  /// version. Null when the server moved on, or that cannot be told.
+  Future<HomeSyncResult?> _syncKnownVersion(
+    HomeSyncClient client,
+    SyncCipher cipher,
+  ) async {
+    if (!_succeeded(_status.outcome)) return null;
+    final state = await client.status();
+    if (state.isEmpty ||
+        state.version != _status.serverVersion ||
+        state.lineage != await _engine.serverLineage()) {
+      return null;
+    }
+    if (!await _engine.hasUnsyncedChanges()) {
+      return HomeSyncResult(HomeSyncOutcome.upToDate, server: state);
+    }
+    try {
+      return await _upload(
+        client,
+        cipher,
+        baseVersion: state.version,
+        lineage: state.lineage,
+        replace: false,
+        outcome: HomeSyncOutcome.synced,
+      );
+    } on HomeSyncClientException catch (e) {
+      if (e.error != HomeSyncError.conflict) rethrow;
+      // Another phone was quicker: merge with what it sent.
+      return null;
+    }
   }
 
   Future<HomeSyncResult> _sync(HomeSyncClient client, SyncCipher cipher) async {
@@ -454,14 +599,7 @@ class HomeSync extends ChangeNotifier {
 
   Future<void> _record(HomeSyncResult result) async {
     final now = _clock();
-    final ok = switch (result.outcome) {
-      HomeSyncOutcome.synced ||
-      HomeSyncOutcome.upToDate ||
-      HomeSyncOutcome.uploaded ||
-      HomeSyncOutcome.replacedServer ||
-      HomeSyncOutcome.replacedLocal => true,
-      _ => false,
-    };
+    final ok = _succeeded(result.outcome.name);
     // A sync that never started leaves the status as it was.
     if (result.outcome == HomeSyncOutcome.busy ||
         result.outcome == HomeSyncOutcome.notConfigured) {

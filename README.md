@@ -36,8 +36,8 @@ Everything from OpenNutriTracker 2.7.0, plus:
   from the welcome screen.
 - **Home server sync** — run a tiny sync server on a machine at home (one Python file, no
   dependencies, a systemd service: [`tools/home_sync_server`](tools/home_sync_server/README.md)),
-  and every phone syncs with it whenever ONT+ opens, and a few seconds after
-  you change something, on your home network. Additions,
+  and every phone syncs with it by itself while ONT+ is open on your home network: changes go
+  out and arrive within seconds, and pulling down on a main page syncs at once. Additions,
   edits and deletions go both ways, with the same three-way merge as the phone-to-phone sync.
   Your profile name and picture, body profile, units, app settings (theme, accent colour, kJ,
   display toggles, food sources, day boundary) and goals travel too, so a change made on one

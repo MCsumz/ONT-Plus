@@ -161,6 +161,9 @@ class HomeSyncClient {
         host,
         port,
         timeout: connectTimeout,
+        // At home an answer takes milliseconds. A connection that went
+        // quiet, say because the phone slept, is better given up and retried.
+        idleTimeout: const Duration(seconds: 10),
       );
     } on SocketException {
       throw const HomeSyncClientException(HomeSyncError.unreachable);

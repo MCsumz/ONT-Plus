@@ -274,9 +274,12 @@ class SyncEngine {
     return false;
   }
 
-  static SyncBase _settingsBase(Map<String, dynamic> record) => {
-    SyncSettings.id: syncFingerprint(record),
-  };
+  static SyncBase _settingsBase(Map<String, dynamic> record) =>
+      SyncSettingsMerge.baseOf(record);
+
+  /// The lineage of the server data this phone last agreed on.
+  Future<String?> serverLineage() async =>
+      (await store.readBase(_profileId, SyncServerLink.partnerId))?.baseId;
 
   /// Stores the base of a home server sync the server has accepted.
   Future<void> storeServerBase(SyncBaseRecord base) =>
@@ -592,26 +595,25 @@ class SyncEngine {
             utf8.decode(boundaryFile.content as List<int>),
           );
 
-    // The profile and settings, merged as one item like the entries.
+    // The profile and settings, merged one by one like the entries.
     const settings = SyncSettings();
     final remoteSettings = SyncSettings.readRemote(archive);
     final localSettings = await settings.captureLocal();
-    SyncMergeResult? settingsPlan;
+    SyncSettingsMerge? settingsPlan;
     // Unlike the entries' base, this one holds for an empty diary too:
     // settings are sent whether or not anything was logged.
     final settingsBase = baseAgreed
         ? stored.collections[SyncSettings.key]
         : null;
     if (remoteSettings != null && localSettings != null) {
-      final local = {SyncSettings.id: localSettings.record};
-      settingsPlan = mergeSyncRecords(
-        local: local,
-        remote: {SyncSettings.id: remoteSettings},
+      settingsPlan = SyncSettingsMerge.merge(
+        local: localSettings.record,
+        remote: remoteSettings,
         base: replaceLocal ? _settingsBase(localSettings.record) : settingsBase,
         // Settings this phone never synced give way to the server's, even
         // when its entries were synced before (by a version without
         // settings sync).
-        localIsHost: server != null
+        localWins: server != null
             ? !replaceLocal && settingsBase != null
             : localIsHost,
       );
@@ -693,8 +695,8 @@ class SyncEngine {
       }
     } else if (settingsPlan != null) {
       await _followNewerWeight(latestWeightBefore);
-      if (settingsPlan.upserts.containsKey(SyncSettings.id)) {
-        await settings.apply(remoteSettings!, archive);
+      if (settingsPlan.changesLocal) {
+        await settings.apply(settingsPlan.record, archive);
         settingsChanged = true;
       }
     } else if (replaceLocal) {
@@ -714,7 +716,7 @@ class SyncEngine {
     // next time and overwrite everybody else's.
     final SyncBase? newSettingsBase;
     if (settingsPlan != null) {
-      newSettingsBase = settingsPlan.mergedBase;
+      newSettingsBase = settingsPlan.base;
     } else if (remoteSettings != null) {
       newSettingsBase = _settingsBase(remoteSettings);
     } else if (server != null) {
@@ -759,11 +761,7 @@ class SyncEngine {
       // The server needs the settings item when it lacks it or holds an
       // older one.
       if (settingsPlan != null) {
-        if (!_samePrints({
-          SyncSettings.id: syncFingerprint(remoteSettings!),
-        }, settingsPlan.mergedBase)) {
-          remoteMatchesMerge = false;
-        }
+        if (settingsPlan.changesRemote) remoteMatchesMerge = false;
       } else if (remoteSettings == null && localSettings != null) {
         remoteMatchesMerge = false;
       }

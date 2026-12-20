@@ -68,6 +68,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (locator.isRegistered<HomeSync>()) {
+      locator<HomeSync>().stopWatchingServer(this);
+    }
     _homeSyncChanges?.stop();
     unawaited(_homeSyncResults?.cancel());
     super.dispose();
@@ -138,6 +141,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // the app sleeps; earlier changes went as they were made.
       if (state == AppLifecycleState.paused &&
           locator.isRegistered<HomeSync>()) {
+        locator<HomeSync>().stopWatchingServer(this);
         unawaited(BackgroundTime.during(locator<HomeSync>().syncChanges));
       }
     }
@@ -153,8 +157,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   /// The quiet home server sync (Settings → Home server sync), only when
-  /// set up: on opening the app, on coming back to it, and shortly after
-  /// anything on this phone changes. Away from home it gives up after a few
+  /// set up: on opening the app, on coming back to it, shortly after
+  /// anything on this phone changes, and while it is open when another
+  /// phone sent something. Away from home it gives up after a few
   /// seconds without a word.
   void _startHomeServerSync() {
     if (!locator.isRegistered<HomeSync>()) return;
@@ -174,6 +179,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _homeServerSync() async {
     if (!locator.isRegistered<HomeSync>()) return;
     try {
+      locator<HomeSync>().watchServer(this);
       await locator<HomeSync>().autoSync();
     } catch (e, st) {
       log.warning('Home server sync failed', e, st);

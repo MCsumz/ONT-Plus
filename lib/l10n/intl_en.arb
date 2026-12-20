@@ -1696,7 +1696,7 @@
     "placeholders": { "releasesUrl": { "type": "String" } }
   },
   "homeSyncTitle": "Home server sync",
-  "homeSyncIntro": "Keep every phone in step through a small server on your home network. On that network ONT+ syncs with the server whenever it opens, and a few seconds after you change something — additions, edits and deletions go both ways. Away from home nothing happens. The server only ever stores your data encrypted with your passphrase.",
+  "homeSyncIntro": "Keep every phone in step through a small server on your home network. On that network ONT+ syncs with the server by itself while it is open — additions, edits and deletions go both ways. Pull down on any main page to sync right away. Away from home nothing happens. The server only ever stores your data encrypted with your passphrase.",
   "homeSyncSettingsSubtitleOff": "Not set up",
   "homeSyncAddressLabel": "Server address",
   "homeSyncAddressHint": "The server's IP address or host name",
@@ -1744,6 +1744,22 @@
         "type": "int"
       },
       "device": {
+        "type": "String"
+      }
+    }
+  },
+  "homeSyncIndicatorUpToDate": "Up to date · {time}",
+  "@homeSyncIndicatorUpToDate": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "homeSyncIndicatorNotSynced": "Not synced since {time}",
+  "@homeSyncIndicatorNotSynced": {
+    "placeholders": {
+      "time": {
         "type": "String"
       }
     }

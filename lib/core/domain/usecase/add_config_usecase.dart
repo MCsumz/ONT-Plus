@@ -114,6 +114,10 @@ class AddConfigUsecase {
     await _configRepository.setConfigUseMaterialYou(useMaterialYou);
   }
 
+  Future<void> setConfigScannerPortraitLock(bool value) async {
+    await _configRepository.setConfigScannerPortraitLock(value);
+  }
+
   Future<void> setConfigAccentColor(int? value) async {
     await _configRepository.setConfigAccentColor(value);
   }

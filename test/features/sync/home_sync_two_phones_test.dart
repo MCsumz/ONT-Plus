@@ -10,7 +10,22 @@ import 'package:opennutritracker/core/data/dbo/weight_log_dbo.dart';
 import 'package:opennutritracker/core/data/repository/tracked_day_repository.dart';
 import 'package:opennutritracker/core/data/repository/config_repository.dart';
 import 'package:opennutritracker/core/data/repository/weight_log_repository.dart';
+import 'package:opennutritracker/core/data/data_source/config_data_source.dart';
+import 'package:opennutritracker/core/domain/entity/app_theme_entity.dart';
+import 'package:opennutritracker/core/domain/entity/body_weight_unit_entity.dart';
+import 'package:opennutritracker/core/domain/entity/calories_profile_entity.dart';
+import 'package:opennutritracker/core/domain/entity/profile_entity.dart';
+import 'package:opennutritracker/core/domain/entity/user_entity.dart';
+import 'package:opennutritracker/core/domain/entity/user_gender_entity.dart';
+import 'package:opennutritracker/core/domain/entity/user_pal_entity.dart';
+import 'package:opennutritracker/core/domain/entity/user_weight_goal_entity.dart';
+import 'package:opennutritracker/core/domain/usecase/add_config_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/update_profile_usecase.dart';
+import 'package:opennutritracker/core/data/repository/user_repository.dart';
+import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/core/utils/tracked_day_reconciler.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_change_watcher.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_settings.dart';
 import 'package:opennutritracker/features/sync/data/sync_store.dart';
@@ -86,6 +101,8 @@ class _SyncedPhone {
       settings: HomeSyncSettingsStore(rootDir: support, keys: _Keys()),
       deviceName: () async => name,
       changeDelay: const Duration(milliseconds: 300),
+      serverCheckInterval: const Duration(milliseconds: 200),
+      serverRetryInterval: const Duration(milliseconds: 400),
     );
     await sync.saveSettings(
       address: '127.0.0.1:$port',
@@ -316,10 +333,309 @@ void main() {
       expect(await second.split(), [0.40, 0.31, 0.29]);
     });
 
+    Future<int?> accent(_SyncedPhone phone) async {
+      phone.phone.use();
+      return (await locator<ConfigRepository>().getConfigDBO()).accentColor;
+    }
+
+    // Switching apps: one sends its change while the other, just opened,
+    // has already fetched.
+    Future<Map<String, dynamic>> record(_SyncedPhone phone) async {
+      phone.phone.use();
+      return (await const SyncSettings().captureLocal())!.record;
+    }
+
+    // Every synced setting, changed on its own as its screen does, reaches
+    // the other phone with the automatic sync alone, in both directions.
+    test(
+      'each setting travels by itself, both ways',
+      () async {
+        AddConfigUsecase config() => locator<AddConfigUsecase>();
+        Future<void> user(UserEntity Function(UserEntity) change) async {
+          final users = locator<UserRepository>();
+          await users.updateUserData(change(await users.getUserData()));
+        }
+
+        UserEntity copy(
+          UserEntity u, {
+          DateTime? birthday,
+          double? heightCM,
+          UserGenderEntity? gender,
+          UserWeightGoalEntity? goal,
+          UserPALEntity? pal,
+          double? weekly,
+          CaloriesProfileEntity? calories,
+          double? target,
+          bool? taper,
+        }) => UserEntity(
+          birthday: birthday ?? u.birthday,
+          heightCM: heightCM ?? u.heightCM,
+          weightKG: u.weightKG,
+          gender: gender ?? u.gender,
+          goal: goal ?? u.goal,
+          pal: pal ?? u.pal,
+          weeklyWeightGoalKg: weekly ?? u.weeklyWeightGoalKg,
+          caloriesProfile: calories ?? u.caloriesProfile,
+          targetWeightKg: target ?? u.targetWeightKg,
+          caloriesTaperEnabled: taper ?? u.caloriesTaperEnabled,
+        );
+        Future<void> goals({
+          double? kcal,
+          double? carbs,
+          double? protein,
+          double? fat,
+          Map<String, int>? shares,
+          int? water,
+        }) => locator<ConfigRepository>().setConfigGoalSettings(
+          kcalAdjustment: kcal,
+          carbGoalPct: carbs,
+          proteinGoalPct: protein,
+          fatGoalPct: fat,
+          mealKcalSharesPct: shares,
+          dailyWaterGoalMl: water,
+        );
+        final changes = <String, Future<void> Function()>{
+          'preferences.appTheme': () =>
+              config().setConfigAppTheme(AppThemeEntity.dark),
+          'preferences.accentColor': () =>
+              config().setConfigAccentColor(0xFF3366CC),
+          'preferences.useMaterialYou': () =>
+              config().setConfigUseMaterialYou(false),
+          'preferences.usesKilojoules': () =>
+              config().setConfigUsesKilojoules(true),
+          'preferences.showActivityTracking': () =>
+              config().setConfigShowActivityTracking(false),
+          'preferences.showMealMacros': () =>
+              config().setConfigShowMealMacros(false),
+          'preferences.showMicronutrients': () =>
+              config().setConfigShowMicronutrients(true),
+          'preferences.defaultToRawFoodUnits': () =>
+              config().setConfigDefaultToRawFoodUnits(true),
+          'preferences.nutrientPanelVisibility': () =>
+              config().setConfigNutrientPanelVisibility({'fiber': false}),
+          'preferences.foodSourceToggles': () =>
+              config().setConfigFoodSourceToggles({'fdc': false}),
+          'preferences.diarySortPreferences': () =>
+              config().setDiarySortPreference('lunch', 2),
+          'preferences.scannerPortraitLock': () =>
+              config().setConfigScannerPortraitLock(true),
+          'preferences.dayStartOffsetHours': () => moveDayBoundary(
+            locator<HiveDBProvider>(),
+            locator<ConfigDataSource>(),
+            3,
+            30,
+          ),
+          'profile.usesImperialHeightUnits': () =>
+              config().setConfigUsesImperialHeightUnits(true),
+          'profile.bodyWeightUnit': () =>
+              config().setConfigBodyWeightUnit(BodyWeightUnit.lb),
+          'profile.usesImperialFoodUnits': () =>
+              config().setConfigUsesImperialFoodUnits(true),
+          'profile.birthday': () =>
+              user((u) => copy(u, birthday: DateTime(1991, 2, 3))),
+          'profile.heightCM': () => user((u) => copy(u, heightCM: 183)),
+          'profile.gender': () =>
+              user((u) => copy(u, gender: UserGenderEntity.female)),
+          'profile.goal': () =>
+              user((u) => copy(u, goal: UserWeightGoalEntity.gainWeight)),
+          'profile.pal': () =>
+              user((u) => copy(u, pal: UserPALEntity.sedentary)),
+          'profile.caloriesProfile': () =>
+              user((u) => copy(u, calories: CaloriesProfileEntity.values.last)),
+          'profile.weeklyWeightGoalKg': () => user((u) => copy(u, weekly: 0.4)),
+          'profile.targetWeightKg': () => user((u) => copy(u, target: 75)),
+          'profile.caloriesTaperEnabled': () =>
+              user((u) => copy(u, taper: true)),
+          'goals.kcalAdjustment': () => goals(kcal: -300),
+          'goals.carbGoalPct': () =>
+              goals(kcal: -300, carbs: 0.4, protein: 0.31, fat: 0.29),
+          'goals.dailyWaterGoalMl': () => goals(
+            kcal: -300,
+            carbs: 0.4,
+            protein: 0.31,
+            fat: 0.29,
+            water: 2600,
+          ),
+          'goals.mealKcalSharesPct': () => goals(
+            kcal: -300,
+            carbs: 0.4,
+            protein: 0.31,
+            fat: 0.29,
+            water: 2600,
+            shares: {'breakfast': 20, 'lunch': 40, 'dinner': 30, 'snack': 10},
+          ),
+          'name': () async {
+            final profile = locator<GetProfilesUsecase>().getActiveProfile()!;
+            await locator<UpdateProfileUsecase>().updateProfile(
+              ProfileEntity(
+                id: profile.id,
+                name: 'Marci',
+                createdAt: profile.createdAt,
+                boxSuffix: profile.boxSuffix,
+              ),
+            );
+          },
+        };
+        Object? at(Map<String, dynamic> record, String path) {
+          Object? value = record;
+          for (final part in path.split('.')) {
+            value = (value as Map?)?[part];
+          }
+          return value;
+        }
+
+        await first.weighIn(DateTime(2026, 12, 18), 80);
+        await first.sync();
+        await second.sync();
+        first.watch();
+        second.watch();
+        var fromFirst = true;
+        for (final MapEntry(key: path, value: change) in changes.entries) {
+          final from = fromFirst ? first : second;
+          final to = fromFirst ? second : first;
+          fromFirst = !fromFirst;
+          final before = at(await record(from), path);
+          from.phone.use();
+          await change();
+          final after = at(await record(from), path);
+          expect('$after', isNot('$before'), reason: '$path did not change');
+          // Sent by itself, no sync asked for.
+          for (var i = 0; i < 40 && await from.phoneUnsynced(); i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+          }
+          expect(await from.phoneUnsynced(), isFalse, reason: '$path not sent');
+          // The other phone is opened.
+          to.phone.use();
+          await to.service.autoSync();
+          expect('${at(await record(to), path)}', '$after', reason: path);
+          expect(await to.phoneUnsynced(), isFalse, reason: path);
+          expect(await record(to), await record(from), reason: path);
+        }
+        // None of the record's settings was forgotten above.
+        const covered = {
+          'preferences.dayStartOffsetMinutes',
+          'preferences.usesImperialUnits',
+          'goals.proteinGoalPct',
+          'goals.fatGoalPct',
+          'goals.version',
+          'profile.caloriesProfile',
+          'avatar',
+          'v',
+        };
+        final all = <String>{};
+        for (final MapEntry(:key, :value) in (await record(first)).entries) {
+          if (value is Map) {
+            all.addAll([for (final inner in value.keys) '$key.$inner']);
+          } else {
+            all.add(key);
+          }
+        }
+        expect(all.difference({...changes.keys, ...covered}), isEmpty);
+      },
+      timeout: const Timeout(Duration(minutes: 3)),
+    );
+
+    test('two settings changed on two phones both stay', () async {
+      await first.sync();
+      await second.sync();
+      first.phone.use();
+      await locator<ConfigRepository>().setConfigAccentColor(0xFF3366CC);
+      await second.setSplit(0.40, 0.31, 0.29);
+      await first.sync();
+      await second.sync();
+      await first.sync();
+      for (final phone in [first, second]) {
+        expect(await accent(phone), 0xFF3366CC);
+        expect(await phone.split(), [0.40, 0.31, 0.29]);
+      }
+    });
+
+    // 2.8.5: a sync the system froze when the app was left still counted as
+    // running on the way back, so opening the app did nothing.
+    test('coming back syncs although an old sync hangs', () async {
+      await first.sync();
+      await second.sync();
+      final silent = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(silent.close);
+      silent.listen((_) {}); // Accepts and never answers.
+      first.phone.use();
+      await first.service.saveSettings(
+        address: '127.0.0.1:${silent.port}',
+        autoSync: true,
+      );
+      await locator<ConfigRepository>().setConfigAccentColor(0xFF3366CC);
+      final frozen = first.service.sync();
+      while (!first.service.running) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      await first.service.saveSettings(
+        address: '127.0.0.1:${server.port}',
+        autoSync: true,
+      );
+      final back = await first.service.autoSync();
+      expect((await frozen).outcome, HomeSyncOutcome.unreachable);
+      expect(back?.outcome, HomeSyncOutcome.synced);
+      await second.sync();
+      expect(await accent(second), 0xFF3366CC);
+    });
+
+    test('an open phone picks up what is sent after it opened', () async {
+      await first.sync();
+      await second.sync();
+      first.watch();
+      first.phone.use();
+      await locator<ConfigRepository>().setConfigAccentColor(0xFF3366CC);
+      await Future<void>.delayed(const Duration(seconds: 2));
+      expect(await accent(second), isNull);
+
+      final outcomes = second.watch();
+      second.service.watchServer('test');
+      addTearDown(() => second.service.stopWatchingServer('test'));
+      await Future<void>.delayed(const Duration(seconds: 3));
+      expect(await accent(second), 0xFF3366CC);
+      // Many checks, one sync: only a new version is fetched.
+      expect(outcomes, [HomeSyncOutcome.synced]);
+    });
+
+    test('an open phone catches up once the server is back', () async {
+      await first.weighIn(DateTime(2026, 12, 18), 80);
+      await first.sync();
+      final port = server.port;
+      await first.service.saveSettings(address: '127.0.0.1:1', autoSync: true);
+      await first.weighIn(DateTime(2026, 12, 19), 79);
+      expect(
+        (await first.service.syncChanges())?.outcome,
+        HomeSyncOutcome.unreachable,
+      );
+      first.service.watchServer('test');
+      addTearDown(() => first.service.stopWatchingServer('test'));
+      await Future<void>.delayed(const Duration(seconds: 1));
+      await first.service.saveSettings(
+        address: '127.0.0.1:$port',
+        autoSync: true,
+      );
+      await Future<void>.delayed(const Duration(seconds: 2));
+      first.service.stopWatchingServer('test');
+      expect(await first.phoneUnsynced(), isFalse);
+      await second.sync();
+      expect(await second.weights(), [79, 80]);
+    });
+
+    test('a sync asked for during another one follows it', () async {
+      await first.weighIn(DateTime(2026, 12, 18), 80);
+      final running = first.service.sync();
+      while (!first.service.running) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      final asked = await first.service.syncNow();
+      expect((await running).outcome, HomeSyncOutcome.uploaded);
+      expect(asked.outcome, HomeSyncOutcome.upToDate);
+    });
+
     test('closing while the opening sync runs sends the change', () async {
       await first.weighIn(DateTime(2026, 12, 18), 80);
       await first.sync();
-      first.phone.use();
+      await first.weighIn(DateTime(2026, 12, 20), 78);
       first.engine.whileSending = () =>
           first.weighIn(DateTime(2026, 12, 19), 79);
       final opening = first.service.autoSync();
@@ -331,7 +647,7 @@ void main() {
       expect(closing?.outcome, HomeSyncOutcome.synced);
       expect(await first.service.syncChanges(), isNull);
       await second.sync();
-      expect(await second.weights(), [79, 80]);
+      expect(await second.weights(), [78, 79, 80]);
     });
 
     test('an entry edited during the merge keeps the edit', () async {

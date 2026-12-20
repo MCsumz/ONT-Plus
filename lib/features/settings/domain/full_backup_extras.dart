@@ -99,10 +99,17 @@ class FullBackupExtras {
   Future<bool> restoreProfile(Archive archive) async {
     final profileFile = archive.findFile(profileFileName);
     if (profileFile == null) return false;
-    final profile = SyncProfile.fromJson(
-      jsonDecode(utf8.decode(profileFile.content as List<int>))
-          as Map<String, dynamic>,
+    await applyProfile(
+      SyncProfile.fromJson(
+        jsonDecode(utf8.decode(profileFile.content as List<int>))
+            as Map<String, dynamic>,
+      ),
     );
+    return true;
+  }
+
+  /// Makes [profile] this phone's, as [restoreProfile] does.
+  Future<void> applyProfile(SyncProfile profile) async {
     final weights = await locator<WeightLogRepository>().getAllEntriesDBO();
     final latest = weights.isEmpty
         ? null
@@ -118,7 +125,6 @@ class FullBackupExtras {
     );
     await config.setConfigBodyWeightUnit(profile.bodyWeightUnit);
     await config.setConfigUsesImperialFoodUnits(profile.usesImperialFoodUnits);
-    return true;
   }
 
   /// Theme, units, food databases, display toggles and the day boundary.
@@ -127,7 +133,11 @@ class FullBackupExtras {
     if (file == null) return;
     final json = jsonDecode(utf8.decode(file.content as List<int>));
     if (json is! Map<String, dynamic>) return;
-    final preferences = AppPreferencesBackup(json);
+    await applyPreferences(AppPreferencesBackup(json));
+  }
+
+  /// Applies [preferences], as [restorePreferences] does.
+  Future<void> applyPreferences(AppPreferencesBackup preferences) async {
     await preferences.applyTo(locator<AddConfigUsecase>());
     final offset = preferences.dayStartOffset;
     if (offset == null) return;

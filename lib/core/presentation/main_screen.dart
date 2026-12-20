@@ -15,6 +15,8 @@ import 'package:opennutritracker/core/presentation/widgets/home_appbar.dart';
 import 'package:opennutritracker/features/home/home_page.dart';
 import 'package:opennutritracker/core/presentation/widgets/main_appbar.dart';
 import 'package:opennutritracker/features/profile/profile_page.dart';
+import 'package:opennutritracker/features/sync/presentation/home_sync_indicator.dart';
+import 'package:opennutritracker/features/sync/presentation/home_sync_pull_to_sync.dart';
 import 'package:opennutritracker/features/trends/presentation/trends_page.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
@@ -128,10 +130,13 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       body: Column(
         children: [
           if (_isDemoData) const DemoModeBanner(),
+          const HomeSyncIndicator(),
           Expanded(
-            child: IndexedStack(
-              index: _selectedPageIndex,
-              children: _bodyPages,
+            child: HomeSyncPullToSync(
+              child: IndexedStack(
+                index: _selectedPageIndex,
+                children: _bodyPages,
+              ),
             ),
           ),
         ],
