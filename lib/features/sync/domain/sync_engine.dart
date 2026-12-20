@@ -151,6 +151,17 @@ class _Collection<T> {
     required this.delete,
   });
 
+  // The function fields above take a [T]. Every collection is handled as a
+  // `_Collection<Object>`, and reading such a field through that type fails
+  // Dart's runtime check ("'(IntakeDBO) => …' is not a subtype of
+  // '(Object) => …'"), so code outside this class goes through these.
+  Map<String, dynamic> jsonOf(Object item) => toJson(item as T);
+
+  Future<void> upsertJson(Iterable<Map<String, dynamic>> records) =>
+      upsert([for (final json in records) fromJson(json)]);
+
+  Future<void> deleteItem(Object item) => delete(item as T);
+
   Future<Map<String, T>> localById() async => {
     for (final item in await readLocal())
       if (idOf(item).trim().isNotEmpty) idOf(item): item,
@@ -196,7 +207,7 @@ class SyncEngine {
           collection.key: {
             for (final MapEntry(:key, :value)
                 in (await collection.localById()).entries)
-              key: syncFingerprint(collection.toJson(value)),
+              key: syncFingerprint(collection.jsonOf(value)),
           },
       });
 
@@ -458,7 +469,7 @@ class SyncEngine {
       final local = await collection.localById();
       final localJson = {
         for (final MapEntry(:key, :value) in local.entries)
-          key: collection.toJson(value),
+          key: collection.jsonOf(value),
       };
       final result = mergeSyncRecords(
         local: localJson,
@@ -521,14 +532,11 @@ class SyncEngine {
         for (final plan in plans) {
           final collection = plan.collection;
           if (plan.result.upserts.isNotEmpty) {
-            await collection.upsert([
-              for (final json in plan.result.upserts.values)
-                collection.fromJson(json),
-            ]);
+            await collection.upsertJson(plan.result.upserts.values);
           }
           for (final id in plan.result.deletes) {
             final local = plan.local[id];
-            if (local != null) await collection.delete(local);
+            if (local != null) await collection.deleteItem(local);
           }
         }
         if (newRows.isNotEmpty) {
