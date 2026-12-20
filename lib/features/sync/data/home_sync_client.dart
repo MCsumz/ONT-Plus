@@ -1,0 +1,226 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:opennutritracker/features/sync/data/sync_transport.dart';
+import 'package:opennutritracker/features/sync/domain/home_sync_keys.dart';
+
+/// What the home server holds: a version that goes up with every push, the
+/// lineage of its data, and who sent the latest version when.
+class HomeServerState {
+  /// 0 while the server holds nothing yet.
+  final int version;
+  final String? lineage;
+  final DateTime? updatedAt;
+  final String? updatedBy;
+  final int size;
+
+  const HomeServerState({
+    required this.version,
+    this.lineage,
+    this.updatedAt,
+    this.updatedBy,
+    this.size = 0,
+  });
+
+  bool get isEmpty => version == 0;
+
+  factory HomeServerState.fromJson(Map<String, dynamic> json) =>
+      HomeServerState(
+        version: (json['version'] as num?)?.toInt() ?? 0,
+        lineage: json['lineage'] as String?,
+        updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
+        updatedBy: json['updatedBy'] as String?,
+        size: (json['size'] as num?)?.toInt() ?? 0,
+      );
+}
+
+enum HomeSyncError {
+  /// Nothing answered at the address: away from home, or the server is off.
+  unreachable,
+
+  /// The server does not accept this passphrase.
+  wrongPassphrase,
+
+  /// Another phone pushed since this one pulled.
+  conflict,
+
+  /// Something answered that is not an ONT+ home sync server.
+  protocol,
+}
+
+class HomeSyncClientException implements Exception {
+  final HomeSyncError error;
+
+  /// The server's state, for a [HomeSyncError.conflict].
+  final HomeServerState? state;
+
+  const HomeSyncClientException(this.error, [this.state]);
+
+  @override
+  String toString() => 'HomeSyncClientException(${error.name})';
+}
+
+/// Talks to the ONT+ home sync server (tools/home_sync_server): one
+/// connection per request, each opened with proof of the passphrase.
+class HomeSyncClient {
+  static const defaultPort = 47474;
+  static const _service = 'ont-plus-home-sync';
+
+  final String host;
+  final int port;
+  final Uint8List authKey;
+  final Duration connectTimeout;
+
+  const HomeSyncClient({
+    required this.host,
+    required this.port,
+    required this.authKey,
+    this.connectTimeout = const Duration(seconds: 3),
+  });
+
+  /// "lan.guard", "192.168.0.5:47474" or a pasted "http://host:port/":
+  /// the host and port, or null for something that is no address.
+  static ({String host, int port})? parseAddress(String text) {
+    var value = text.trim();
+    value = value.replaceFirst(RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*://'), '');
+    value = value.split('/').first;
+    if (value.isEmpty) return null;
+    var host = value;
+    var port = defaultPort;
+    final colon = value.lastIndexOf(':');
+    if (colon > 0 && !value.endsWith(']')) {
+      final parsed = int.tryParse(value.substring(colon + 1));
+      if (parsed == null || parsed < 1 || parsed > 65535) return null;
+      host = value.substring(0, colon);
+      port = parsed;
+    }
+    if (host.startsWith('[') && host.endsWith(']')) {
+      host = host.substring(1, host.length - 1);
+    }
+    if (host.isEmpty || host.contains(RegExp(r'\s'))) return null;
+    return (host: host, port: port);
+  }
+
+  Future<HomeServerState> status() =>
+      _session('status', const {}, (channel, response) async {
+        return HomeServerState.fromJson(response);
+      });
+
+  /// The server's state and, unless it holds nothing, its sealed bundle.
+  Future<({HomeServerState state, Uint8List? bundle})> pull({
+    SyncProgress? onProgress,
+  }) => _session('pull', const {}, (channel, response) async {
+    final state = HomeServerState.fromJson(response);
+    final bundle = state.isEmpty
+        ? null
+        : await channel.read(onProgress: onProgress);
+    return (state: state, bundle: bundle);
+  });
+
+  /// Stores [sealedBundle] as the server's next version. Unless [replace],
+  /// only on top of [baseVersion] of [lineage] — the version this phone
+  /// merged with — else [HomeSyncError.conflict].
+  Future<HomeServerState> push(
+    Uint8List sealedBundle, {
+    required int baseVersion,
+    required String? lineage,
+    required String device,
+    bool replace = false,
+    SyncProgress? onProgress,
+  }) => _session(
+    'push',
+    {
+      'baseVersion': baseVersion,
+      'lineage': lineage,
+      'device': device,
+      'replace': replace,
+    },
+    (channel, response) async {
+      if (response['send'] != true) {
+        throw const HomeSyncClientException(HomeSyncError.protocol);
+      }
+      await channel.write(sealedBundle, onProgress: onProgress);
+      final saved = await _readJson(channel);
+      if (saved['ok'] != true) {
+        throw const HomeSyncClientException(HomeSyncError.protocol);
+      }
+      return HomeServerState.fromJson(saved);
+    },
+  );
+
+  Future<T> _session<T>(
+    String op,
+    Map<String, Object?> fields,
+    Future<T> Function(SyncFrameChannel, Map<String, dynamic>) body,
+  ) async {
+    final SyncFrameChannel channel;
+    try {
+      channel = await SyncFrameChannel.connect(
+        host,
+        port,
+        timeout: connectTimeout,
+      );
+    } on SocketException {
+      throw const HomeSyncClientException(HomeSyncError.unreachable);
+    } on TimeoutException {
+      throw const HomeSyncClientException(HomeSyncError.unreachable);
+    }
+    try {
+      final hello = await _readJson(channel);
+      final nonceHex = hello['nonce'];
+      if (hello['service'] != _service || nonceHex is! String) {
+        throw const HomeSyncClientException(HomeSyncError.protocol);
+      }
+      final proof = HomeSyncKeys.proof(authKey, _fromHex(nonceHex), op);
+      await channel.write(
+        Uint8List.fromList(
+          utf8.encode(
+            jsonEncode({'op': op, 'proof': _toHex(proof), ...fields}),
+          ),
+        ),
+      );
+      final response = await _readJson(channel);
+      if (response['ok'] != true) {
+        throw HomeSyncClientException(switch (response['error']) {
+          'auth' => HomeSyncError.wrongPassphrase,
+          'conflict' => HomeSyncError.conflict,
+          _ => HomeSyncError.protocol,
+        }, HomeServerState.fromJson(response));
+      }
+      return await body(channel, response);
+    } on HomeSyncClientException {
+      rethrow;
+    } on SocketException {
+      throw const HomeSyncClientException(HomeSyncError.unreachable);
+    } on TimeoutException {
+      throw const HomeSyncClientException(HomeSyncError.unreachable);
+    } on FormatException {
+      throw const HomeSyncClientException(HomeSyncError.protocol);
+    } finally {
+      await channel.close();
+    }
+  }
+
+  static Future<Map<String, dynamic>> _readJson(
+    SyncFrameChannel channel,
+  ) async {
+    final decoded = jsonDecode(utf8.decode(await channel.read()));
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('not a JSON object');
+    }
+    return decoded;
+  }
+
+  static String _toHex(List<int> bytes) =>
+      bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+
+  static Uint8List _fromHex(String hex) {
+    if (hex.length.isOdd) throw const FormatException('odd hex');
+    return Uint8List.fromList([
+      for (var i = 0; i < hex.length; i += 2)
+        int.parse(hex.substring(i, i + 2), radix: 16),
+    ]);
+  }
+}

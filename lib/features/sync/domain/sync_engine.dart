@@ -56,6 +56,15 @@ class SyncSummary {
   final bool firstSync;
   final bool profileReceived;
 
+  /// A home server sync only: the base to store once the server has taken
+  /// the merged data — not before, or a push the server turned down would
+  /// read this phone's own unsent entries as deleted there next time.
+  final SyncBaseRecord? pendingBase;
+
+  /// A home server sync only: the server already holds every entry as
+  /// merged, so there is nothing to send back.
+  final bool remoteMatchesMerge;
+
   const SyncSummary({
     required this.added,
     required this.updated,
@@ -63,7 +72,28 @@ class SyncSummary {
     required this.conflicts,
     required this.firstSync,
     required this.profileReceived,
+    this.pendingBase,
+    this.remoteMatchesMerge = false,
   });
+
+  bool get changedLocally => added + updated + removed > 0 || profileReceived;
+}
+
+/// Merging with the home server rather than with another phone: the
+/// server's data is the other side, its lineage the base id.
+class SyncServerLink {
+  /// Changes each time the server's data is replaced wholesale, so a base
+  /// from before that is not taken for a common past.
+  final String lineage;
+
+  /// Make this phone match the server: its entries, profile and settings
+  /// replace this phone's.
+  final bool replaceLocal;
+
+  const SyncServerLink({required this.lineage, this.replaceLocal = false});
+
+  /// The partner id the server's base is stored under.
+  static const partnerId = 'home-server';
 }
 
 /// Why a sync could not be applied, in words the screen can show.
@@ -76,6 +106,10 @@ enum SyncFailure {
 
   /// The profile was switched while the sync ran.
   profileSwitched,
+
+  /// The home server holds no entries, so there is nothing to replace this
+  /// phone's with.
+  serverEmpty,
 }
 
 class SyncException implements Exception {
@@ -150,6 +184,33 @@ class SyncEngine {
 
   String get _profileId =>
       locator<GetProfilesUsecase>().getActiveProfile()?.id ?? 'default';
+
+  /// The profile this phone is using now.
+  String get activeProfileId => _profileId;
+
+  /// The fingerprints of everything on this phone now, as a base: what the
+  /// server holds once this phone's own bundle is all it has.
+  Future<SyncBaseRecord> localBase(String baseId) async =>
+      SyncBaseRecord(baseId, {
+        for (final collection in _collections)
+          collection.key: {
+            for (final MapEntry(:key, :value)
+                in (await collection.localById()).entries)
+              key: syncFingerprint(collection.toJson(value)),
+          },
+      });
+
+  /// Stores the base of a home server sync the server has accepted.
+  Future<void> storeServerBase(SyncBaseRecord base) =>
+      store.writeBase(_profileId, SyncServerLink.partnerId, base);
+
+  /// Forgets the home server's base: the next sync with it adds what is
+  /// missing on either side and deletes nothing.
+  Future<void> forgetServerBase() => store.writeBase(
+    _profileId,
+    SyncServerLink.partnerId,
+    const SyncBaseRecord('', {}),
+  );
 
   List<_Collection<Object>> get _collections {
     final intakes = locator<IntakeRepository>();
@@ -301,11 +362,17 @@ class SyncEngine {
   /// Merges [remoteBundle] into this phone and records the new base. Both
   /// phones call this with each other's bundle; the host's `nextBase` id
   /// becomes the shared base id.
+  ///
+  /// With [server], [remoteBundle] is the home server's data: the base is
+  /// the one kept for the server (valid while its lineage holds), this
+  /// phone wins a conflict, and the new base is handed back in the summary
+  /// instead of stored (see [SyncSummary.pendingBase]).
   Future<SyncSummary> apply(
     Uint8List remoteBundle, {
     required bool localIsHost,
     required String localNextBaseId,
     SyncOnboarding? onboarding,
+    SyncServerLink? server,
   }) async {
     final startedOn = ProfileStamp.now();
     final Archive archive;
@@ -327,18 +394,24 @@ class SyncEngine {
 
     final profileId = _profileId;
     final localDevice = await store.deviceId();
-    final remoteDevice = meta['device'] as String;
+    final remoteDevice = server != null
+        ? SyncServerLink.partnerId
+        : meta['device'] as String;
     final remoteBases = (meta['bases'] as Map? ?? {}).cast<String, String>();
-    final sharedBaseId = localIsHost
+    final sharedBaseId = server != null
+        ? server.lineage
+        : localIsHost
         ? localNextBaseId
         : meta['nextBase'] as String;
 
     // The stored base counts only if both phones hold the same one;
     // otherwise (a reinstall, a sync that failed half-way) this sync is a
-    // union and deletes nothing.
+    // union and deletes nothing. With the server, it counts while the
+    // server's data is the same lineage it was taken from.
     final stored = await store.readBase(profileId, remoteDevice);
-    final baseAgreed =
-        stored != null && remoteBases[localDevice] == stored.baseId;
+    final baseAgreed = server != null
+        ? stored != null && stored.baseId == server.lineage
+        : stored != null && remoteBases[localDevice] == stored.baseId;
 
     final remoteProfileFile = archive.findFile(SyncProfile.fileName);
     final remoteProfile = remoteProfileFile == null
@@ -361,6 +434,7 @@ class SyncEngine {
             _Collection<Object> collection,
             Map<String, Object> local,
             SyncMergeResult result,
+            SyncRecords? remote,
           })
         >[];
     var remoteIsEmpty = true;
@@ -370,6 +444,11 @@ class SyncEngine {
       remoteByCollection[collection.key] = records;
       if (records != null && records.isNotEmpty) remoteIsEmpty = false;
     }
+    final replaceLocal = server?.replaceLocal ?? false;
+    // Replacing this phone with an empty server would wipe it.
+    if (replaceLocal && remoteIsEmpty) {
+      throw const SyncException(SyncFailure.serverEmpty);
+    }
     // A phone that sends nothing at all has been wiped or is new; never
     // let that delete everything here.
     final useBase = baseAgreed && !remoteIsEmpty;
@@ -377,16 +456,32 @@ class SyncEngine {
       final remote = remoteByCollection[collection.key];
       if (remote == null) continue;
       final local = await collection.localById();
+      final localJson = {
+        for (final MapEntry(:key, :value) in local.entries)
+          key: collection.toJson(value),
+      };
       final result = mergeSyncRecords(
-        local: {
-          for (final MapEntry(:key, :value) in local.entries)
-            key: collection.toJson(value),
-        },
+        local: localJson,
         remote: remote,
-        base: useBase ? stored.collections[collection.key] : null,
-        localIsHost: localIsHost,
+        // Replacing this phone: everything here counts as unchanged since
+        // the base, so the server's version of each entry wins and what
+        // the server does not have goes.
+        base: replaceLocal
+            ? {
+                for (final MapEntry(:key, :value) in localJson.entries)
+                  key: syncFingerprint(value),
+              }
+            : useBase
+            ? stored.collections[collection.key]
+            : null,
+        localIsHost: server != null ? !replaceLocal : localIsHost,
       );
-      plans.add((collection: collection, local: local, result: result));
+      plans.add((
+        collection: collection,
+        local: local,
+        result: result,
+        remote: remote,
+      ));
     }
 
     final remoteRows = _decodeList(
@@ -460,21 +555,48 @@ class SyncEngine {
     if (!hasLocalUser && remoteProfile != null) {
       await _takeProfile(remoteProfile, archive, onboarding);
       profileReceived = true;
+    } else if (replaceLocal) {
+      // The server's body profile and settings, as a restore does.
+      const extras = FullBackupExtras();
+      profileReceived = await extras.restoreProfile(archive);
+      await extras.restorePreferences(archive);
     } else {
       await _followNewerWeight(latestWeightBefore);
     }
 
-    await store.writeBase(
-      profileId,
-      remoteDevice,
-      SyncBaseRecord(sharedBaseId, {
-        for (final plan in plans) plan.collection.key: plan.result.mergedBase,
-        // Kinds the other phone did not send keep their previous base.
-        if (stored != null)
-          for (final MapEntry(:key, :value) in stored.collections.entries)
-            if (!plans.any((p) => p.collection.key == key)) key: value,
-      }),
-    );
+    final newBase = SyncBaseRecord(sharedBaseId, {
+      for (final plan in plans) plan.collection.key: plan.result.mergedBase,
+      // Kinds the other phone did not send keep their previous base.
+      if (stored != null)
+        for (final MapEntry(:key, :value) in stored.collections.entries)
+          if (!plans.any((p) => p.collection.key == key)) key: value,
+    });
+    if (server == null) {
+      await store.writeBase(profileId, remoteDevice, newBase);
+    }
+
+    // Whether the server already holds every kind exactly as merged.
+    var remoteMatchesMerge = server != null;
+    if (server != null) {
+      for (final collection in collections) {
+        final plan = plans.where((p) => p.collection.key == collection.key);
+        if (plan.isEmpty) {
+          // The server has no file for this kind: it matches only while
+          // this phone has none of it either.
+          if ((await collection.localById()).isNotEmpty) {
+            remoteMatchesMerge = false;
+          }
+          continue;
+        }
+        final remotePrints = {
+          for (final MapEntry(:key, :value) in plan.single.remote!.entries)
+            key: syncFingerprint(value),
+        };
+        if (!_samePrints(remotePrints, plan.single.result.mergedBase)) {
+          remoteMatchesMerge = false;
+        }
+      }
+    }
 
     int sum(int Function(SyncMergeResult) f) =>
         plans.fold(0, (total, plan) => total + f(plan.result));
@@ -485,7 +607,17 @@ class SyncEngine {
       conflicts: sum((r) => r.conflicts),
       firstSync: !useBase,
       profileReceived: profileReceived,
+      pendingBase: server != null ? newBase : null,
+      remoteMatchesMerge: remoteMatchesMerge,
     );
+  }
+
+  static bool _samePrints(SyncBase a, SyncBase b) {
+    if (a.length != b.length) return false;
+    for (final MapEntry(:key, :value) in a.entries) {
+      if (b[key] != value) return false;
+    }
+    return true;
   }
 
   List<T> _decodeList<T>(

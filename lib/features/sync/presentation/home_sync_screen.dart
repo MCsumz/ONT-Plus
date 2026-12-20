@@ -1,0 +1,437 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:opennutritracker/core/styles/dimens.dart';
+import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/features/profile/presentation/utils/profile_switch_coordinator.dart';
+import 'package:opennutritracker/features/sync/data/home_sync_client.dart';
+import 'package:opennutritracker/features/sync/data/home_sync_settings.dart';
+import 'package:opennutritracker/features/sync/domain/home_sync.dart';
+import 'package:opennutritracker/generated/l10n.dart';
+
+/// Settings → Home server sync: where the server is, the passphrase, the
+/// automatic sync, the last result, and the manual actions.
+class HomeSyncScreen extends StatefulWidget {
+  const HomeSyncScreen({super.key});
+
+  @override
+  State<HomeSyncScreen> createState() => _HomeSyncScreenState();
+}
+
+class _HomeSyncScreenState extends State<HomeSyncScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _address = TextEditingController();
+  final _passphrase = TextEditingController();
+  late final HomeSync _sync;
+  bool _autoSync = true;
+  bool _ready = false;
+  bool _saving = false;
+  bool _obscure = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync = locator<HomeSync>();
+    _sync.addListener(_onChange);
+    if (_sync.loaded) {
+      _fill();
+    } else {
+      unawaited(_sync.load());
+    }
+  }
+
+  void _fill() {
+    _address.text = _sync.config.address;
+    _autoSync = _sync.config.autoSync;
+    _ready = true;
+  }
+
+  @override
+  void dispose() {
+    _sync.removeListener(_onChange);
+    _address.dispose();
+    _passphrase.dispose();
+    super.dispose();
+  }
+
+  void _onChange() {
+    if (!mounted) return;
+    setState(() {
+      if (!_ready && _sync.loaded) _fill();
+    });
+  }
+
+  bool get _dirty =>
+      _address.text.trim() != _sync.config.address ||
+      _autoSync != _sync.config.autoSync ||
+      _passphrase.text.isNotEmpty;
+
+  Future<bool> _save({bool quiet = false}) async {
+    if (!_formKey.currentState!.validate()) return false;
+    setState(() => _saving = true);
+    try {
+      await _sync.saveSettings(
+        address: _address.text,
+        autoSync: _autoSync,
+        passphrase: _passphrase.text,
+      );
+      _passphrase.clear();
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+    if (!quiet && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(S.of(context).homeSyncSavedMessage)),
+      );
+    }
+    return true;
+  }
+
+  Future<void> _run(HomeSyncMode mode) async {
+    final s = S.of(context);
+    if (mode != HomeSyncMode.sync) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(
+            mode == HomeSyncMode.replaceServer
+                ? s.homeSyncReplaceServerLabel
+                : s.homeSyncReplaceLocalLabel,
+          ),
+          content: Text(
+            mode == HomeSyncMode.replaceServer
+                ? s.homeSyncReplaceServerConfirm
+                : s.homeSyncReplaceLocalConfirm,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+            ),
+            TextButton(
+              key: const ValueKey('home-sync-confirm-replace'),
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(s.homeSyncReplaceAction),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    if (_dirty && !await _save(quiet: true)) return;
+    final result = await _sync.sync(mode: mode);
+    if (result.changedLocally) ProfileSwitchCoordinator.reloadTabBlocs();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(outcomeText(s, result.outcome.name))),
+    );
+  }
+
+  Future<void> _remove() async {
+    await _sync.clearSettings();
+    if (!mounted) return;
+    setState(() {
+      _address.clear();
+      _passphrase.clear();
+      _autoSync = true;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final theme = Theme.of(context);
+    final busy = _sync.running || _saving;
+    return Scaffold(
+      appBar: AppBar(title: Text(s.homeSyncTitle)),
+      body: !_ready
+          ? const Center(child: CircularProgressIndicator())
+          : Form(
+              key: _formKey,
+              child: ListView(
+                padding: const EdgeInsets.all(Dimens.spacing16),
+                children: [
+                  Text(s.homeSyncIntro, style: theme.textTheme.bodyMedium),
+                  const SizedBox(height: Dimens.spacing16),
+                  _StatusCard(status: _sync.status, running: _sync.running),
+                  const SizedBox(height: Dimens.spacing16),
+                  Semantics(
+                    identifier: 'home-sync-address',
+                    child: TextFormField(
+                      controller: _address,
+                      enabled: !busy,
+                      keyboardType: TextInputType.url,
+                      autocorrect: false,
+                      decoration: InputDecoration(
+                        labelText: s.homeSyncAddressLabel,
+                        hintText: s.homeSyncAddressHint,
+                        prefixIcon: const Icon(Icons.dns_outlined),
+                      ),
+                      onChanged: (_) => setState(() {}),
+                      validator: (value) {
+                        final text = value?.trim() ?? '';
+                        if (text.isEmpty) return null;
+                        return HomeSyncClient.parseAddress(text) == null
+                            ? s.homeSyncAddressInvalid
+                            : null;
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: Dimens.spacing8),
+                  Semantics(
+                    identifier: 'home-sync-passphrase',
+                    child: TextFormField(
+                      controller: _passphrase,
+                      enabled: !busy,
+                      obscureText: _obscure,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      decoration: InputDecoration(
+                        labelText: s.homeSyncPassphraseLabel,
+                        hintText: _sync.hasPassphrase
+                            ? s.homeSyncPassphraseStoredHint
+                            : s.homeSyncPassphraseHint,
+                        prefixIcon: const Icon(Icons.key_rounded),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscure
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
+                          onPressed: () => setState(() => _obscure = !_obscure),
+                        ),
+                      ),
+                      onChanged: (_) => setState(() {}),
+                      validator: (value) {
+                        final text = value ?? '';
+                        if (text.isEmpty) return null;
+                        return text.length < 8
+                            ? s.homeSyncPassphraseTooShort
+                            : null;
+                      },
+                    ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(s.homeSyncAutoLabel),
+                    value: _autoSync,
+                    onChanged: busy
+                        ? null
+                        : (value) => setState(() => _autoSync = value),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          key: const ValueKey('home-sync-save'),
+                          onPressed: busy || !_dirty ? null : () => _save(),
+                          child: Text(s.homeSyncSaveLabel),
+                        ),
+                      ),
+                      const SizedBox(width: Dimens.spacing8),
+                      Expanded(
+                        child: FilledButton.icon(
+                          key: const ValueKey('home-sync-now'),
+                          onPressed:
+                              busy ||
+                                  _address.text.trim().isEmpty ||
+                                  (!_sync.hasPassphrase &&
+                                      _passphrase.text.isEmpty)
+                              ? null
+                              : () => _run(HomeSyncMode.sync),
+                          icon: _sync.running
+                              ? const SizedBox.square(
+                                  dimension: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.sync_rounded),
+                          label: Text(
+                            _sync.running
+                                ? s.homeSyncSyncingLabel
+                                : s.homeSyncSyncNowLabel,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_sync.isConfigured) ...[
+                    const SizedBox(height: Dimens.spacing24),
+                    Text(
+                      s.homeSyncRefreshTitle,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    ListTile(
+                      key: const ValueKey('home-sync-replace-server'),
+                      contentPadding: EdgeInsets.zero,
+                      enabled: !busy,
+                      leading: const Icon(Icons.cloud_upload_outlined),
+                      title: Text(s.homeSyncReplaceServerLabel),
+                      subtitle: Text(s.homeSyncReplaceServerSubtitle),
+                      onTap: () => _run(HomeSyncMode.replaceServer),
+                    ),
+                    ListTile(
+                      key: const ValueKey('home-sync-replace-local'),
+                      contentPadding: EdgeInsets.zero,
+                      enabled: !busy,
+                      leading: const Icon(Icons.phone_android_rounded),
+                      title: Text(s.homeSyncReplaceLocalLabel),
+                      subtitle: Text(s.homeSyncReplaceLocalSubtitle),
+                      onTap: () => _run(HomeSyncMode.replaceLocal),
+                    ),
+                    const SizedBox(height: Dimens.spacing8),
+                    TextButton.icon(
+                      onPressed: busy ? null : _remove,
+                      icon: const Icon(Icons.link_off_rounded),
+                      label: Text(s.homeSyncRemoveLabel),
+                    ),
+                  ],
+                  const SizedBox(height: Dimens.spacing16),
+                  Text(
+                    s.homeSyncSetupHint,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+}
+
+class _StatusCard extends StatelessWidget {
+  final HomeSyncStatus status;
+  final bool running;
+
+  const _StatusCard({required this.status, required this.running});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final theme = Theme.of(context);
+    final outcome = status.outcome;
+    final ok = homeSyncOutcomeIsOk(outcome);
+    final lines = <String>[
+      if (status.lastSuccess != null)
+        s.homeSyncLastSync(formatSyncTime(context, status.lastSuccess!))
+      else
+        s.homeSyncNever,
+      if (status.lastAttempt != null &&
+          status.lastAttempt != status.lastSuccess)
+        s.homeSyncLastAttempt(formatSyncTime(context, status.lastAttempt!)),
+      if (status.serverVersion != null && status.serverVersion! > 0)
+        s.homeSyncServerVersion(
+          status.serverVersion!,
+          status.serverUpdatedBy ?? '—',
+        ),
+    ];
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(Dimens.spacing16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            running
+                ? const SizedBox.square(
+                    dimension: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2.5),
+                  )
+                : Icon(
+                    outcome == null
+                        ? Icons.cloud_off_outlined
+                        : ok
+                        ? Icons.cloud_done_rounded
+                        : Icons.error_outline_rounded,
+                    color: outcome == null
+                        ? theme.colorScheme.onSurfaceVariant
+                        : ok
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.error,
+                  ),
+            const SizedBox(width: Dimens.spacing16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    running
+                        ? s.homeSyncSyncingLabel
+                        : outcome == null
+                        ? s.homeSyncStatusLabel
+                        : outcomeText(s, outcome),
+                    key: const ValueKey('home-sync-status'),
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 4),
+                  for (final line in lines)
+                    Text(line, style: theme.textTheme.bodySmall),
+                  if (ok && status.added + status.updated + status.removed > 0)
+                    Text(
+                      s.syncChangesSummary(
+                        status.added,
+                        status.updated,
+                        status.removed,
+                      ),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+bool homeSyncOutcomeIsOk(String? outcome) => switch (outcome) {
+  'synced' ||
+  'upToDate' ||
+  'uploaded' ||
+  'replacedServer' ||
+  'replacedLocal' => true,
+  _ => false,
+};
+
+String formatSyncTime(BuildContext context, DateTime time) {
+  final locale = Localizations.localeOf(context).toLanguageTag();
+  final now = DateTime.now();
+  final sameDay =
+      now.year == time.year && now.month == time.month && now.day == time.day;
+  final clock = DateFormat.Hm(locale).format(time);
+  return sameDay ? clock : '${DateFormat.MMMd(locale).format(time)} $clock';
+}
+
+/// The status line for a [HomeSyncOutcome] name.
+String outcomeText(S s, String outcome) => switch (outcome) {
+  'synced' => s.homeSyncOutcomeSynced,
+  'upToDate' => s.homeSyncOutcomeUpToDate,
+  'uploaded' => s.homeSyncOutcomeUploaded,
+  'replacedServer' => s.homeSyncOutcomeReplacedServer,
+  'replacedLocal' => s.homeSyncOutcomeReplacedLocal,
+  'unreachable' => s.homeSyncOutcomeUnreachable,
+  'wrongPassphrase' => s.homeSyncOutcomeWrongPassphrase,
+  'otherProfile' => s.homeSyncOutcomeOtherProfile,
+  'busy' => s.homeSyncOutcomeBusy,
+  'serverBusy' => s.homeSyncOutcomeServerBusy,
+  'serverEmpty' => s.homeSyncOutcomeServerEmpty,
+  'unreadable' => s.homeSyncOutcomeUnreadable,
+  'notConfigured' => s.homeSyncOutcomeNotConfigured,
+  _ => s.homeSyncOutcomeFailed,
+};
+
+/// The Settings row's subtitle: the last result, or "Not set up".
+String homeSyncSubtitle(BuildContext context, HomeSync sync) {
+  final s = S.of(context);
+  if (!sync.isConfigured) return s.homeSyncSettingsSubtitleOff;
+  final status = sync.status;
+  if (status.outcome == null) return sync.config.address;
+  final when = status.lastAttempt == null
+      ? ''
+      : ' · ${formatSyncTime(context, status.lastAttempt!)}';
+  return '${outcomeText(s, status.outcome!)}$when';
+}

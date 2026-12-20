@@ -270,3 +270,40 @@ class SyncJoin {
     throw lastError ?? const SocketException('No address to connect to');
   }
 }
+
+/// One connection exchanging framed messages (the sync's wire format) —
+/// how a phone talks to the home server.
+class SyncFrameChannel {
+  final Socket _socket;
+  final _SocketReader _reader;
+
+  SyncFrameChannel._(this._socket, {required Duration idleTimeout})
+    : _reader = _SocketReader(_socket, idleTimeout: idleTimeout);
+
+  /// Connects to [host]:[port], giving up after [timeout] — which is what
+  /// happens away from home, where the server's address leads nowhere.
+  static Future<SyncFrameChannel> connect(
+    String host,
+    int port, {
+    Duration timeout = const Duration(seconds: 3),
+    Duration idleTimeout = const Duration(seconds: 30),
+  }) async {
+    final socket = await Socket.connect(host, port, timeout: timeout);
+    socket.setOption(SocketOption.tcpNoDelay, true);
+    return SyncFrameChannel._(socket, idleTimeout: idleTimeout);
+  }
+
+  Future<Uint8List> read({SyncProgress? onProgress}) =>
+      _reader.readFrame(onProgress: onProgress);
+
+  Future<void> write(Uint8List payload, {SyncProgress? onProgress}) =>
+      _writeFrame(_socket, payload, onProgress: onProgress);
+
+  Future<void> close() async {
+    try {
+      await _socket.flush();
+    } catch (_) {}
+    await _reader.cancel();
+    _socket.destroy();
+  }
+}

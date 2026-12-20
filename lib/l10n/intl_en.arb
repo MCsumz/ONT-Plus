@@ -1694,5 +1694,73 @@
   "supportShareOntPlusLink": "Get ONT+ for Android and iPhone: {releasesUrl}",
   "@supportShareOntPlusLink": {
     "placeholders": { "releasesUrl": { "type": "String" } }
-  }
+  },
+  "homeSyncTitle": "Home server sync",
+  "homeSyncIntro": "Keep every phone in step through a small server on your home network. Whenever ONT+ opens or closes on that network it syncs with the server — additions, edits and deletions go both ways. Away from home nothing happens. The server only ever stores your data encrypted with your passphrase.",
+  "homeSyncSettingsSubtitleOff": "Not set up",
+  "homeSyncAddressLabel": "Server address",
+  "homeSyncAddressHint": "192.168.0.5 or lan.guard:47474",
+  "homeSyncPassphraseLabel": "Sync passphrase",
+  "homeSyncPassphraseHint": "The passphrase the server was set up with",
+  "homeSyncPassphraseStoredHint": "Saved — type a new one to change it",
+  "homeSyncPassphraseTooShort": "Use at least 8 characters.",
+  "homeSyncAddressInvalid": "Enter an IP address or host name, optionally with :port.",
+  "homeSyncAutoLabel": "Sync when the app opens and closes",
+  "homeSyncSaveLabel": "Save",
+  "homeSyncSavedMessage": "Saved",
+  "homeSyncStatusLabel": "Status",
+  "homeSyncSyncNowLabel": "Sync now",
+  "homeSyncSyncingLabel": "Syncing…",
+  "homeSyncRefreshTitle": "Refresh data",
+  "homeSyncReplaceServerLabel": "Server ← this phone",
+  "homeSyncReplaceServerSubtitle": "Replace the server's data with this phone's",
+  "homeSyncReplaceLocalLabel": "This phone ← server",
+  "homeSyncReplaceLocalSubtitle": "Replace this phone's data with the server's",
+  "homeSyncReplaceServerConfirm": "The server's data becomes exactly this phone's. Entries only the server or other phones have will be removed from the server and, at their next sync, from those phones. The server keeps its last copies in its history folder.",
+  "homeSyncReplaceLocalConfirm": "This phone's data becomes exactly the server's, including your profile and settings. Entries only this phone has will be deleted. Make a backup first if unsure.",
+  "homeSyncReplaceAction": "Replace",
+  "homeSyncRemoveLabel": "Turn off and forget server",
+  "homeSyncNever": "Never synced",
+  "homeSyncLastSync": "Last sync {time}",
+  "@homeSyncLastSync": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "homeSyncLastAttempt": "Last try {time}",
+  "@homeSyncLastAttempt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "homeSyncServerVersion": "Server version {version} · from {device}",
+  "@homeSyncServerVersion": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      },
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "homeSyncOutcomeSynced": "Synced",
+  "homeSyncOutcomeUpToDate": "Up to date",
+  "homeSyncOutcomeUploaded": "Server was empty — this phone's data uploaded",
+  "homeSyncOutcomeReplacedServer": "Server replaced with this phone's data",
+  "homeSyncOutcomeReplacedLocal": "This phone replaced with the server's data",
+  "homeSyncOutcomeUnreachable": "Server not reachable — not on the home network, or it's off",
+  "homeSyncOutcomeWrongPassphrase": "The server didn't accept the passphrase",
+  "homeSyncOutcomeOtherProfile": "Home sync is set up for another profile on this phone",
+  "homeSyncOutcomeBusy": "A sync is already running",
+  "homeSyncOutcomeServerBusy": "Other phones kept syncing at the same time — try again",
+  "homeSyncOutcomeServerEmpty": "The server holds no data yet",
+  "homeSyncOutcomeUnreadable": "The server holds data from a newer ONT+ — update this app",
+  "homeSyncOutcomeFailed": "The sync didn't finish — try again",
+  "homeSyncOutcomeNotConfigured": "Enter the server address and passphrase first",
+  "homeSyncSetupHint": "Server setup: tools/home_sync_server in the ONT+ repository — one Python file, no dependencies."
 }

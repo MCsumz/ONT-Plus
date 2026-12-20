@@ -34,6 +34,15 @@ Everything from OpenNutriTracker 2.7.0, plus:
   by the other phone. It runs over your Wi-Fi or hotspot only, encrypted with a one-time key in the
   code; no server, no account. A brand-new phone can take everything, profile included, straight
   from the welcome screen.
+- **Home server sync** — run a tiny sync server on a machine at home (one Python file, no
+  dependencies, a systemd service: [`tools/home_sync_server`](tools/home_sync_server/README.md)),
+  and every phone syncs with it whenever ONT+ opens or closes on your home network. Additions,
+  edits and deletions go both ways, with the same three-way merge as the phone-to-phone sync.
+  Away from home nothing happens. **Settings → Home server sync** holds the server address and
+  passphrase, a short status (last sync, the server's version and which phone sent it), **Sync
+  now**, and **Refresh data** to make the server match this phone or this phone match the server.
+  The server stores only ciphertext sealed with a key from your passphrase. It never sees your
+  diary and keeps its last 10 versions.
 - **All-inclusive backup** — the JSON export now holds everything: diary, activities, goal history,
   the full weight log, water, fasting sessions, recipes, custom foods, favourites, photos, the body
   profile from the first-time setup and your preferences (theme, units, food databases, display
@@ -115,10 +124,12 @@ like (Settings → Export).
 - Translations of the new texts fall back to English.
 - Phone-to-phone sync needs both phones on the same Wi-Fi or hotspot and the same ONT+ version.
   It carries the active profile; AI keys, reminders and health-app links stay per phone.
+- Home server sync covers the profile active when it was set up, and sends the whole encrypted
+  diary on each sync that changed something. That is meant for a home network, not the internet.
 
 ## Privacy
 
-ONT+ keeps upstream's privacy design unchanged; the section below is upstream's, as it applies to this build. The one addition is the phone-to-phone sync, which talks only to your other phone, directly over your local network, encrypted with a one-time key shown in the QR code. Nothing goes through a server.
+ONT+ keeps upstream's privacy design unchanged; the section below is upstream's, as it applies to this build. The additions are the two syncs, both local. The phone-to-phone sync talks only to your other phone, directly over your local network, encrypted with a one-time key shown in the QR code. Home server sync, if you set it up, talks only to the server address you enter: your own machine at home. Everything it sends is encrypted on the phone with a key derived from your passphrase, so the server stores data it cannot read. Neither goes through any third-party server.
 
 
 No account, no sign-in, no analytics, no ads. Your profile, diary, activities, weight, water and fasting history, custom meals, and recipes live in local [Hive](https://pub.dev/packages/hive_ce) boxes encrypted with AES-256. The key is generated on first launch, kept in the Android Keystore / iOS Keychain, and never transmitted ([source](lib/core/utils/secure_app_storage_provider.dart)). **Settings → Delete all my data** wipes the active profile. Formal policy: [Data Protection](https://www.iubenda.com/privacy-policy/53501884).

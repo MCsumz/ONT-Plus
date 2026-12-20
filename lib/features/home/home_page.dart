@@ -19,6 +19,8 @@ import 'package:opennutritracker/core/presentation/widgets/delete_dialog.dart';
 import 'package:opennutritracker/core/presentation/widgets/disclaimer_dialog.dart';
 import 'package:opennutritracker/core/domain/usecase/import_workouts_usecase.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/features/profile/presentation/utils/profile_switch_coordinator.dart';
+import 'package:opennutritracker/features/sync/domain/home_sync.dart';
 import 'package:opennutritracker/features/add_meal/presentation/add_meal_type.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
@@ -54,6 +56,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // from here rather than from bootstrap so a launch import reaches the
     // same diary refresh a resume import does.
     unawaited(_importHealthWorkouts());
+    unawaited(_homeServerSync());
     super.initState();
   }
 
@@ -124,6 +127,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       _homeBloc.appBackgrounded();
+      // What was logged goes to the home server before the app sleeps.
+      if (state == AppLifecycleState.paused) unawaited(_homeServerSync());
     }
     if (state == AppLifecycleState.resumed) {
       log.info('App resumed');
@@ -131,8 +136,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // absence brings it back to today (HomeBloc.appResumed).
       _homeBloc.appResumed();
       unawaited(_importHealthWorkouts());
+      unawaited(_homeServerSync());
     }
     super.didChangeAppLifecycleState(state);
+  }
+
+  /// The quiet home server sync (Settings → Home server sync): on opening
+  /// and leaving the app, only when set up; away from home it gives up
+  /// after a few seconds without a word.
+  Future<void> _homeServerSync() async {
+    if (!locator.isRegistered<HomeSync>()) return;
+    try {
+      final result = await locator<HomeSync>().autoSync();
+      if (result != null && result.changedLocally && mounted) {
+        ProfileSwitchCoordinator.reloadTabBlocs();
+      }
+    } catch (e, st) {
+      log.warning('Home server sync failed', e, st);
+    }
   }
 
   Widget _getLoadingContent() {
@@ -532,12 +553,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     BuildContext context,
     IntakeEntity intakeEntity,
     bool usesImperialUnits,
-  ) => _editIntake(
-    context,
-    intakeEntity,
-    usesImperialUnits,
-    quickAddForm: true,
-  );
+  ) =>
+      _editIntake(context, intakeEntity, usesImperialUnits, quickAddForm: true);
 
   Future<void> _editIntake(
     BuildContext context,

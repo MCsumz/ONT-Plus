@@ -6,6 +6,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/features/profile/presentation/utils/profile_switch_coordinator.dart';
 import 'package:opennutritracker/features/sync/data/sync_store.dart';
+import 'package:opennutritracker/features/sync/domain/home_sync.dart';
 import 'package:opennutritracker/features/sync/data/sync_transport.dart';
 import 'package:opennutritracker/features/sync/domain/sync_cipher.dart';
 import 'package:opennutritracker/features/sync/domain/sync_engine.dart';
@@ -67,11 +68,14 @@ class _PhoneSyncScreenState extends State<PhoneSyncScreen> {
   @override
   void initState() {
     super.initState();
+    // A home server sync waits until this one is over.
+    HomeSync.phoneSyncActive = true;
     _start();
   }
 
   @override
   void dispose() {
+    HomeSync.phoneSyncActive = false;
     unawaited(_host?.close());
     unawaited(_exchange?.close());
     unawaited(_camera?.dispose());

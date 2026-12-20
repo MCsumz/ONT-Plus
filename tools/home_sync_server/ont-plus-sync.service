@@ -1,0 +1,31 @@
+[Unit]
+Description=ONT+ home sync server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ont-plus-sync
+Group=ont-plus-sync
+ExecStart=/usr/bin/python3 /opt/ont-plus-sync/ont_plus_sync_server.py serve --data /var/lib/ont-plus-sync
+Restart=on-failure
+RestartSec=5
+
+# Hardening: it needs only its data folder and one TCP port.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/ont-plus-sync
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
