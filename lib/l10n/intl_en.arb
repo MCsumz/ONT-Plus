@@ -1699,7 +1699,7 @@
   "homeSyncIntro": "Keep every phone in step through a small server on your home network. Whenever ONT+ opens or closes on that network it syncs with the server — additions, edits and deletions go both ways. Away from home nothing happens. The server only ever stores your data encrypted with your passphrase.",
   "homeSyncSettingsSubtitleOff": "Not set up",
   "homeSyncAddressLabel": "Server address",
-  "homeSyncAddressHint": "192.168.0.5 or lan.guard:47474",
+  "homeSyncAddressHint": "The server's IP address or host name",
   "homeSyncPassphraseLabel": "Sync passphrase",
   "homeSyncPassphraseHint": "The passphrase the server was set up with",
   "homeSyncPassphraseStoredHint": "Saved — type a new one to change it",

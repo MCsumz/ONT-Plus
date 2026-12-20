@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
-import 'package:opennutritracker/features/profile/presentation/utils/profile_switch_coordinator.dart';
+import 'package:opennutritracker/features/sync/presentation/sync_refresh.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_client.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_settings.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync.dart';
@@ -121,7 +121,8 @@ class _HomeSyncScreenState extends State<HomeSyncScreen> {
     }
     if (_dirty && !await _save(quiet: true)) return;
     final result = await _sync.sync(mode: mode);
-    if (result.changedLocally) ProfileSwitchCoordinator.reloadTabBlocs();
+    if (!mounted) return;
+    if (result.changedLocally) await refreshAfterSync(context);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(outcomeText(s, result.outcome.name))),

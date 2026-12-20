@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The `synctest` flavor: a separate "ONT+ Test" app with its own
+         application id and data, for trying a fresh install. -->
+    <string name="app_name">ONT+ Test</string>
+</resources>

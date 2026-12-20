@@ -46,6 +46,7 @@ import 'package:opennutritracker/features/settings/presentation/bloc/export_impo
 import 'package:opennutritracker/features/sync/data/sync_store.dart';
 import 'package:opennutritracker/features/sync/domain/sync_merge.dart';
 import 'package:opennutritracker/features/sync/domain/sync_profile.dart';
+import 'package:opennutritracker/features/sync/domain/sync_settings.dart';
 
 /// What a sync changed on this phone.
 class SyncSummary {
@@ -65,6 +66,9 @@ class SyncSummary {
   /// merged, so there is nothing to send back.
   final bool remoteMatchesMerge;
 
+  /// The profile, app settings, goals, name or picture changed here.
+  final bool settingsChanged;
+
   const SyncSummary({
     required this.added,
     required this.updated,
@@ -74,9 +78,11 @@ class SyncSummary {
     required this.profileReceived,
     this.pendingBase,
     this.remoteMatchesMerge = false,
+    this.settingsChanged = false,
   });
 
-  bool get changedLocally => added + updated + removed > 0 || profileReceived;
+  bool get changedLocally =>
+      added + updated + removed > 0 || profileReceived || settingsChanged;
 }
 
 /// Merging with the home server rather than with another phone: the
@@ -360,7 +366,9 @@ class SyncEngine {
     }
 
     // The profile, preferences, water, fasting and custom foods come with
-    // the export itself (FullBackupExtras).
+    // the export itself (FullBackupExtras); the settings as one synced item
+    // (name and picture included) are added here.
+    await const SyncSettings().addTo(archive);
     addJson(_metaFileName, {
       'v': formatVersion,
       'device': await store.deviceId(),
@@ -375,8 +383,9 @@ class SyncEngine {
   /// becomes the shared base id.
   ///
   /// With [server], [remoteBundle] is the home server's data: the base is
-  /// the one kept for the server (valid while its lineage holds), this
-  /// phone wins a conflict, and the new base is handed back in the summary
+  /// the one kept for the server (valid while its lineage holds), a
+  /// conflict goes to this phone once it shares that base and to the
+  /// server on a first sync, and the new base is handed back in the summary
   /// instead of stored (see [SyncSummary.pendingBase]).
   Future<SyncSummary> apply(
     Uint8List remoteBundle, {
@@ -485,7 +494,15 @@ class SyncEngine {
             : useBase
             ? stored.collections[collection.key]
             : null,
-        localIsHost: server != null ? !replaceLocal : localIsHost,
+        // With the server: once this phone shares a base with it, this
+        // phone's newer edit wins a clash. On a first sync (a new phone, a
+        // reinstall, a server that was replaced) the server's copy wins —
+        // the server holds the diary everyone agreed on, and a phone that
+        // just went through onboarding must not overwrite, say, today's
+        // weigh-in with the one it was set up with.
+        localIsHost: server != null
+            ? !replaceLocal && useBase
+            : localIsHost,
       );
       plans.add((
         collection: collection,
@@ -513,6 +530,27 @@ class SyncEngine {
         : TrackedDayBoundaryRecord.fromJson(
             utf8.decode(boundaryFile.content as List<int>),
           );
+
+    // The profile and settings, merged as one item like the entries.
+    const settings = SyncSettings();
+    final remoteSettings = SyncSettings.readRemote(archive);
+    final localSettings = await settings.captureLocal();
+    SyncMergeResult? settingsPlan;
+    if (remoteSettings != null && localSettings != null) {
+      final local = {SyncSettings.id: localSettings.record};
+      settingsPlan = mergeSyncRecords(
+        local: local,
+        remote: {SyncSettings.id: remoteSettings},
+        base: replaceLocal
+            ? {SyncSettings.id: syncFingerprint(localSettings.record)}
+            : useBase
+            ? stored.collections[SyncSettings.key]
+            : null,
+        localIsHost: server != null
+            ? !replaceLocal && useBase
+            : localIsHost,
+      );
+    }
 
     final latestWeightBefore = await _latestWeightDate();
 
@@ -560,11 +598,23 @@ class SyncEngine {
     }
 
     var profileReceived = false;
+    var settingsChanged = false;
     if (!hasLocalUser && remoteProfile != null) {
       await _takeProfile(remoteProfile, archive, onboarding);
       profileReceived = true;
+      if (remoteSettings != null) {
+        await settings.apply(remoteSettings, archive);
+        settingsChanged = true;
+      }
+    } else if (settingsPlan != null) {
+      await _followNewerWeight(latestWeightBefore);
+      if (settingsPlan.upserts.containsKey(SyncSettings.id)) {
+        await settings.apply(remoteSettings!, archive);
+        settingsChanged = true;
+      }
     } else if (replaceLocal) {
-      // The server's body profile and settings, as a restore does.
+      // An older server bundle without the settings item: its body profile
+      // and settings, as a restore does.
       const extras = FullBackupExtras();
       profileReceived = await extras.restoreProfile(archive);
       await extras.restorePreferences(archive);
@@ -577,7 +627,10 @@ class SyncEngine {
       // Kinds the other phone did not send keep their previous base.
       if (stored != null)
         for (final MapEntry(:key, :value) in stored.collections.entries)
-          if (!plans.any((p) => p.collection.key == key)) key: value,
+          if (!plans.any((p) => p.collection.key == key) &&
+              (key != SyncSettings.key || settingsPlan == null))
+            key: value,
+      if (settingsPlan != null) SyncSettings.key: settingsPlan.mergedBase,
     });
     if (server == null) {
       await store.writeBase(profileId, remoteDevice, newBase);
@@ -604,6 +657,17 @@ class SyncEngine {
           remoteMatchesMerge = false;
         }
       }
+      // The server needs the settings item when it lacks it or holds an
+      // older one.
+      if (settingsPlan != null) {
+        if (!_samePrints({
+          SyncSettings.id: syncFingerprint(remoteSettings!),
+        }, settingsPlan.mergedBase)) {
+          remoteMatchesMerge = false;
+        }
+      } else if (remoteSettings == null && localSettings != null) {
+        remoteMatchesMerge = false;
+      }
     }
 
     int sum(int Function(SyncMergeResult) f) =>
@@ -617,6 +681,7 @@ class SyncEngine {
       profileReceived: profileReceived,
       pendingBase: server != null ? newBase : null,
       remoteMatchesMerge: remoteMatchesMerge,
+      settingsChanged: settingsChanged,
     );
   }
 

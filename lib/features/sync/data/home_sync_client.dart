@@ -80,7 +80,7 @@ class HomeSyncClient {
     this.connectTimeout = const Duration(seconds: 3),
   });
 
-  /// "lan.guard", "192.168.0.5:47474" or a pasted "http://host:port/":
+  /// "server.local", "10.0.0.20:47474" or a pasted "http://host:port/":
   /// the host and port, or null for something that is no address.
   static ({String host, int port})? parseAddress(String text) {
     var value = text.trim();

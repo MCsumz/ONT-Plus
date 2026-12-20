@@ -38,7 +38,9 @@ Everything from OpenNutriTracker 2.7.0, plus:
   dependencies, a systemd service: [`tools/home_sync_server`](tools/home_sync_server/README.md)),
   and every phone syncs with it whenever ONT+ opens or closes on your home network. Additions,
   edits and deletions go both ways, with the same three-way merge as the phone-to-phone sync.
-  Away from home nothing happens. **Settings → Home server sync** holds the server address and
+  Your profile name and picture, body profile, units, app settings (theme, accent colour, kJ,
+  display toggles, food sources, day boundary) and goals travel too, so a change made on one
+  phone shows up on the others. Away from home nothing happens. **Settings → Home server sync** holds the server address and
   passphrase, a short status (last sync, the server's version and which phone sent it), **Sync
   now**, and **Refresh data** to make the server match this phone or this phone match the server.
   The server stores only ciphertext sealed with a key from your passphrase. It never sees your
@@ -123,7 +125,8 @@ like (Settings → Export).
 - Crash reporting (Sentry) is not configured.
 - Translations of the new texts fall back to English.
 - Phone-to-phone sync needs both phones on the same Wi-Fi or hotspot and the same ONT+ version.
-  It carries the active profile; AI keys, reminders and health-app links stay per phone.
+  It carries the active profile with its name, picture, settings and goals; AI keys, reminders,
+  health-app links and the language stay per phone, with both syncs.
 - Home server sync covers the profile active when it was set up, and sends the whole encrypted
   diary on each sync that changed something. That is meant for a home network, not the internet.
 

@@ -19,7 +19,7 @@ import 'package:opennutritracker/core/presentation/widgets/delete_dialog.dart';
 import 'package:opennutritracker/core/presentation/widgets/disclaimer_dialog.dart';
 import 'package:opennutritracker/core/domain/usecase/import_workouts_usecase.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
-import 'package:opennutritracker/features/profile/presentation/utils/profile_switch_coordinator.dart';
+import 'package:opennutritracker/features/sync/presentation/sync_refresh.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync.dart';
 import 'package:opennutritracker/features/add_meal/presentation/add_meal_type.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
@@ -149,7 +149,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     try {
       final result = await locator<HomeSync>().autoSync();
       if (result != null && result.changedLocally && mounted) {
-        ProfileSwitchCoordinator.reloadTabBlocs();
+        await refreshAfterSync(context);
       }
     } catch (e, st) {
       log.warning('Home server sync failed', e, st);

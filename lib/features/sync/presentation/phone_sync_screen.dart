@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
-import 'package:opennutritracker/features/profile/presentation/utils/profile_switch_coordinator.dart';
+import 'package:opennutritracker/features/sync/presentation/sync_refresh.dart';
 import 'package:opennutritracker/features/sync/data/sync_store.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync.dart';
 import 'package:opennutritracker/features/sync/data/sync_transport.dart';
@@ -188,7 +188,7 @@ class _PhoneSyncScreenState extends State<PhoneSyncScreen> {
 
   void _finish() {
     // Every tab reloads from the merged data, as after a profile switch.
-    ProfileSwitchCoordinator.reloadTabBlocs();
+    unawaited(refreshAfterSync(context));
     _set(_Stage.done);
   }
 

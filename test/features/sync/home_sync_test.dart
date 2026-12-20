@@ -192,16 +192,16 @@ void main() {
 
   group('server address', () {
     test('accepts host, IP, port and a pasted URL', () {
-      expect(HomeSyncClient.parseAddress('lan.guard'), (
-        host: 'lan.guard',
+      expect(HomeSyncClient.parseAddress('server.local'), (
+        host: 'server.local',
         port: HomeSyncClient.defaultPort,
       ));
-      expect(HomeSyncClient.parseAddress(' 192.168.0.5:8000 '), (
-        host: '192.168.0.5',
+      expect(HomeSyncClient.parseAddress(' 10.0.0.20:8000 '), (
+        host: '10.0.0.20',
         port: 8000,
       ));
-      expect(HomeSyncClient.parseAddress('http://lan.guard:47474/'), (
-        host: 'lan.guard',
+      expect(HomeSyncClient.parseAddress('http://server.local:47474/'), (
+        host: 'server.local',
         port: 47474,
       ));
       expect(HomeSyncClient.parseAddress('[fd00::5]:9000'), (
@@ -212,8 +212,8 @@ void main() {
 
     test('rejects what is no address', () {
       expect(HomeSyncClient.parseAddress(''), isNull);
-      expect(HomeSyncClient.parseAddress('lan.guard:99999'), isNull);
-      expect(HomeSyncClient.parseAddress('lan.guard:abc'), isNull);
+      expect(HomeSyncClient.parseAddress('server.local:99999'), isNull);
+      expect(HomeSyncClient.parseAddress('server.local:abc'), isNull);
       expect(HomeSyncClient.parseAddress('my server'), isNull);
     });
   });

@@ -110,7 +110,7 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    await tester.enterText(find.byType(TextFormField).at(0), 'lan.guard');
+    await tester.enterText(find.byType(TextFormField).at(0), 'server.local');
     await tester.enterText(
       find.byType(TextFormField).at(1),
       'correct horse battery',
@@ -129,7 +129,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final config = (await tester.runAsync(settings.readConfig))!;
-    expect(config.address, 'lan.guard');
+    expect(config.address, 'server.local');
     expect(config.profileId, 'p1');
     expect(keys.keys, isNotNull);
     expect(find.text('Saved — type a new one to change it'), findsOneWidget);

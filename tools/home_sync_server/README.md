@@ -44,8 +44,8 @@ Anywhere else, run it in the foreground:
 
 In ONT+, go to **Settings → Home server sync** and enter:
 
-- **Server address:** the machine's IP or host name, e.g. `192.168.0.5` or
-  `lan.guard` (add `:port` if you changed it).
+- **Server address:** the machine's IP address or host name (add `:port`
+  if you changed the port).
 - **Sync passphrase:** the one you chose at `init`.
 
 Then tap **Sync now**.

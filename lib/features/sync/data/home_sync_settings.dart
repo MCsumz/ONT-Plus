@@ -8,7 +8,8 @@ import 'package:path_provider/path_provider.dart';
 
 /// Where the home server is and how this phone uses it.
 class HomeSyncConfig {
-  /// As typed: "lan.guard", "192.168.0.5:47474". Empty: not set up.
+  /// As typed: a host name or IP address, optionally with ":port". Empty:
+  /// not set up.
   final String address;
 
   /// Sync when the app opens and when it is left.

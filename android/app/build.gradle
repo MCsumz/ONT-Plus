@@ -88,19 +88,29 @@ android {
 
     flavorDimensions "version"
 
+    // Release signing is set per flavor rather than on the release build
+    // type: a build type's signing config wins over a flavor's, which would
+    // leave no way to sign `synctest` differently.
     productFlavors {
         develop {
             dimension "version"
             applicationIdSuffix ".develop"
             versionNameSuffix "-plus"
+            signingConfig signingConfigs.release
         }
         full {
             dimension "version"
-        }
-    }
-    buildTypes {
-        release {
             signingConfig signingConfigs.release
+        }
+        // A throwaway "ONT+ Test" that installs next to ONT+ (its own
+        // application id, data and debug signature) to try a fresh install
+        // — onboarding, phone sync, home server sync — without touching the
+        // real one. Never published.
+        synctest {
+            dimension "version"
+            applicationIdSuffix ".synctest"
+            versionNameSuffix "-synctest"
+            signingConfig signingConfigs.debug
         }
     }
 
