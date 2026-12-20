@@ -79,6 +79,11 @@ python3 ont_plus_sync_server.py status --data /var/lib/ont-plus-sync   # version
 - **Restore an older version:** stop the service, copy a file from
   `history/` over `bundle.bin`, then on one phone use **Server ← this phone**
   or **This phone ← server**, as needed.
+- **Look up an old setting:** copy a file from `history/` to a computer with
+  this repository and run
+  `fvm dart run tools/home_sync_server/peek_versions.dart <file>`. It asks for
+  the passphrase and prints that version's goals, profile and app settings.
+  It changes nothing.
 - **Change the passphrase:** run `init --force`, then enter the new
   passphrase on every phone and use **Server ← this phone** once. Data
   sealed with the old passphrase can't be read with the new one.
