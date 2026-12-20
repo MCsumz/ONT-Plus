@@ -195,21 +195,21 @@ Searches and product lookups to Open Food Facts carry a User-Agent naming the ap
 <details>
 <summary><b>Verifying APK signatures</b></summary>
 
-If you are side-loading an OpenNutriTracker APK from GitHub Releases, or from F-Droid once the app is published there, you may want to confirm that the file you downloaded was signed by the same key used for every official release, rather than by someone who intercepted the download or repackaged the app.
+You may want to confirm that the ONT+ APK you downloaded was signed by the same key as every ONT+ release, rather than by someone who intercepted the download or repackaged the app.
 
-The official SHA256 fingerprint of the Android release signing certificate is:
+The SHA-256 fingerprint of ONT+'s release signing certificate is:
 
 ```
-SHA256: 84:E8:60:74:EC:7E:DA:BB:10:F2:01:79:86:DD:F0:9E:53:1C:AF:7A:73:08:0A:C1:17:2B:80:C4:9C:62:08:27
+bb588fd7ec0ca92449065c8e003e6f84a7355054912553ad4fd63cf86d69a2d1
 ```
 
 To verify a downloaded APK against that fingerprint, run:
 
 ```sh
-apksigner verify --print-certs /path/to/opennutritracker.apk
+apksigner verify --print-certs /path/to/ONT-Plus.apk
 ```
 
-The `SHA-256` line in the output should match the value above exactly.
+The `certificate SHA-256 digest` line in the output should match the value above exactly. The official OpenNutriTracker app is signed with a different key; its fingerprint is in [docs/upstream-README.md](docs/upstream-README.md).
 
 </details>
 
