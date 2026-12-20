@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -13,70 +12,9 @@ import 'package:opennutritracker/features/sync/domain/home_sync_keys.dart';
 import 'package:opennutritracker/features/sync/domain/sync_engine.dart';
 import 'package:opennutritracker/features/sync/domain/sync_profile.dart';
 
+import '../../helpers/home_sync_test_server.dart';
+
 const _passphrase = 'correct horse battery';
-final _serverScript = File('tools/home_sync_server/ont_plus_sync_server.py');
-
-/// The real server (tools/home_sync_server) on a free port, in a temp dir.
-class _Server {
-  final Process process;
-  final int port;
-  final Directory data;
-
-  _Server(this.process, this.port, this.data);
-
-  static Future<_Server> start() async {
-    final data = await Directory.systemTemp.createTemp('ont_home_sync');
-    final passFile = File('${data.path}/pass')..writeAsStringSync(_passphrase);
-    final init = await Process.run('python3', [
-      _serverScript.path,
-      'init',
-      '--data',
-      '${data.path}/store',
-      '--passphrase-file',
-      passFile.path,
-    ]);
-    expect(init.exitCode, 0, reason: '${init.stdout}${init.stderr}');
-    final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    final port = probe.port;
-    await probe.close();
-    final process = await Process.start('python3', [
-      _serverScript.path,
-      'serve',
-      '--data',
-      '${data.path}/store',
-      '--bind',
-      '127.0.0.1',
-      '--port',
-      '$port',
-    ]);
-    final ready = Completer<void>();
-    process.stdout.transform(utf8.decoder).listen((line) {
-      if (line.contains('ONT+ home sync on') && !ready.isCompleted) {
-        ready.complete();
-      }
-    });
-    process.stderr.transform(utf8.decoder).listen(stderr.write);
-    await ready.future.timeout(const Duration(seconds: 10));
-    return _Server(process, port, data);
-  }
-
-  String authKeyHex() =>
-      (jsonDecode(File('${data.path}/store/config.json').readAsStringSync())
-              as Map)['authKey']
-          as String;
-
-  List<String> history() {
-    final dir = Directory('${data.path}/store/history');
-    if (!dir.existsSync()) return const [];
-    return dir.listSync().map((e) => e.uri.pathSegments.last).toList()..sort();
-  }
-
-  Future<void> stop() async {
-    process.kill();
-    await process.exitCode;
-    await data.delete(recursive: true);
-  }
-}
 
 String _hex(List<int> bytes) =>
     bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
@@ -187,7 +125,7 @@ Map<String, Object> _diary(List<String> entries) => {
 void main() {
   final hasPython =
       Process.runSync('python3', ['--version']).exitCode == 0 &&
-      _serverScript.existsSync();
+      homeSyncServerScript.existsSync();
   final keys = HomeSyncKeys.deriveNow(_passphrase);
 
   group('server address', () {
@@ -225,11 +163,11 @@ void main() {
   });
 
   group('with the home sync server', skip: !hasPython, () {
-    late _Server server;
+    late HomeSyncTestServer server;
     late HomeSyncClient client;
 
     setUp(() async {
-      server = await _Server.start();
+      server = await HomeSyncTestServer.start(_passphrase);
       client = HomeSyncClient(
         host: '127.0.0.1',
         port: server.port,

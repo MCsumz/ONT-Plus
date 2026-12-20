@@ -9,6 +9,7 @@ import 'package:opennutritracker/core/data/data_source/intake_data_source.dart';
 import 'package:opennutritracker/core/data/data_source/recipe_data_source.dart';
 import 'package:opennutritracker/core/data/data_source/user_activity_data_source.dart';
 import 'package:opennutritracker/core/data/data_source/user_activity_dbo.dart';
+import 'package:opennutritracker/core/data/data_source/user_data_source.dart';
 import 'package:opennutritracker/core/data/data_source/water_intake_data_source.dart';
 import 'package:opennutritracker/core/data/data_source/weight_log_data_source.dart';
 import 'package:opennutritracker/core/data/dbo/fasting_session_dbo.dart';
@@ -23,6 +24,7 @@ import 'package:opennutritracker/core/data/repository/favourite_meal_repository.
 import 'package:opennutritracker/core/data/repository/intake_repository.dart';
 import 'package:opennutritracker/core/data/repository/recipe_repository.dart';
 import 'package:opennutritracker/core/data/repository/user_activity_repository.dart';
+import 'package:opennutritracker/core/data/repository/user_repository.dart';
 import 'package:opennutritracker/core/data/repository/weight_log_repository.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/fasting/data/data_source/fasting_data_source.dart';
@@ -106,6 +108,14 @@ class _CustomMeals extends CustomMealDataSource {
   List<MealDBO> getAllCustomMeals() => [];
 }
 
+/// Before the first-time setup: no settings to record.
+class _NoUser extends UserRepository {
+  _NoUser() : super(UserDataSource(FakeHiveDBProvider()));
+
+  @override
+  Future<bool> hasUserData() async => false;
+}
+
 void main() {
   final weight = WeightLogDBO(date: DateTime(2026, 12, 19), weightKg: 72.4);
   final water = WaterIntakeDBO(
@@ -120,6 +130,7 @@ void main() {
   );
 
   setUp(() {
+    locator.registerSingleton<UserRepository>(_NoUser());
     locator.registerSingleton<IntakeRepository>(_Intakes());
     locator.registerSingleton<UserActivityRepository>(_Activities());
     locator.registerSingleton<WeightLogRepository>(_Weights([weight]));

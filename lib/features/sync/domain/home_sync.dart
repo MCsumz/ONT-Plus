@@ -315,6 +315,10 @@ class HomeSync extends ChangeNotifier {
     required bool replace,
     required HomeSyncOutcome outcome,
   }) async {
+    // Taken before the bundle: an entry logged while it is on its way must
+    // not count as sent, or the next sync would read it as deleted on the
+    // server and remove it here.
+    final sent = await _engine.localBase('');
     final local = await _engine.buildBundle(nextBaseId: SyncStore.newId());
     final saved = await client.push(
       cipher.encrypt(local),
@@ -323,8 +327,9 @@ class HomeSync extends ChangeNotifier {
       device: await _deviceName(),
       replace: replace,
     );
-    // The server holds exactly this phone's entries now.
-    await _engine.storeServerBase(await _engine.localBase(saved.lineage ?? ''));
+    await _engine.storeServerBase(
+      SyncBaseRecord(saved.lineage ?? '', sent.collections),
+    );
     return HomeSyncResult(outcome, server: saved);
   }
 

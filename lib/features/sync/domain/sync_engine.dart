@@ -207,15 +207,22 @@ class SyncEngine {
 
   /// The fingerprints of everything on this phone now, as a base: what the
   /// server holds once this phone's own bundle is all it has.
-  Future<SyncBaseRecord> localBase(String baseId) async =>
-      SyncBaseRecord(baseId, {
-        for (final collection in _collections)
-          collection.key: {
-            for (final MapEntry(:key, :value)
-                in (await collection.localById()).entries)
-              key: syncFingerprint(collection.jsonOf(value)),
-          },
-      });
+  Future<SyncBaseRecord> localBase(String baseId) async {
+    final settings = await const SyncSettings().captureLocal();
+    return SyncBaseRecord(baseId, {
+      for (final collection in _collections)
+        collection.key: {
+          for (final MapEntry(:key, :value)
+              in (await collection.localById()).entries)
+            key: syncFingerprint(collection.jsonOf(value)),
+        },
+      if (settings != null) SyncSettings.key: _settingsBase(settings.record),
+    });
+  }
+
+  static SyncBase _settingsBase(Map<String, dynamic> record) => {
+    SyncSettings.id: syncFingerprint(record),
+  };
 
   /// Stores the base of a home server sync the server has accepted.
   Future<void> storeServerBase(SyncBaseRecord base) =>
@@ -500,9 +507,7 @@ class SyncEngine {
         // the server holds the diary everyone agreed on, and a phone that
         // just went through onboarding must not overwrite, say, today's
         // weigh-in with the one it was set up with.
-        localIsHost: server != null
-            ? !replaceLocal && useBase
-            : localIsHost,
+        localIsHost: server != null ? !replaceLocal && useBase : localIsHost,
       );
       plans.add((
         collection: collection,
@@ -536,18 +541,22 @@ class SyncEngine {
     final remoteSettings = SyncSettings.readRemote(archive);
     final localSettings = await settings.captureLocal();
     SyncMergeResult? settingsPlan;
+    // Unlike the entries' base, this one holds for an empty diary too:
+    // settings are sent whether or not anything was logged.
+    final settingsBase = baseAgreed
+        ? stored.collections[SyncSettings.key]
+        : null;
     if (remoteSettings != null && localSettings != null) {
       final local = {SyncSettings.id: localSettings.record};
       settingsPlan = mergeSyncRecords(
         local: local,
         remote: {SyncSettings.id: remoteSettings},
-        base: replaceLocal
-            ? {SyncSettings.id: syncFingerprint(localSettings.record)}
-            : useBase
-            ? stored.collections[SyncSettings.key]
-            : null,
+        base: replaceLocal ? _settingsBase(localSettings.record) : settingsBase,
+        // Settings this phone never synced give way to the server's, even
+        // when its entries were synced before (by a version without
+        // settings sync).
         localIsHost: server != null
-            ? !replaceLocal && useBase
+            ? !replaceLocal && settingsBase != null
             : localIsHost,
       );
     }
@@ -618,8 +627,25 @@ class SyncEngine {
       const extras = FullBackupExtras();
       profileReceived = await extras.restoreProfile(archive);
       await extras.restorePreferences(archive);
+      await _restoreGoals(archive);
     } else {
       await _followNewerWeight(latestWeightBefore);
+    }
+
+    // The settings both sides hold after this sync. When the server had
+    // none, they are this phone's, which the push now takes there: left
+    // out, this phone would read its own old settings as a newer change
+    // next time and overwrite everybody else's.
+    final SyncBase? newSettingsBase;
+    if (settingsPlan != null) {
+      newSettingsBase = settingsPlan.mergedBase;
+    } else if (remoteSettings != null) {
+      newSettingsBase = _settingsBase(remoteSettings);
+    } else if (server != null) {
+      final sent = await settings.captureLocal();
+      newSettingsBase = sent == null ? null : _settingsBase(sent.record);
+    } else {
+      newSettingsBase = null;
     }
 
     final newBase = SyncBaseRecord(sharedBaseId, {
@@ -628,9 +654,9 @@ class SyncEngine {
       if (stored != null)
         for (final MapEntry(:key, :value) in stored.collections.entries)
           if (!plans.any((p) => p.collection.key == key) &&
-              (key != SyncSettings.key || settingsPlan == null))
+              (key != SyncSettings.key || newSettingsBase == null))
             key: value,
-      if (settingsPlan != null) SyncSettings.key: settingsPlan.mergedBase,
+      SyncSettings.key: ?newSettingsBase,
     });
     if (server == null) {
       await store.writeBase(profileId, remoteDevice, newBase);
@@ -735,7 +761,22 @@ class SyncEngine {
     const extras = FullBackupExtras();
     await extras.restoreProfile(archive);
     await extras.restorePreferences(archive);
-    final config = locator<AddConfigUsecase>();
+    await _restoreGoals(archive);
+    if (onboarding != null) {
+      // What finishing the first-time setup records; the welcome page
+      // required the policy before offering the sync.
+      final config = locator<AddConfigUsecase>();
+      await config.setConfigHasAcceptedPolicy(true);
+      await config.setConfigPolicyNoticeRevisionSeen(URLConst.policyRevision);
+      await config.setConfigHasAcceptedAnonymousData(
+        onboarding.acceptedDataCollection,
+      );
+      await config.setConfigIsDemoData(false);
+    }
+  }
+
+  /// Calorie adjustment, macro split, meal shares and water goal.
+  Future<void> _restoreGoals(Archive archive) async {
     final goalFile = archive.findFile(
       ExportImportBloc.goalSettingsJsonFileName,
     );
@@ -753,16 +794,6 @@ class SyncEngine {
         mealKcalSharesPct: goals.mealKcalSharesPct,
         dailyWaterGoalMl: goals.dailyWaterGoalMl,
       );
-    }
-    if (onboarding != null) {
-      // What finishing the first-time setup records; the welcome page
-      // required the policy before offering the sync.
-      await config.setConfigHasAcceptedPolicy(true);
-      await config.setConfigPolicyNoticeRevisionSeen(URLConst.policyRevision);
-      await config.setConfigHasAcceptedAnonymousData(
-        onboarding.acceptedDataCollection,
-      );
-      await config.setConfigIsDemoData(false);
     }
   }
 
