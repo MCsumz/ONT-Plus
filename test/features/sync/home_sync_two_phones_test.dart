@@ -4,10 +4,14 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:opennutritracker/core/data/data_source/tracked_day_data_source.dart';
+import 'package:opennutritracker/core/data/dbo/tracked_day_dbo.dart';
 import 'package:opennutritracker/core/data/dbo/weight_log_dbo.dart';
+import 'package:opennutritracker/core/data/repository/tracked_day_repository.dart';
 import 'package:opennutritracker/core/data/repository/config_repository.dart';
 import 'package:opennutritracker/core/data/repository/weight_log_repository.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/features/sync/data/home_sync_change_watcher.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_settings.dart';
 import 'package:opennutritracker/features/sync/data/sync_store.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync.dart';
@@ -64,6 +68,7 @@ class _SyncedPhone {
   final TestPhone phone;
   final _Engine engine;
   final HomeSync _sync;
+  HomeSync get service => _sync;
 
   _SyncedPhone(this.phone, this.engine, this._sync);
 
@@ -80,6 +85,7 @@ class _SyncedPhone {
       engine: engine,
       settings: HomeSyncSettingsStore(rootDir: support, keys: _Keys()),
       deviceName: () async => name,
+      changeDelay: const Duration(milliseconds: 300),
     );
     await sync.saveSettings(
       address: '127.0.0.1:$port',
@@ -92,6 +98,32 @@ class _SyncedPhone {
   Future<HomeSyncOutcome> sync([HomeSyncMode mode = HomeSyncMode.sync]) async {
     phone.use();
     return (await _sync.sync(mode: mode)).outcome;
+  }
+
+  /// Starts watching for changes, as the Home page does.
+  List<HomeSyncOutcome> watch() {
+    final outcomes = <HomeSyncOutcome>[];
+    final results = _sync.autoResults.listen((r) => outcomes.add(r.outcome));
+    final watcher = HomeSyncChangeWatcher(
+      phone.db,
+      onChange: _sync.noteLocalChange,
+    )..start();
+    addTearDown(() async {
+      watcher.stop();
+      await results.cancel();
+    });
+    return outcomes;
+  }
+
+  Future<bool> phoneUnsynced() {
+    phone.use();
+    return engine.hasUnsyncedChanges();
+  }
+
+  Future<List<double>> weights() async {
+    phone.use();
+    final entries = await locator<WeightLogRepository>().getAllEntriesDBO();
+    return [for (final entry in entries) entry.weightKg]..sort();
   }
 
   Future<void> setSplit(double carbs, double protein, double fat) async {
@@ -121,6 +153,21 @@ class _SyncedPhone {
     await locator<WeightLogRepository>().addAllEntries([
       WeightLogDBO(date: day, weightKg: kg),
     ]);
+  }
+}
+
+/// Runs [onFirstRead] once, between a merge and its writes.
+class _Days extends TrackedDayRepository {
+  Future<void> Function()? onFirstRead;
+
+  _Days(super.dataSource, this.onFirstRead);
+
+  @override
+  Future<List<TrackedDayDBO>> getAllTrackedDaysDBO() async {
+    final once = onFirstRead;
+    onFirstRead = null;
+    await once?.call();
+    return super.getAllTrackedDaysDBO();
   }
 }
 
@@ -235,6 +282,81 @@ void main() {
         }
       });
     }
+
+    test('a change is sent by itself, once', () async {
+      await first.weighIn(DateTime(2026, 12, 18), 80);
+      await first.sync();
+      await second.sync();
+      expect(await second.phoneUnsynced(), isFalse);
+      final outcomes = first.watch();
+      await first.weighIn(DateTime(2026, 12, 19), 79);
+      await first.weighIn(DateTime(2026, 12, 20), 78);
+      expect(await first.phoneUnsynced(), isTrue);
+      await Future<void>.delayed(const Duration(seconds: 3));
+      expect(outcomes, [HomeSyncOutcome.synced]);
+      expect(await first.phoneUnsynced(), isFalse);
+
+      // What a sync itself writes is nothing new to send.
+      final received = second.watch();
+      second.phone.use();
+      await second.service.autoSync();
+      await Future<void>.delayed(const Duration(seconds: 3));
+      expect(received, [HomeSyncOutcome.synced]);
+      expect(await second.weights(), [78, 79, 80]);
+      expect(await second.phoneUnsynced(), isFalse);
+    });
+
+    test('a changed setting is sent by itself', () async {
+      await first.sync();
+      await second.sync();
+      first.watch();
+      await first.setSplit(0.40, 0.31, 0.29);
+      await Future<void>.delayed(const Duration(seconds: 3));
+      await second.sync();
+      expect(await second.split(), [0.40, 0.31, 0.29]);
+    });
+
+    test('closing while the opening sync runs sends the change', () async {
+      await first.weighIn(DateTime(2026, 12, 18), 80);
+      await first.sync();
+      first.phone.use();
+      first.engine.whileSending = () =>
+          first.weighIn(DateTime(2026, 12, 19), 79);
+      final opening = first.service.autoSync();
+      while (!first.service.running) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      final closing = await first.service.syncChanges();
+      expect((await opening)?.outcome, isNotNull);
+      expect(closing?.outcome, HomeSyncOutcome.synced);
+      expect(await first.service.syncChanges(), isNull);
+      await second.sync();
+      expect(await second.weights(), [79, 80]);
+    });
+
+    test('an entry edited during the merge keeps the edit', () async {
+      final day = DateTime(2026, 12, 18);
+      await first.weighIn(day, 80);
+      await first.sync();
+      await second.sync();
+      await second.weighIn(day, 70);
+      await second.sync();
+
+      first.phone.use();
+      locator.registerSingleton<TrackedDayRepository>(
+        _Days(TrackedDayDataSource(first.phone.db), () async {
+          await locator<WeightLogRepository>().addAllEntries([
+            WeightLogDBO(date: day, weightKg: 81),
+          ]);
+        }),
+      );
+      await first.service.sync();
+      expect(await first.weights(), [81]);
+      await first.sync();
+      await second.sync();
+      expect(await second.weights(), [81]);
+      expect(await first.weights(), [81]);
+    });
 
     test('a joining phone takes the settings and adds its entries', () async {
       await first.setSplit(0.40, 0.31, 0.29);

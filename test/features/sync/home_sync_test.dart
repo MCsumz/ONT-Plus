@@ -411,11 +411,11 @@ void main() {
         expect(syncB.status.outcome, 'wrongPassphrase');
       });
 
-      test('auto sync waits between runs and skips another profile', () async {
+      test('auto sync runs every time and skips another profile', () async {
         final a = _FakeEngine(_diary(['oats']));
         final syncA = await phone(a);
         expect(await syncA.autoSync(), isNotNull);
-        expect(await syncA.autoSync(), isNull, reason: 'too soon');
+        expect(await syncA.autoSync(), isNotNull);
 
         final b = _FakeEngine(_diary(['apple']));
         final syncB = await phone(b);

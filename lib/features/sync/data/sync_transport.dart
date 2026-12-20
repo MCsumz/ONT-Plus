@@ -194,7 +194,7 @@ class SyncHost {
       server,
       cipher,
       SyncOffer(hosts: hosts, port: server.port, key: key),
-      cipher.encrypt(bundle),
+      await cipher.encryptInBackground(bundle),
     );
   }
 
@@ -214,7 +214,7 @@ class SyncHost {
       try {
         onConnected?.call();
         final sealed = await reader.readFrame(onProgress: onReceive);
-        final remote = _cipher.decrypt(sealed);
+        final remote = await _cipher.decryptInBackground(sealed);
         await _writeFrame(socket, _sealedBundle, onProgress: onSend);
         await close();
         return SyncExchange._(remote, socket, reader);
@@ -258,9 +258,17 @@ class SyncJoin {
         idleTimeout: const Duration(seconds: 90),
       );
       try {
-        await _writeFrame(socket, cipher.encrypt(bundle), onProgress: onSend);
+        await _writeFrame(
+          socket,
+          await cipher.encryptInBackground(bundle),
+          onProgress: onSend,
+        );
         final sealed = await reader.readFrame(onProgress: onReceive);
-        return SyncExchange._(cipher.decrypt(sealed), socket, reader);
+        return SyncExchange._(
+          await cipher.decryptInBackground(sealed),
+          socket,
+          reader,
+        );
       } catch (e) {
         await reader.cancel();
         socket.destroy();

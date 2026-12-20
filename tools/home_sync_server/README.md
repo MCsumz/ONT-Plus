@@ -1,8 +1,8 @@
 # ONT+ home sync server
 
 A tiny server for your home network that keeps one copy of your ONT+ diary.
-Every phone with ONT+ syncs with it when the app opens or closes on that
-network, so all of them always show the same diary. It works like an account
+Every phone with ONT+ syncs with it when the app opens on that network, and a
+few seconds after something is changed, so all of them always show the same diary. It works like an account
 with a sync server, but without the account and without the internet.
 
 - **One file, no dependencies.** Python 3.8 or newer, standard library only.

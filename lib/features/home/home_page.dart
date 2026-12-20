@@ -18,8 +18,11 @@ import 'package:opennutritracker/core/presentation/widgets/edit_activity_dialog.
 import 'package:opennutritracker/core/presentation/widgets/delete_dialog.dart';
 import 'package:opennutritracker/core/presentation/widgets/disclaimer_dialog.dart';
 import 'package:opennutritracker/core/domain/usecase/import_workouts_usecase.dart';
+import 'package:opennutritracker/core/utils/background_time.dart';
+import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/sync/presentation/sync_refresh.dart';
+import 'package:opennutritracker/features/sync/data/home_sync_change_watcher.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync.dart';
 import 'package:opennutritracker/features/add_meal/presentation/add_meal_type.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
@@ -47,6 +50,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final log = Logger('HomePage');
 
   late HomeBloc _homeBloc;
+  HomeSyncChangeWatcher? _homeSyncChanges;
+  StreamSubscription<HomeSyncResult>? _homeSyncResults;
 
   @override
   void initState() {
@@ -56,13 +61,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // from here rather than from bootstrap so a launch import reaches the
     // same diary refresh a resume import does.
     unawaited(_importHealthWorkouts());
-    unawaited(_homeServerSync());
+    _startHomeServerSync();
     super.initState();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _homeSyncChanges?.stop();
+    unawaited(_homeSyncResults?.cancel());
     super.dispose();
   }
 
@@ -127,8 +134,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       _homeBloc.appBackgrounded();
-      // What was logged goes to the home server before the app sleeps.
-      if (state == AppLifecycleState.paused) unawaited(_homeServerSync());
+      // What was logged in the last seconds goes to the home server before
+      // the app sleeps; earlier changes went as they were made.
+      if (state == AppLifecycleState.paused &&
+          locator.isRegistered<HomeSync>()) {
+        unawaited(BackgroundTime.during(locator<HomeSync>().syncChanges));
+      }
     }
     if (state == AppLifecycleState.resumed) {
       log.info('App resumed');
@@ -141,16 +152,29 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.didChangeAppLifecycleState(state);
   }
 
-  /// The quiet home server sync (Settings → Home server sync): on opening
-  /// and leaving the app, only when set up; away from home it gives up
-  /// after a few seconds without a word.
+  /// The quiet home server sync (Settings → Home server sync), only when
+  /// set up: on opening the app, on coming back to it, and shortly after
+  /// anything on this phone changes. Away from home it gives up after a few
+  /// seconds without a word.
+  void _startHomeServerSync() {
+    if (!locator.isRegistered<HomeSync>()) return;
+    final homeSync = locator<HomeSync>();
+    _homeSyncResults = homeSync.autoResults.listen((result) {
+      if (result.changedLocally && mounted) {
+        unawaited(refreshAfterSync(context));
+      }
+    });
+    _homeSyncChanges = HomeSyncChangeWatcher(
+      locator<HiveDBProvider>(),
+      onChange: homeSync.noteLocalChange,
+    )..start();
+    unawaited(_homeServerSync());
+  }
+
   Future<void> _homeServerSync() async {
     if (!locator.isRegistered<HomeSync>()) return;
     try {
-      final result = await locator<HomeSync>().autoSync();
-      if (result != null && result.changedLocally && mounted) {
-        await refreshAfterSync(context);
-      }
+      await locator<HomeSync>().autoSync();
     } catch (e, st) {
       log.warning('Home server sync failed', e, st);
     }

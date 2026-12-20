@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:pointycastle/digests/sha256.dart';
@@ -26,6 +27,23 @@ String syncFingerprint(Map<String, dynamic> record) {
   return base64Url.encode(digest).substring(0, 43);
 }
 
+/// The fingerprint of every record of every kind, on a background isolate:
+/// hashing a diary of a few thousand entries takes long enough to stall the
+/// screen.
+Future<Map<String, SyncBase>> syncFingerprintsInBackground(
+  Map<String, SyncRecords> recordsByKind,
+) => Isolate.run(
+  () => {
+    for (final MapEntry(key: kind, value: records) in recordsByKind.entries)
+      kind: _fingerprints(records),
+  },
+);
+
+SyncBase _fingerprints(SyncRecords records) => {
+  for (final MapEntry(:key, :value) in records.entries)
+    key: syncFingerprint(value),
+};
+
 Object? _canonical(Object? value) {
   if (value is Map) {
     final keys = value.keys.map((k) => k.toString()).toList()..sort();
@@ -47,6 +65,12 @@ class SyncMergeResult {
   /// phones compute the same.
   final SyncBase mergedBase;
 
+  /// Fingerprints of this phone's entries as they were when merged.
+  final SyncBase localPrints;
+
+  /// Fingerprints of the other side's entries, as sent.
+  final SyncBase remotePrints;
+
   /// Entries both phones changed differently since the last sync; the
   /// hosting phone's version was kept.
   final int conflicts;
@@ -61,6 +85,8 @@ class SyncMergeResult {
     required this.upserts,
     required this.deletes,
     required this.mergedBase,
+    required this.localPrints,
+    required this.remotePrints,
     required this.conflicts,
     required Set<String> hadLocally,
   }) : _hadLocally = hadLocally;
@@ -95,14 +121,8 @@ SyncMergeResult mergeSyncRecords({
   required SyncBase? base,
   required bool localIsHost,
 }) {
-  final localPrints = {
-    for (final MapEntry(:key, :value) in local.entries)
-      key: syncFingerprint(value),
-  };
-  final remotePrints = {
-    for (final MapEntry(:key, :value) in remote.entries)
-      key: syncFingerprint(value),
-  };
+  final localPrints = _fingerprints(local);
+  final remotePrints = _fingerprints(remote);
   final ids = {...local.keys, ...remote.keys, ...?base?.keys};
 
   final upserts = <String, Map<String, dynamic>>{};
@@ -157,9 +177,37 @@ SyncMergeResult mergeSyncRecords({
     upserts: upserts,
     deletes: deletes,
     mergedBase: merged,
+    localPrints: localPrints,
+    remotePrints: remotePrints,
     conflicts: conflicts,
     hadLocally: local.keys.toSet(),
   );
 }
 
 enum _Side { local, remote }
+
+/// One kind of entry to merge; with [localIsBase], everything on this phone
+/// counts as unchanged since the last sync (this phone is being replaced).
+typedef SyncMergeInput = ({
+  SyncRecords local,
+  SyncRecords remote,
+  SyncBase? base,
+  bool localIsBase,
+  bool localIsHost,
+});
+
+/// [mergeSyncRecords] for several kinds at once on a background isolate,
+/// results in the same order.
+Future<List<SyncMergeResult>> mergeSyncRecordsInBackground(
+  List<SyncMergeInput> inputs,
+) => Isolate.run(
+  () => [
+    for (final input in inputs)
+      mergeSyncRecords(
+        local: input.local,
+        remote: input.remote,
+        base: input.localIsBase ? _fingerprints(input.local) : input.base,
+        localIsHost: input.localIsHost,
+      ),
+  ],
+);

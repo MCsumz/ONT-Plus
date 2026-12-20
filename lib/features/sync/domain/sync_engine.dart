@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -190,6 +191,38 @@ class _Collection<T> {
   }
 }
 
+/// Zips [archive] on a background isolate. Only the files' bytes cross
+/// over, so whatever else an [ArchiveFile] may hold stays here.
+Future<Uint8List> zipInBackground(Archive archive) {
+  final files = [
+    for (final file in archive.files)
+      if (file.isFile) (file.name, file.content as List<int>),
+  ];
+  return Isolate.run(() {
+    final archive = Archive();
+    for (final (name, bytes) in files) {
+      archive.addFile(ArchiveFile(name, bytes.length, bytes));
+    }
+    return Uint8List.fromList(ZipEncoder().encode(archive));
+  });
+}
+
+/// Unzips [bundle] on a background isolate, every file read out in full,
+/// so nothing is left to inflate here.
+Future<Archive> unzipInBackground(Uint8List bundle) async {
+  final files = await Isolate.run(
+    () => [
+      for (final file in ZipDecoder().decodeBytes(bundle).files)
+        if (file.isFile) (file.name, Uint8List.fromList(file.content)),
+    ],
+  );
+  final archive = Archive();
+  for (final (name, bytes) in files) {
+    archive.addFile(ArchiveFile(name, bytes.length, bytes));
+  }
+  return archive;
+}
+
 /// Builds this phone's sync bundle and merges the other phone's into it.
 class SyncEngine {
   static const _metaFileName = 'sync_meta.json';
@@ -209,15 +242,36 @@ class SyncEngine {
   /// server holds once this phone's own bundle is all it has.
   Future<SyncBaseRecord> localBase(String baseId) async {
     final settings = await const SyncSettings().captureLocal();
-    return SyncBaseRecord(baseId, {
+    final records = <String, SyncRecords>{
       for (final collection in _collections)
         collection.key: {
           for (final MapEntry(:key, :value)
               in (await collection.localById()).entries)
-            key: syncFingerprint(collection.jsonOf(value)),
+            key: collection.jsonOf(value),
         },
+    };
+    return SyncBaseRecord(baseId, {
+      ...await syncFingerprintsInBackground(records),
       if (settings != null) SyncSettings.key: _settingsBase(settings.record),
     });
+  }
+
+  /// Whether anything on this phone differs from what it and the home
+  /// server agreed on at their last sync: an entry or a setting added,
+  /// changed or removed since. A phone that never synced has.
+  Future<bool> hasUnsyncedChanges() async {
+    final stored = await store.readBase(_profileId, SyncServerLink.partnerId);
+    if (stored == null) return true;
+    final now = await localBase(stored.baseId);
+    for (final kind in {...now.collections.keys, ...stored.collections.keys}) {
+      if (!_samePrints(
+        now.collections[kind] ?? const {},
+        stored.collections[kind] ?? const {},
+      )) {
+        return true;
+      }
+    }
+    return false;
   }
 
   static SyncBase _settingsBase(Map<String, dynamic> record) => {
@@ -382,7 +436,7 @@ class SyncEngine {
       'bases': await store.baseIdsFor(_profileId),
       'nextBase': nextBaseId,
     });
-    return Uint8List.fromList(ZipEncoder().encode(archive));
+    return zipInBackground(archive);
   }
 
   /// Merges [remoteBundle] into this phone and records the new base. Both
@@ -405,7 +459,7 @@ class SyncEngine {
     final Archive archive;
     final Map<String, dynamic> meta;
     try {
-      archive = ZipDecoder().decodeBytes(remoteBundle);
+      archive = await unzipInBackground(remoteBundle);
       final metaFile = archive.findFile(_metaFileName);
       meta =
           jsonDecode(utf8.decode(metaFile!.content as List<int>))
@@ -479,28 +533,24 @@ class SyncEngine {
     // A phone that sends nothing at all has been wiped or is new; never
     // let that delete everything here.
     final useBase = baseAgreed && !remoteIsEmpty;
+    final merging = <(_Collection<Object>, Map<String, Object>, SyncRecords)>[];
+    final inputs = <SyncMergeInput>[];
     for (final collection in collections) {
       final remote = remoteByCollection[collection.key];
       if (remote == null) continue;
       final local = await collection.localById();
-      final localJson = {
-        for (final MapEntry(:key, :value) in local.entries)
-          key: collection.jsonOf(value),
-      };
-      final result = mergeSyncRecords(
-        local: localJson,
+      merging.add((collection, local, remote));
+      inputs.add((
+        local: {
+          for (final MapEntry(:key, :value) in local.entries)
+            key: collection.jsonOf(value),
+        },
         remote: remote,
         // Replacing this phone: everything here counts as unchanged since
         // the base, so the server's version of each entry wins and what
         // the server does not have goes.
-        base: replaceLocal
-            ? {
-                for (final MapEntry(:key, :value) in localJson.entries)
-                  key: syncFingerprint(value),
-              }
-            : useBase
-            ? stored.collections[collection.key]
-            : null,
+        localIsBase: replaceLocal,
+        base: useBase ? stored.collections[collection.key] : null,
         // With the server: once this phone shares a base with it, this
         // phone's newer edit wins a clash. On a first sync (a new phone, a
         // reinstall, a server that was replaced) the server's copy wins —
@@ -508,11 +558,17 @@ class SyncEngine {
         // just went through onboarding must not overwrite, say, today's
         // weigh-in with the one it was set up with.
         localIsHost: server != null ? !replaceLocal && useBase : localIsHost,
-      );
+      ));
+    }
+    // Hashing and comparing thousands of entries happens off the screen's
+    // thread; reading and writing them stays here, with the database.
+    final results = await mergeSyncRecordsInBackground(inputs);
+    for (var i = 0; i < merging.length; i++) {
+      final (collection, local, remote) = merging[i];
       plans.add((
         collection: collection,
         local: local,
-        result: result,
+        result: results[i],
         remote: remote,
       ));
     }
@@ -578,10 +634,30 @@ class SyncEngine {
       Future<void> write() async {
         for (final plan in plans) {
           final collection = plan.collection;
-          if (plan.result.upserts.isNotEmpty) {
-            await collection.upsertJson(plan.result.upserts.values);
+          final touched = {...plan.result.upserts.keys, ...plan.result.deletes};
+          if (touched.isEmpty) continue;
+          // The merge ran beside the screen, so an entry may have been
+          // edited or removed here meanwhile. That one is left as it is:
+          // it now differs from the base, so the next sync carries it over
+          // as this phone's change.
+          final editedMeanwhile = <String>{};
+          if (!replaceLocal) {
+            final now = await collection.localById();
+            for (final id in touched) {
+              final item = now[id];
+              final print = item == null
+                  ? null
+                  : syncFingerprint(collection.jsonOf(item));
+              if (print != plan.result.localPrints[id]) editedMeanwhile.add(id);
+            }
           }
+          final upserts = [
+            for (final MapEntry(:key, :value) in plan.result.upserts.entries)
+              if (!editedMeanwhile.contains(key)) value,
+          ];
+          if (upserts.isNotEmpty) await collection.upsertJson(upserts);
           for (final id in plan.result.deletes) {
+            if (editedMeanwhile.contains(id)) continue;
             final local = plan.local[id];
             if (local != null) await collection.deleteItem(local);
           }
@@ -675,11 +751,8 @@ class SyncEngine {
           }
           continue;
         }
-        final remotePrints = {
-          for (final MapEntry(:key, :value) in plan.single.remote!.entries)
-            key: syncFingerprint(value),
-        };
-        if (!_samePrints(remotePrints, plan.single.result.mergedBase)) {
+        final result = plan.single.result;
+        if (!_samePrints(result.remotePrints, result.mergedBase)) {
           remoteMatchesMerge = false;
         }
       }

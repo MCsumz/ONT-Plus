@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -37,6 +38,19 @@ class SyncCipher {
     return Uint8List(nonce.length + sealed.length)
       ..setAll(0, nonce)
       ..setAll(nonce.length, sealed);
+  }
+
+  /// [encrypt] on a background isolate: sealing a bundle of a megabyte
+  /// takes about a second on a phone, which would freeze the screen.
+  Future<Uint8List> encryptInBackground(Uint8List plaintext) {
+    final key = this.key;
+    return Isolate.run(() => SyncCipher(key).encrypt(plaintext));
+  }
+
+  /// [decrypt] on a background isolate, for the same reason.
+  Future<Uint8List> decryptInBackground(Uint8List message) {
+    final key = this.key;
+    return Isolate.run(() => SyncCipher(key).decrypt(message));
   }
 
   /// Throws [SyncCipherException] for anything not sealed with [key],

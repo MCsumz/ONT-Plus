@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
@@ -86,9 +88,9 @@ class HomeSync extends ChangeNotifier {
   /// The phone-to-phone sync is running; a home sync waits its turn.
   static bool phoneSyncActive = false;
 
-  /// An automatic sync is skipped this soon after the last attempt, so
-  /// opening and leaving the app in quick succession does not sync twice.
-  static const autoSyncSpacing = Duration(seconds: 20);
+  /// How long after the last change on this phone it is sent, so a few
+  /// quick edits make one sync.
+  static const changeDelay = Duration(seconds: 5);
   static const _maxAttempts = 3;
 
   final SyncEngine _engine;
@@ -96,13 +98,18 @@ class HomeSync extends ChangeNotifier {
   final Future<String> Function() _deviceName;
   final DateTime Function() _clock;
   final Duration _connectTimeout;
+  final Duration _changeDelay;
 
   HomeSyncConfig _config = const HomeSyncConfig();
   HomeSyncStatus _status = const HomeSyncStatus();
   HomeSyncKeys? _keys;
   bool _loaded = false;
   bool _running = false;
-  DateTime? _lastAutoAttempt;
+
+  /// Completes when the sync running now is over.
+  Completer<void>? _current;
+  Timer? _changeTimer;
+  final _autoResults = StreamController<HomeSyncResult>.broadcast();
 
   HomeSync({
     SyncEngine? engine,
@@ -110,11 +117,13 @@ class HomeSync extends ChangeNotifier {
     Future<String> Function()? deviceName,
     DateTime Function()? clock,
     Duration connectTimeout = const Duration(seconds: 3),
+    Duration changeDelay = HomeSync.changeDelay,
   }) : _engine = engine ?? SyncEngine(),
        _settings = settings ?? HomeSyncSettingsStore(),
        _deviceName = deviceName ?? _defaultDeviceName,
        _clock = clock ?? DateTime.now,
-       _connectTimeout = connectTimeout;
+       _connectTimeout = connectTimeout,
+       _changeDelay = changeDelay;
 
   HomeSyncConfig get config => _config;
   HomeSyncStatus get status => _status;
@@ -167,21 +176,66 @@ class HomeSync extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The quiet sync on opening and leaving the app: only when set up,
-  /// switched on and for the profile set up, and not again within
-  /// [autoSyncSpacing]. Null when it did not run.
+  /// What every sync that ran by itself ended with, so the screens can
+  /// reload when it changed something here.
+  Stream<HomeSyncResult> get autoResults => _autoResults.stream;
+
+  /// Whether syncing by itself is set up, switched on and meant for the
+  /// profile in use.
+  bool get _syncsByItself =>
+      isConfigured &&
+      _config.autoSync &&
+      (_config.profileId == null ||
+          _config.profileId == _engine.activeProfileId);
+
+  /// The quiet sync on opening the app and coming back to it. Null when it
+  /// did not run; one already running does its job.
   Future<HomeSyncResult?> autoSync() async {
     await load();
-    if (!isConfigured || !_config.autoSync) return null;
-    if (_config.profileId != null &&
-        _config.profileId != _engine.activeProfileId) {
+    if (!_syncsByItself || _running || phoneSyncActive) return null;
+    return _quietSync();
+  }
+
+  /// Something stored on this phone changed: it is sent once nothing else
+  /// has changed for a moment. Cheap, and safe to call for any change —
+  /// [syncChanges] finds out whether there is something to send.
+  void noteLocalChange() {
+    if (!_syncsByItself) return;
+    _changeTimer?.cancel();
+    _changeTimer = Timer(_changeDelay, () => unawaited(syncChanges()));
+  }
+
+  /// Syncs now if this phone holds anything the server has not seen: after
+  /// a change, and when the app is left. Waits for a sync already running,
+  /// which may have started before the change. Null when it did not run.
+  ///
+  /// A sync's own writes match what it agreed on with the server, so they
+  /// never lead to another one.
+  Future<HomeSyncResult?> syncChanges() async {
+    _changeTimer?.cancel();
+    _changeTimer = null;
+    try {
+      await load();
+      if (!_syncsByItself) return null;
+      await _current?.future;
+      if (phoneSyncActive) {
+        noteLocalChange();
+        return null;
+      }
+      if (!await _engine.hasUnsyncedChanges()) return null;
+      return await _quietSync();
+    } catch (e, st) {
+      // E.g. the profile was switched meanwhile. The change is still there
+      // for the next sync to find.
+      _log.warning('Could not sync the latest changes', e, st);
       return null;
     }
-    final now = _clock();
-    final last = _lastAutoAttempt;
-    if (last != null && now.difference(last) < autoSyncSpacing) return null;
-    _lastAutoAttempt = now;
-    return sync();
+  }
+
+  Future<HomeSyncResult> _quietSync() async {
+    final result = await sync();
+    _autoResults.add(result);
+    return result;
   }
 
   Future<HomeSyncResult> sync({HomeSyncMode mode = HomeSyncMode.sync}) async {
@@ -199,6 +253,7 @@ class HomeSync extends ChangeNotifier {
       return const HomeSyncResult(HomeSyncOutcome.otherProfile);
     }
     _running = true;
+    final current = _current = Completer<void>();
     notifyListeners();
     HomeSyncResult result;
     try {
@@ -236,6 +291,8 @@ class HomeSync extends ChangeNotifier {
       result = const HomeSyncResult(HomeSyncOutcome.failed);
     } finally {
       _running = false;
+      _current = null;
+      current.complete();
     }
     await _record(result);
     return result;
@@ -255,7 +312,7 @@ class HomeSync extends ChangeNotifier {
           outcome: HomeSyncOutcome.uploaded,
         );
       }
-      final remote = cipher.decrypt(serverBundle);
+      final remote = await cipher.decryptInBackground(serverBundle);
       final summary = await _engine.apply(
         remote,
         localIsHost: true,
@@ -263,7 +320,8 @@ class HomeSync extends ChangeNotifier {
         server: SyncServerLink(lineage: pulled.state.lineage ?? ''),
       );
       final local = await _engine.buildBundle(nextBaseId: SyncStore.newId());
-      if (summary.remoteMatchesMerge && _sameExtras(remote, local)) {
+      if (summary.remoteMatchesMerge &&
+          await Isolate.run(() => _sameExtras(remote, local))) {
         await _engine.storeServerBase(summary.pendingBase!);
         return HomeSyncResult(
           summary.changedLocally
@@ -275,7 +333,7 @@ class HomeSync extends ChangeNotifier {
       }
       try {
         final saved = await client.push(
-          cipher.encrypt(local),
+          await cipher.encryptInBackground(local),
           baseVersion: pulled.state.version,
           lineage: pulled.state.lineage,
           device: await _deviceName(),
@@ -321,7 +379,7 @@ class HomeSync extends ChangeNotifier {
     final sent = await _engine.localBase('');
     final local = await _engine.buildBundle(nextBaseId: SyncStore.newId());
     final saved = await client.push(
-      cipher.encrypt(local),
+      await cipher.encryptInBackground(local),
       baseVersion: baseVersion,
       lineage: lineage,
       device: await _deviceName(),
@@ -343,7 +401,7 @@ class HomeSync extends ChangeNotifier {
       return const HomeSyncResult(HomeSyncOutcome.serverEmpty);
     }
     final summary = await _engine.apply(
-      cipher.decrypt(serverBundle),
+      await cipher.decryptInBackground(serverBundle),
       localIsHost: false,
       localNextBaseId: '',
       server: SyncServerLink(
