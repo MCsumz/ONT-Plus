@@ -4,6 +4,7 @@ import 'package:get_it/get_it.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/domain/entity/profile_entity.dart';
+import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
 import 'package:opennutritracker/core/utils/energy_unit_provider.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
@@ -77,6 +78,7 @@ Future<void> _pumpOmadDay(
   void Function(IntakeEntity intake)? onCopyIntake,
   // A past day unless a test says otherwise.
   DateTime? currentDay,
+  TrackedDayEntity? trackedDay,
 }) async {
   await tester.pumpWidget(ChangeNotifierProvider<EnergyUnitProvider>(
     create: (_) => EnergyUnitProvider(),
@@ -88,7 +90,7 @@ Future<void> _pumpOmadDay(
           child: DayInfoWidget(
             selectedDay: DateTime(2026, 6, 15),
             currentDay: currentDay ?? DateTime(2026, 6, 16),
-            trackedDayEntity: null,
+            trackedDayEntity: trackedDay,
             userActivities: const [],
             breakfastIntake: breakfastIntake,
             lunchIntake: const [],
@@ -124,6 +126,45 @@ void main() {
 
   tearDownAll(() {
     GetIt.instance.reset();
+  });
+
+  group('the kcal badge', () {
+    // The dinner eaten is 200 kcal.
+    Future<Color?> badgeColor(WidgetTester tester, double goal) async {
+      await _pumpOmadDay(
+        tester,
+        breakfastIntake: const [],
+        trackedDay: TrackedDayEntity(
+          day: DateTime(2026, 6, 15),
+          calorieGoal: goal,
+          caloriesTracked: 200,
+        ),
+      );
+      final badge = tester.widget<Container>(
+        find
+            .ancestor(
+              of: find.textContaining('200/'),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      return (badge.decoration as BoxDecoration).color;
+    }
+
+    testWidgets('is not red while the day is far under its goal', (
+      tester,
+    ) async {
+      final color = await badgeColor(tester, 2100);
+      final scheme = Theme.of(tester.element(find.byType(Scaffold))).colorScheme;
+      expect(color, scheme.secondaryContainer);
+      expect(find.textContaining('left'), findsOneWidget);
+    });
+
+    testWidgets('is red once the day goes over its goal', (tester) async {
+      final color = await badgeColor(tester, 150);
+      final scheme = Theme.of(tester.element(find.byType(Scaffold))).colorScheme;
+      expect(color, scheme.errorContainer);
+    });
   });
 
   // #1305: OMAD puts breakfast, lunch and snack at 0 %. Food that still lands

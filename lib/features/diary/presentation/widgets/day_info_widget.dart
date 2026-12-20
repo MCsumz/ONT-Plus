@@ -234,16 +234,24 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                               vertical: Dimens.spacing12,
                             ),
                             decoration: BoxDecoration(
-                              color: widget.trackedDayEntity
-                                  ?.getRatingDayTextBackgroundColor(context),
+                              color: _isOverGoal(context, trackedDay)
+                                  ? Theme.of(context).colorScheme.errorContainer
+                                  : Theme.of(context)
+                                      .colorScheme
+                                      .secondaryContainer,
                               borderRadius: Dimens.borderRadiusM,
                             ),
                             child: Text(
                               _getCaloriesTrackedDisplayString(
                                   context, trackedDay),
                               style: textTheme.titleLarge?.copyWith(
-                                color: widget.trackedDayEntity
-                                    ?.getRatingDayTextColor(context),
+                                color: _isOverGoal(context, trackedDay)
+                                    ? Theme.of(context)
+                                        .colorScheme
+                                        .onErrorContainer
+                                    : Theme.of(context)
+                                        .colorScheme
+                                        .onSecondaryContainer,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
@@ -439,6 +447,16 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
         : trackedDay.calorieGoal.round();
     final unit = usesKilojoules ? S.of(context).kjLabel : S.of(context).kcalLabel;
     return '$displayActual/$displayGoal $unit';
+  }
+
+  /// Whether the day went over its goal — the same test as the net line
+  /// below the badge, so the badge is red only when that line says "over".
+  /// (Upstream also coloured a day far *under* its goal red, which read as
+  /// an error next to "+1141 kcal left" on a day still in progress.)
+  bool _isOverGoal(BuildContext context, TrackedDayEntity trackedDay) {
+    final eaten = _allIntakes.fold(0.0, (sum, i) => sum + i.totalKcal);
+    final net = trackedDay.calorieGoal - eaten;
+    return EnergyDisplay.displayValue(context, net) < 0;
   }
 
   /// The day's net balance: what is still left under the goal (+) or how
