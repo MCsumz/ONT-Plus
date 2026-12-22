@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,8 +19,10 @@ class _Engine extends SyncEngine {
   String get activeProfileId => 'p1';
 
   @override
-  Future<Uint8List> buildBundle({required String nextBaseId}) async =>
-      Uint8List(0);
+  Future<Uint8List> buildBundle({
+    required String nextBaseId,
+    Future<List<ArchiveFile>> Function(List<String> photoPaths)? photosApart,
+  }) async => Uint8List(0);
 
   @override
   Future<void> storeServerBase(SyncBaseRecord base) async {}

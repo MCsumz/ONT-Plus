@@ -16,11 +16,18 @@ class HomeSyncTestServer {
 
   HomeSyncTestServer(this.process, this.port, this.data);
 
-  static Future<HomeSyncTestServer> start(String passphrase) async {
+  /// [script] runs another server version; [photoGraceSeconds] is how
+  /// long an unused photo is kept.
+  static Future<HomeSyncTestServer> start(
+    String passphrase, {
+    File? script,
+    int? photoGraceSeconds,
+  }) async {
+    final path = (script ?? homeSyncServerScript).path;
     final data = await Directory.systemTemp.createTemp('ont_home_sync');
     final passFile = File('${data.path}/pass')..writeAsStringSync(passphrase);
     final init = await Process.run('python3', [
-      homeSyncServerScript.path,
+      path,
       'init',
       '--data',
       '${data.path}/store',
@@ -31,16 +38,22 @@ class HomeSyncTestServer {
     final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     final port = probe.port;
     await probe.close();
-    final process = await Process.start('python3', [
-      homeSyncServerScript.path,
-      'serve',
-      '--data',
-      '${data.path}/store',
-      '--bind',
-      '127.0.0.1',
-      '--port',
-      '$port',
-    ]);
+    final process = await Process.start(
+      'python3',
+      [
+        path,
+        'serve',
+        '--data',
+        '${data.path}/store',
+        '--bind',
+        '127.0.0.1',
+        '--port',
+        '$port',
+      ],
+      environment: {
+        'ONT_PLUS_PHOTO_GRACE_SECONDS': ?photoGraceSeconds?.toString(),
+      },
+    );
     final ready = Completer<void>();
     process.stdout.transform(utf8.decoder).listen((line) {
       if (line.contains('ONT+ home sync on') && !ready.isCompleted) {
@@ -56,6 +69,16 @@ class HomeSyncTestServer {
       (jsonDecode(File('${data.path}/store/config.json').readAsStringSync())
               as Map)['authKey']
           as String;
+
+  /// The photos the server holds.
+  List<String> photos() {
+    final dir = Directory('${data.path}/store/photos');
+    if (!dir.existsSync()) return const [];
+    return dir.listSync().map((e) => e.uri.pathSegments.last).toList()..sort();
+  }
+
+  /// The diary as stored now, still sealed.
+  int bundleSize() => File('${data.path}/store/bundle.bin').lengthSync();
 
   List<String> history() {
     final dir = Directory('${data.path}/store/history');

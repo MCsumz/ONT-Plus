@@ -199,4 +199,12 @@ class HomeSyncSettingsStore {
 
   Future<void> writeStatus(HomeSyncStatus status) =>
       _write('home_sync_status.json', status.toJson());
+
+  /// The server names of this phone's photos already worked out, per path,
+  /// with the size and time of the file they were worked out for.
+  Future<Map<String, dynamic>> readPhotoIds() async =>
+      await _read('home_sync_photo_ids.json') ?? {};
+
+  Future<void> writePhotoIds(Map<String, dynamic> ids) =>
+      _write('home_sync_photo_ids.json', ids);
 }

@@ -410,7 +410,15 @@ class SyncEngine {
 
   /// This phone's data as a zip: the regular JSON export, its body profile
   /// and the sync bookkeeping the other phone needs.
-  Future<Uint8List> buildBundle({required String nextBaseId}) async {
+  ///
+  /// With [photosApart] the photos stay out of the bundle: it gets their
+  /// paths and returns what to add in their place (the home server keeps
+  /// photos apart).
+  Future<Uint8List> buildBundle({
+    required String nextBaseId,
+    Future<List<ArchiveFile>> Function(List<String> photoPaths)? photosApart,
+  }) async {
+    final photoPaths = photosApart == null ? null : <String>[];
     final archive = await locator<ExportDataUsecase>().assembleArchive(
       format: ExportFormat.json,
       userActivityJsonFileName: ExportImportBloc.userActivityJsonFileName,
@@ -422,7 +430,13 @@ class SyncEngine {
           ExportImportBloc.customActivityTemplateJsonFileName,
       goalSettingsJsonFileName: ExportImportBloc.goalSettingsJsonFileName,
       favouriteJsonFileName: ExportImportBloc.favouriteJsonFileName,
+      userImagePathsInstead: photoPaths,
     );
+    if (photosApart != null) {
+      for (final file in await photosApart(photoPaths!)) {
+        archive.addFile(file);
+      }
+    }
 
     void addJson(String name, Object json) {
       final bytes = utf8.encode(jsonEncode(json));
@@ -802,6 +816,23 @@ class SyncEngine {
           in jsonDecode(utf8.decode(file.content as List<int>)) as List)
         fromJson((raw as Map).cast<String, dynamic>()),
     ];
+  }
+
+  /// Which of the photo [paths] this phone does not have.
+  Future<List<String>> missingPhotos(Iterable<String> paths) async => [
+    for (final path in paths)
+      if (UserImageStorage.sanitizeRelative(path) case final safe?)
+        if (!await File(await UserImageStorage.absolutePath(safe)).exists())
+          safe,
+  ];
+
+  /// Stores photos, by path, that this phone does not have yet.
+  Future<void> writePhotos(Map<String, List<int>> byPath) {
+    final archive = Archive();
+    for (final MapEntry(key: path, value: bytes) in byPath.entries) {
+      archive.addFile(ArchiveFile(path, bytes.length, bytes));
+    }
+    return _writeImages(archive);
   }
 
   /// Photos the other phone has and this one does not.

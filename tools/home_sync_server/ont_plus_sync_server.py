@@ -10,6 +10,11 @@ derived from a passphrase only they know (AES-256-GCM), and the server keeps
 that ciphertext, a version number and a little bookkeeping. Merging happens
 on the phones, with the same three-way merge as the phone-to-phone sync.
 
+Photos are kept apart, each encrypted on its own under a name the phones
+derive from its content with their key: a phone sends a photo once, and
+every version of the diary only lists the photos it uses. Photos no kept
+version lists any more are deleted.
+
 Standard library only (Python 3.8+). Usage:
 
     python3 ont_plus_sync_server.py init  --data /var/lib/ont-plus-sync
@@ -48,8 +53,28 @@ DEFAULT_PORT = 47474
 AUTH_SALT = b"ONT+ home sync auth v1"
 KDF_ITERATIONS = 150_000
 KEEP_HISTORY = 10
-MAX_JSON = 64 * 1024
+MAX_JSON = 4 * 1024 * 1024
+MAX_PHOTO = 32 * 1024 * 1024
 IDLE_TIMEOUT = 60
+# What this server can do beyond pull and push; phones without it in the
+# hello keep the photos inside the diary, as before.
+FEATURES = ["photos"]
+# A photo sent for a push that has not arrived yet must not be taken for
+# an unused one.
+PHOTO_GRACE_SECONDS = int(os.environ.get("ONT_PLUS_PHOTO_GRACE_SECONDS", "3600"))
+
+
+def photo_ids(value):
+    """The photo names in a request: 64 hex digits each, nothing else."""
+    if not isinstance(value, list) or len(value) > 50_000:
+        raise ValueError("bad photo list")
+    ids = []
+    for item in value:
+        if not isinstance(item, str) or len(item) != 64:
+            raise ValueError("bad photo id")
+        int(item, 16)
+        ids.append(item.lower())
+    return ids
 
 
 def derive_auth_key(passphrase):
@@ -66,11 +91,15 @@ def now_iso():
 
 
 class Store:
-    """The diary copy on disk: state.json, bundle.bin and history/."""
+    """The diary copy on disk: state.json, bundle.bin, history/ and
+    photos/. Each version's photo list is kept beside it (photos.json, and
+    history/%08d.photos.json)."""
 
     def __init__(self, data_dir):
         self.data_dir = data_dir
         self.history_dir = os.path.join(data_dir, "history")
+        self.photos_dir = os.path.join(data_dir, "photos")
+        self.photo_list_path = os.path.join(data_dir, "photos.json")
         self.state_path = os.path.join(data_dir, "state.json")
         self.bundle_path = os.path.join(data_dir, "bundle.bin")
         self.config_path = os.path.join(data_dir, "config.json")
@@ -101,19 +130,27 @@ class Store:
         with open(self.bundle_path, "rb") as f:
             return f.read()
 
-    def save(self, payload, *, lineage, updated_by):
-        """Stores [payload] as the next version; the previous one goes to
-        history, of which the newest KEEP_HISTORY are kept."""
+    def save(self, payload, *, lineage, updated_by, photos=None):
+        """Stores [payload] as the next version, using [photos]; the
+        previous one goes to history, of which the newest KEEP_HISTORY are
+        kept. Then deletes the photos no kept version uses."""
         current = self.state()
         os.makedirs(self.history_dir, exist_ok=True)
         if current["version"] > 0 and os.path.exists(self.bundle_path):
-            shutil.copyfile(
-                self.bundle_path,
-                os.path.join(self.history_dir, "%08d.bin" % current["version"]),
+            kept = os.path.join(self.history_dir, "%08d" % current["version"])
+            shutil.copyfile(self.bundle_path, kept + ".bin")
+            if os.path.exists(self.photo_list_path):
+                shutil.copyfile(self.photo_list_path, kept + ".photos.json")
+            versions = sorted(
+                name[:-4]
+                for name in os.listdir(self.history_dir)
+                if name.endswith(".bin")
             )
-            old = sorted(os.listdir(self.history_dir))
-            for name in old[:-KEEP_HISTORY]:
-                os.remove(os.path.join(self.history_dir, name))
+            for version in versions[:-KEEP_HISTORY]:
+                for suffix in (".bin", ".photos.json"):
+                    path = os.path.join(self.history_dir, version + suffix)
+                    if os.path.exists(path):
+                        os.remove(path)
         state = {
             "version": current["version"] + 1,
             "lineage": lineage,
@@ -122,8 +159,67 @@ class Store:
             "size": len(payload),
         }
         self._write_atomic(self.bundle_path, payload)
+        self._write_atomic(
+            self.photo_list_path, json.dumps(photos or []).encode()
+        )
         self._write_atomic(self.state_path, json.dumps(state).encode())
+        self.delete_unused_photos()
         return state
+
+    def photo_path(self, photo_id):
+        return os.path.join(self.photos_dir, photo_id + ".bin")
+
+    def has_photo(self, photo_id):
+        return os.path.exists(self.photo_path(photo_id))
+
+    def save_photo(self, photo_id, payload):
+        os.makedirs(self.photos_dir, exist_ok=True)
+        self._write_atomic(self.photo_path(photo_id), payload)
+
+    def photo(self, photo_id):
+        with open(self.photo_path(photo_id), "rb") as f:
+            return f.read()
+
+    def used_photos(self):
+        used = set()
+        lists = [self.photo_list_path]
+        if os.path.isdir(self.history_dir):
+            lists += [
+                os.path.join(self.history_dir, name)
+                for name in os.listdir(self.history_dir)
+                if name.endswith(".photos.json")
+            ]
+        for path in lists:
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    used.update(json.load(f))
+            except (FileNotFoundError, ValueError):
+                pass
+        return used
+
+    def delete_unused_photos(self):
+        if not os.path.isdir(self.photos_dir):
+            return
+        used = self.used_photos()
+        cutoff = datetime.datetime.now().timestamp() - PHOTO_GRACE_SECONDS
+        for name in os.listdir(self.photos_dir):
+            path = os.path.join(self.photos_dir, name)
+            if (
+                name.endswith(".bin")
+                and name[:-4] not in used
+                and os.path.getmtime(path) < cutoff
+            ):
+                os.remove(path)
+
+    def photo_usage(self):
+        if not os.path.isdir(self.photos_dir):
+            return 0, 0
+        sizes = [
+            os.path.getsize(os.path.join(self.photos_dir, name))
+            for name in os.listdir(self.photos_dir)
+            if name.endswith(".bin")
+        ]
+        return len(sizes), sum(sizes)
 
     def _write_atomic(self, path, data):
         directory = os.path.dirname(path) or "."
@@ -187,6 +283,7 @@ class Server:
                     "service": "ont-plus-home-sync",
                     "v": PROTOCOL,
                     "nonce": nonce.hex(),
+                    "features": FEATURES,
                 },
             )
             request = json.loads(await read_frame(reader, MAX_JSON))
@@ -206,6 +303,16 @@ class Server:
                 await self.pull(writer)
             elif op == "push":
                 await self.push(request, reader, writer, peer)
+            elif op == "photos_missing":
+                missing = [
+                    i for i in photo_ids(request.get("ids"))
+                    if not self.store.has_photo(i)
+                ]
+                await write_json(writer, {"ok": True, "missing": missing})
+            elif op == "photos_put":
+                await self.photos_put(request, reader, writer)
+            elif op == "photos_get":
+                await self.photos_get(request, writer)
             else:
                 await write_json(writer, {"ok": False, "error": "bad_request"})
         except (asyncio.IncompleteReadError, asyncio.TimeoutError):
@@ -247,13 +354,35 @@ class Server:
             await write_json(writer, {"ok": True, "send": True})
             bundle = await read_frame(reader, self.max_bundle)
             lineage = secrets.token_urlsafe(18) if fresh else state["lineage"]
-            saved = self.store.save(bundle, lineage=lineage, updated_by=device)
+            saved = self.store.save(
+                bundle,
+                lineage=lineage,
+                updated_by=device,
+                photos=photo_ids(request.get("photos", [])),
+            )
         log(
             "%s: version %d from %s (%d bytes%s)"
             % (peer, saved["version"], device, len(bundle),
                ", replaced" if replace else "")
         )
         await write_json(writer, {"ok": True, **saved})
+
+
+    async def photos_put(self, request, reader, writer):
+        """Takes one frame per listed photo, in order."""
+        ids = photo_ids(request.get("ids"))
+        await write_json(writer, {"ok": True, "send": True})
+        for photo_id in ids:
+            payload = await read_frame(reader, MAX_PHOTO)
+            self.store.save_photo(photo_id, payload)
+        await write_json(writer, {"ok": True, "stored": len(ids)})
+
+    async def photos_get(self, request, writer):
+        """Names the listed photos it has, then sends them, in order."""
+        ids = [i for i in photo_ids(request.get("ids")) if self.store.has_photo(i)]
+        await write_json(writer, {"ok": True, "found": ids})
+        for photo_id in ids:
+            await write_frame(writer, self.store.photo(photo_id))
 
 
 def log(message):
@@ -281,7 +410,10 @@ def cmd_init(args):
 
 
 def cmd_status(args):
-    print(json.dumps(Store(args.data).state(), indent=2))
+    store = Store(args.data)
+    count, size = store.photo_usage()
+    print(json.dumps({**store.state(), "photos": count, "photoBytes": size},
+                     indent=2))
 
 
 def cmd_serve(args):

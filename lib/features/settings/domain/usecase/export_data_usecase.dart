@@ -160,6 +160,7 @@ class ExportDataUsecase {
     String userActivityCsvFileName = 'user_activity.csv',
     String userIntakeCsvFileName = 'user_intake.csv',
     String trackedDayCsvFileName = 'user_tracked_day.csv',
+    List<String>? userImagePathsInstead,
   }) async {
     final archive = Archive();
     final imagePaths = <String>[];
@@ -328,8 +329,14 @@ class ExportDataUsecase {
       }
     });
 
-    for (final path in imagePaths) {
-      await _addUserImage(archive, path);
+    // With [userImagePathsInstead] the photos stay out and their paths go
+    // there (the home server sync sends photos apart).
+    if (userImagePathsInstead != null) {
+      userImagePathsInstead.addAll(imagePaths);
+    } else {
+      for (final path in imagePaths) {
+        await _addUserImage(archive, path);
+      }
     }
     if (format == ExportFormat.json) await _extras?.addTo(archive);
     return archive;

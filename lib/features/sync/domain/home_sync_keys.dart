@@ -39,6 +39,19 @@ class HomeSyncKeys {
     return derivator.process(Uint8List.fromList(utf8.encode(passphrase)));
   }
 
+  /// The name a photo is stored under on the server: HMAC-SHA256 of its
+  /// bytes with a key from [encryption], so the same photo always gets the
+  /// same name while the server cannot tell from it what the photo shows.
+  static String photoId(Uint8List encryption, List<int> photo) {
+    final key = (HMac(SHA256Digest(), 64)..init(KeyParameter(encryption)))
+        .process(Uint8List.fromList(utf8.encode('ONT+ photo id v1')));
+    final mac = HMac(SHA256Digest(), 64)..init(KeyParameter(key));
+    return mac
+        .process(photo is Uint8List ? photo : Uint8List.fromList(photo))
+        .map((b) => b.toRadixString(16).padLeft(2, '0'))
+        .join();
+  }
+
   /// HMAC-SHA256 over the server's [nonce] and the request's [op]: proof of
   /// the passphrase that is useless for any other connection.
   static Uint8List proof(Uint8List authKey, Uint8List nonce, String op) {

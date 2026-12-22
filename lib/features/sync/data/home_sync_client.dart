@@ -65,6 +65,13 @@ class HomeSyncClientException implements Exception {
 /// Talks to the ONT+ home sync server (tools/home_sync_server): one
 /// connection per request, each opened with proof of the passphrase.
 class HomeSyncClient {
+  /// What the server can do besides pull and push, as its hello said;
+  /// empty until the first request, and for servers before photos apart.
+  Set<String> features = const {};
+
+  /// The server keeps photos apart from the diary (see [photosMissing]).
+  static const photosFeature = 'photos';
+
   static const defaultPort = 47474;
   static const _service = 'ont-plus-home-sync';
 
@@ -73,7 +80,7 @@ class HomeSyncClient {
   final Uint8List authKey;
   final Duration connectTimeout;
 
-  const HomeSyncClient({
+  HomeSyncClient({
     required this.host,
     required this.port,
     required this.authKey,
@@ -122,12 +129,15 @@ class HomeSyncClient {
   /// Stores [sealedBundle] as the server's next version. Unless [replace],
   /// only on top of [baseVersion] of [lineage] — the version this phone
   /// merged with — else [HomeSyncError.conflict].
+  /// [photos] names the photos this version uses, so the server keeps
+  /// them; null on a server without [photosFeature].
   Future<HomeServerState> push(
     Uint8List sealedBundle, {
     required int baseVersion,
     required String? lineage,
     required String device,
     bool replace = false,
+    List<String>? photos,
     SyncProgress? onProgress,
   }) => _session(
     'push',
@@ -136,6 +146,7 @@ class HomeSyncClient {
       'lineage': lineage,
       'device': device,
       'replace': replace,
+      'photos': ?photos,
     },
     (channel, response) async {
       if (response['send'] != true) {
@@ -147,6 +158,41 @@ class HomeSyncClient {
         throw const HomeSyncClientException(HomeSyncError.protocol);
       }
       return HomeServerState.fromJson(saved);
+    },
+  );
+
+  /// Which of [ids] the server does not have yet.
+  Future<List<String>> photosMissing(Iterable<String> ids) => _session(
+    'photos_missing',
+    {'ids': ids.toList()},
+    (channel, response) async =>
+        (response['missing'] as List? ?? const []).cast<String>(),
+  );
+
+  /// Stores each sealed photo under its name.
+  Future<void> photosPut(Map<String, Uint8List> sealed) => _session(
+    'photos_put',
+    {'ids': sealed.keys.toList()},
+    (channel, response) async {
+      if (response['send'] != true) {
+        throw const HomeSyncClientException(HomeSyncError.protocol);
+      }
+      for (final photo in sealed.values) {
+        await channel.write(photo);
+      }
+      if ((await _readJson(channel))['ok'] != true) {
+        throw const HomeSyncClientException(HomeSyncError.protocol);
+      }
+    },
+  );
+
+  /// The sealed photos the server has of [ids].
+  Future<Map<String, Uint8List>> photosGet(Iterable<String> ids) => _session(
+    'photos_get',
+    {'ids': ids.toList()},
+    (channel, response) async => {
+      for (final id in (response['found'] as List? ?? const []).cast<String>())
+        id: await channel.read(),
     },
   );
 
@@ -176,6 +222,10 @@ class HomeSyncClient {
       if (hello['service'] != _service || nonceHex is! String) {
         throw const HomeSyncClientException(HomeSyncError.protocol);
       }
+      features = {
+        for (final feature in hello['features'] as List? ?? const [])
+          '$feature',
+      };
       final proof = HomeSyncKeys.proof(authKey, _fromHex(nonceHex), op);
       await channel.write(
         Uint8List.fromList(

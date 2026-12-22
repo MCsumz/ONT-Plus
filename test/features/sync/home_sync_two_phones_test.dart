@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -24,6 +25,12 @@ import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/update_profile_usecase.dart';
 import 'package:opennutritracker/core/data/repository/user_repository.dart';
 import 'package:opennutritracker/core/utils/hive_db_provider.dart';
+import 'package:opennutritracker/core/data/dbo/intake_dbo.dart';
+import 'package:opennutritracker/core/data/dbo/intake_type_dbo.dart';
+import 'package:opennutritracker/core/data/dbo/meal_dbo.dart';
+import 'package:opennutritracker/core/data/dbo/meal_nutriments_dbo.dart';
+import 'package:opennutritracker/core/data/repository/intake_repository.dart';
+import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/tracked_day_reconciler.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_change_watcher.dart';
@@ -64,8 +71,14 @@ class _Engine extends SyncEngine {
   _Engine({super.store});
 
   @override
-  Future<Uint8List> buildBundle({required String nextBaseId}) async {
-    final bundle = await super.buildBundle(nextBaseId: nextBaseId);
+  Future<Uint8List> buildBundle({
+    required String nextBaseId,
+    Future<List<ArchiveFile>> Function(List<String> photoPaths)? photosApart,
+  }) async {
+    final bundle = await super.buildBundle(
+      nextBaseId: nextBaseId,
+      photosApart: photosApart,
+    );
     final during = whileSending;
     whileSending = null;
     await during?.call();
@@ -672,6 +685,129 @@ void main() {
       await second.sync();
       expect(await second.weights(), [81]);
       expect(await first.weights(), [81]);
+    });
+
+    group('photos', () {
+      // Like a real photo, it does not compress.
+      final random = Random(1);
+      final photo = List.generate(60000, (_) => random.nextInt(256));
+
+      Future<void> logWithPhoto(_SyncedPhone phone, String id) async {
+        phone.phone.use();
+        final dir = Directory('${phone.phone.documents.path}/meal_images')
+          ..createSync(recursive: true);
+        File('${dir.path}/$id.webp').writeAsBytesSync([...photo, id.length]);
+        await locator<IntakeRepository>().addIntake(
+          IntakeEntity.fromIntakeDBO(
+            IntakeDBO(
+              id: id,
+              unit: 'g',
+              amount: 100,
+              type: IntakeTypeDBO.lunch,
+              meal: MealDBO(
+                code: id,
+                name: 'Plate $id',
+                brands: null,
+                thumbnailImageUrl: null,
+                mainImageUrl: null,
+                url: null,
+                mealQuantity: '100',
+                mealUnit: 'g',
+                servingQuantity: null,
+                servingUnit: 'g',
+                servingSize: null,
+                nutriments: MealNutrimentsDBO(
+                  energyKcal100: 100,
+                  carbohydrates100: 10,
+                  fat100: 2,
+                  proteins100: 5,
+                  sugars100: null,
+                  saturatedFat100: null,
+                  fiber100: null,
+                ),
+                source: MealSourceDBO.custom,
+                localImagePath: 'meal_images/$id.webp',
+                dataVersion: 1,
+              ),
+              dateTime: DateTime(2026, 12, 18, 12),
+            ),
+          ),
+        );
+      }
+
+      File photoOn(_SyncedPhone phone, String id) =>
+          File('${phone.phone.documents.path}/meal_images/$id.webp');
+
+      test('travel apart from the diary, once', () async {
+        await logWithPhoto(first, 'lunch');
+        await first.sync();
+        expect(server.photos(), hasLength(1));
+        expect(server.bundleSize(), lessThan(photo.length));
+
+        await second.sync();
+        expect(photoOn(second, 'lunch').readAsBytesSync(), [...photo, 5]);
+
+        // Sent once: another change leaves the stored photo as it was.
+        final stored = File(
+          '${server.data.path}/store/photos/${server.photos().single}',
+        );
+        final before = stored.lastModifiedSync();
+        await second.weighIn(DateTime(2026, 12, 19), 79);
+        await second.sync();
+        await first.sync();
+        expect(stored.lastModifiedSync(), before);
+        expect(server.photos(), hasLength(1));
+      });
+
+      test('the server lets go of photos no version uses', () async {
+        await server.stop();
+        server = await HomeSyncTestServer.start(
+          _passphrase,
+          photoGraceSeconds: 0,
+        );
+        for (final phone in [first, second]) {
+          phone.phone.use();
+          await phone.service.saveSettings(
+            address: '127.0.0.1:${server.port}',
+            autoSync: true,
+          );
+        }
+        await logWithPhoto(first, 'lunch');
+        await first.sync();
+        first.phone.use();
+        await locator<IntakeRepository>().deleteIntake(
+          IntakeEntity.fromIntakeDBO(
+            (await locator<IntakeRepository>().getAllIntakesDBO()).single,
+          ),
+        );
+        await first.sync();
+        expect(server.photos(), hasLength(1), reason: 'history still has it');
+        for (var day = 1; day <= 11; day++) {
+          await first.weighIn(DateTime(2026, 11, day), 80);
+          await first.sync();
+        }
+        expect(server.photos(), isEmpty);
+      });
+
+      test('an older server gets them inside the diary', () async {
+        await server.stop();
+        server = await HomeSyncTestServer.start(
+          _passphrase,
+          script: File('test/fixtures/home_sync_server_without_photos.py'),
+        );
+        for (final phone in [first, second]) {
+          phone.phone.use();
+          await phone.service.saveSettings(
+            address: '127.0.0.1:${server.port}',
+            autoSync: true,
+          );
+        }
+        await logWithPhoto(first, 'lunch');
+        await first.sync();
+        expect(server.bundleSize(), greaterThan(photo.length ~/ 2));
+        await second.sync();
+        expect(photoOn(second, 'lunch').readAsBytesSync(), [...photo, 5]);
+      });
     });
 
     test('a joining phone takes the settings and adds its entries', () async {

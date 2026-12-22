@@ -15,6 +15,12 @@ with a sync server, but without the account and without the internet.
   are carried over, and nothing is lost when two phones change things
   between syncs.
 - **History.** The last 10 versions are kept in `history/`.
+- **Photos travel once.** Each photo is encrypted on its own and stored in
+  `photos/` under a name the phones derive from it with their key, so the
+  server can't tell what it shows. A sync sends only the diary and a list of
+  the photos it uses, so it stays small however many photos you take. Photos
+  that no kept version lists are deleted an hour later. A phone on ONT+
+  2.8.7 or older still puts its photos inside the diary; update every phone.
 
 ## Install (Linux with systemd)
 
@@ -71,13 +77,16 @@ Other profiles on the phone are left alone.
 ## Maintenance
 
 ```sh
-python3 ont_plus_sync_server.py status --data /var/lib/ont-plus-sync   # version, last phone, size
+python3 ont_plus_sync_server.py status --data /var/lib/ont-plus-sync   # version, last phone, size, photos
 ```
 
 - **Backup:** copy `/var/lib/ont-plus-sync`. It is encrypted, but the
   passphrase is still needed to read it, so keep that safe as well.
+- **Update the server:** copy the new `ont_plus_sync_server.py` next to
+  `install.sh` and run `sudo sh install.sh` again. It keeps your data and
+  passphrase.
 - **Restore an older version:** stop the service, copy a file from
-  `history/` over `bundle.bin`, then on one phone use **Server ← this phone**
+  `history/` over `bundle.bin` (and its `.photos.json` over `photos.json`), then on one phone use **Server ← this phone**
   or **This phone ← server**, as needed.
 - **Look up an old setting:** copy a file from `history/` to a computer with
   this repository and run
@@ -94,11 +103,17 @@ This section is for the curious.
 
 - Every message is a frame: `ONTS`, version byte `1`, an 8-byte big-endian
   length, then the payload.
-- The server opens with `{"service":"ont-plus-home-sync","v":1,"nonce":…}`.
-- The phone answers `{"op":"status"|"pull"|"push","proof":HMAC-SHA256(authKey, nonce‖op),…}`.
+- The server opens with `{"service":"ont-plus-home-sync","v":1,"nonce":…,"features":["photos"]}`.
+- The phone answers `{"op":…,"proof":HMAC-SHA256(authKey, nonce‖op),…}`, the
+  op being `status`, `pull`, `push`, `photos_missing`, `photos_put` or
+  `photos_get`.
   - `authKey` is PBKDF2-HMAC-SHA256(passphrase, "ONT+ home sync auth v1", 150000).
   - The encryption key uses the salt "ONT+ home sync key v1" and never
     leaves the phone.
 - A push names the version it was merged with (`baseVersion`, `lineage`).
   If another phone pushed in between, the server answers `conflict` and the
   phone merges again.
+- A push lists the photos the version uses (`photos`). A photo's name is
+  HMAC-SHA256 of its bytes, with a key made from the encryption key.
+  `photos_missing` says which names the server lacks, `photos_put` takes one
+  sealed frame per name, and `photos_get` sends back the ones it has.

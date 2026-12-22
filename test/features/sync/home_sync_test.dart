@@ -52,8 +52,10 @@ class _FakeEngine extends SyncEngine {
   String get activeProfileId => profileId;
 
   @override
-  Future<Uint8List> buildBundle({required String nextBaseId}) async =>
-      _bundle(files);
+  Future<Uint8List> buildBundle({
+    required String nextBaseId,
+    Future<List<ArchiveFile>> Function(List<String> photoPaths)? photosApart,
+  }) async => _bundle(files);
 
   @override
   Future<SyncSummary> apply(
@@ -230,7 +232,7 @@ void main() {
               .having((e) => e.state?.version, 'server version', 2),
         ),
       );
-      expect(server.history(), ['00000001.bin']);
+      expect(server.history(), ['00000001.bin', '00000001.photos.json']);
     });
 
     test('a replace starts a new lineage', () async {

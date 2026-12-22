@@ -13,6 +13,7 @@ import 'package:opennutritracker/features/sync/data/home_sync_client.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_settings.dart';
 import 'package:opennutritracker/features/sync/data/sync_store.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync_keys.dart';
+import 'package:opennutritracker/features/sync/domain/home_sync_photos.dart';
 import 'package:opennutritracker/features/sync/domain/sync_cipher.dart';
 import 'package:opennutritracker/features/sync/domain/sync_engine.dart';
 import 'package:opennutritracker/features/sync/domain/sync_profile.dart';
@@ -464,7 +465,10 @@ class HomeSync extends ChangeNotifier {
         localNextBaseId: '',
         server: SyncServerLink(lineage: pulled.state.lineage ?? ''),
       );
-      final local = await _engine.buildBundle(nextBaseId: SyncStore.newId());
+      final photos = _photosOn(client);
+      await photos?.download(client, remote);
+      final built = await _build(photos);
+      final local = built.bundle;
       if (summary.remoteMatchesMerge &&
           await Isolate.run(() => _sameExtras(remote, local))) {
         await _engine.storeServerBase(summary.pendingBase!);
@@ -477,11 +481,13 @@ class HomeSync extends ChangeNotifier {
         );
       }
       try {
+        await photos?.upload(client, built.photos!);
         final saved = await client.push(
           await cipher.encryptInBackground(local),
           baseVersion: pulled.state.version,
           lineage: pulled.state.lineage,
           device: await _deviceName(),
+          photos: built.photos?.values.toSet().toList(),
         );
         // Only now is the merge what the server holds too.
         await _engine.storeServerBase(summary.pendingBase!);
@@ -522,13 +528,17 @@ class HomeSync extends ChangeNotifier {
     // not count as sent, or the next sync would read it as deleted on the
     // server and remove it here.
     final sent = await _engine.localBase('');
-    final local = await _engine.buildBundle(nextBaseId: SyncStore.newId());
+    if (client.features.isEmpty) await client.status();
+    final photos = _photosOn(client);
+    final built = await _build(photos);
+    await photos?.upload(client, built.photos!);
     final saved = await client.push(
-      await cipher.encryptInBackground(local),
+      await cipher.encryptInBackground(built.bundle),
       baseVersion: baseVersion,
       lineage: lineage,
       device: await _deviceName(),
       replace: replace,
+      photos: built.photos?.values.toSet().toList(),
     );
     await _engine.storeServerBase(
       SyncBaseRecord(saved.lineage ?? '', sent.collections),
@@ -545,8 +555,9 @@ class HomeSync extends ChangeNotifier {
     if (pulled.state.isEmpty || serverBundle == null) {
       return const HomeSyncResult(HomeSyncOutcome.serverEmpty);
     }
+    final remote = await cipher.decryptInBackground(serverBundle);
     final summary = await _engine.apply(
-      await cipher.decryptInBackground(serverBundle),
+      remote,
       localIsHost: false,
       localNextBaseId: '',
       server: SyncServerLink(
@@ -554,12 +565,38 @@ class HomeSync extends ChangeNotifier {
         replaceLocal: true,
       ),
     );
+    await _photosOn(client)?.download(client, remote);
     await _engine.storeServerBase(summary.pendingBase!);
     return HomeSyncResult(
       HomeSyncOutcome.replacedLocal,
       summary: summary,
       server: pulled.state,
     );
+  }
+
+  /// Photos apart from the diary, on a server that keeps them so; null on
+  /// an older one, which gets them inside the diary as before.
+  HomeSyncPhotos? _photosOn(HomeSyncClient client) {
+    final keys = _keys;
+    if (keys == null ||
+        !client.features.contains(HomeSyncClient.photosFeature)) {
+      return null;
+    }
+    return HomeSyncPhotos(_engine, _settings, keys.encryption);
+  }
+
+  /// This phone's bundle; with [photos], without the photos themselves.
+  Future<({Uint8List bundle, Map<String, String>? photos})> _build(
+    HomeSyncPhotos? photos,
+  ) async {
+    if (photos == null) {
+      return (
+        bundle: await _engine.buildBundle(nextBaseId: SyncStore.newId()),
+        photos: null,
+      );
+    }
+    final built = await photos.buildBundle();
+    return (bundle: built.bundle, photos: built.photos);
   }
 
   /// Whether the server lacks nothing of the parts of a bundle that are not
