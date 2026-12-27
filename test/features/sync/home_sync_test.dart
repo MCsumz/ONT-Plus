@@ -235,6 +235,57 @@ void main() {
       expect(server.history(), ['00000001.bin', '00000001.photos.json']);
     });
 
+    Future<HomeServerState> pushFrom(String device) => client.push(
+      Uint8List.fromList([1]),
+      baseVersion: 0,
+      lineage: null,
+      device: device,
+      replace: true,
+    );
+
+    test('lists the last 5 uploads, newest first', () async {
+      expect((await client.status()).uploads, isEmpty);
+      for (var i = 1; i <= 7; i++) {
+        final saved = await pushFrom('phone $i');
+        expect(saved.uploads!.first.device, 'phone $i');
+        expect(saved.uploads!.first.at, saved.updatedAt);
+      }
+      final uploads = (await client.status()).uploads!;
+      expect(uploads.map((upload) => upload.device), [
+        'phone 7',
+        'phone 6',
+        'phone 5',
+        'phone 4',
+        'phone 3',
+      ]);
+    });
+
+    test('after an update of the server it knows the last upload', () async {
+      await pushFrom('before');
+      final file = File('${server.data.path}/store/state.json');
+      final state = jsonDecode(file.readAsStringSync()) as Map;
+      file.writeAsStringSync(jsonEncode(state..remove('uploads')));
+
+      final uploads = (await client.status()).uploads!;
+      expect(uploads.map((upload) => upload.device), ['before']);
+      final next = await pushFrom('after');
+      expect(next.uploads!.map((upload) => upload.device), ['after', 'before']);
+    });
+
+    test('a server that keeps no uploads says so', () async {
+      final old = await HomeSyncTestServer.start(
+        _passphrase,
+        script: File('test/fixtures/home_sync_server_without_photos.py'),
+      );
+      addTearDown(old.stop);
+      final state = await HomeSyncClient(
+        host: '127.0.0.1',
+        port: old.port,
+        authKey: keys.auth,
+      ).status();
+      expect(state.uploads, isNull);
+    });
+
     test('a replace starts a new lineage', () async {
       final first = await client.push(
         Uint8List.fromList([1]),

@@ -53,6 +53,7 @@ DEFAULT_PORT = 47474
 AUTH_SALT = b"ONT+ home sync auth v1"
 KDF_ITERATIONS = 150_000
 KEEP_HISTORY = 10
+KEEP_UPLOADS = 5
 MAX_JSON = 4 * 1024 * 1024
 MAX_PHOTO = 32 * 1024 * 1024
 IDLE_TIMEOUT = 60
@@ -116,15 +117,23 @@ class Store:
     def state(self):
         try:
             with open(self.state_path, "r", encoding="utf-8") as f:
-                return json.load(f)
+                state = json.load(f)
         except FileNotFoundError:
-            return {
+            state = {
                 "version": 0,
                 "lineage": None,
                 "updatedAt": None,
                 "updatedBy": None,
                 "size": 0,
             }
+        # Written by an older version: only the last upload is known.
+        if "uploads" not in state:
+            state["uploads"] = (
+                [[state["updatedAt"], state["updatedBy"]]]
+                if state["version"] > 0
+                else []
+            )
+        return state
 
     def bundle(self):
         with open(self.bundle_path, "rb") as f:
@@ -151,12 +160,15 @@ class Store:
                     path = os.path.join(self.history_dir, version + suffix)
                     if os.path.exists(path):
                         os.remove(path)
+        at = now_iso()
         state = {
             "version": current["version"] + 1,
             "lineage": lineage,
-            "updatedAt": now_iso(),
+            "updatedAt": at,
             "updatedBy": updated_by,
             "size": len(payload),
+            # The last uploads, newest first: [time, device].
+            "uploads": ([[at, updated_by]] + current["uploads"])[:KEEP_UPLOADS],
         }
         self._write_atomic(self.bundle_path, payload)
         self._write_atomic(

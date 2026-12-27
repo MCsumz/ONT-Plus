@@ -42,8 +42,8 @@ Everything from OpenNutriTracker 2.7.0, plus:
   Your profile name and picture, body profile, units, app settings (theme, accent colour, kJ,
   display toggles, food sources, day boundary) and goals travel too, so a change made on one
   phone shows up on the others. Away from home nothing happens. **Settings → Home server sync** holds the server address and
-  passphrase, a short status (last sync, the server's version and which phone sent it), **Sync
-  now**, and **Refresh data** to make the server match this phone or this phone match the server.
+  passphrase, a short status (last sync, the server's version and which phone sent it), the **last
+  5 uploads** with phone and time, **Sync now**, and **Refresh data** to make the server match this phone or this phone match the server.
   The server stores only ciphertext sealed with a key from your passphrase. It never sees your
   diary and keeps its last 10 versions. Each photo is sent once, on its own, so syncs stay small
   (needs 2.8.8 on the server and every phone).

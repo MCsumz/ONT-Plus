@@ -1748,6 +1748,9 @@
       }
     }
   },
+  "homeSyncUploadsTitle": "Last uploads",
+  "homeSyncUploadsNote": "The last 5 at most. A phone only uploads when something was changed on it. What was changed is encrypted, so the server can't show it.",
+  "homeSyncUploadsOldServer": "The home server needs an update for this: run install.sh from tools/home_sync_server again.",
   "homeSyncIndicatorUpToDate": "Up to date · {time}",
   "@homeSyncIndicatorUpToDate": {
     "placeholders": {

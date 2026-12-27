@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:opennutritracker/core/utils/secure_app_storage_provider.dart';
+import 'package:opennutritracker/features/sync/data/home_sync_client.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync_keys.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -58,6 +59,10 @@ class HomeSyncStatus {
   final int? serverVersion;
   final String? serverUpdatedBy;
   final DateTime? serverUpdatedAt;
+
+  /// The server's last uploads as last seen, newest first; null when it
+  /// keeps none.
+  final List<HomeSyncUpload>? serverUploads;
   final int added;
   final int updated;
   final int removed;
@@ -69,10 +74,24 @@ class HomeSyncStatus {
     this.serverVersion,
     this.serverUpdatedBy,
     this.serverUpdatedAt,
+    this.serverUploads,
     this.added = 0,
     this.updated = 0,
     this.removed = 0,
   });
+
+  HomeSyncStatus withUploads(List<HomeSyncUpload>? uploads) => HomeSyncStatus(
+    lastAttempt: lastAttempt,
+    lastSuccess: lastSuccess,
+    outcome: outcome,
+    serverVersion: serverVersion,
+    serverUpdatedBy: serverUpdatedBy,
+    serverUpdatedAt: serverUpdatedAt,
+    serverUploads: uploads,
+    added: added,
+    updated: updated,
+    removed: removed,
+  );
 
   Map<String, dynamic> toJson() => {
     'lastAttempt': lastAttempt?.toIso8601String(),
@@ -81,6 +100,7 @@ class HomeSyncStatus {
     'serverVersion': serverVersion,
     'serverUpdatedBy': serverUpdatedBy,
     'serverUpdatedAt': serverUpdatedAt?.toIso8601String(),
+    'serverUploads': serverUploads?.map((upload) => upload.toJson()).toList(),
     'added': added,
     'updated': updated,
     'removed': removed,
@@ -95,6 +115,7 @@ class HomeSyncStatus {
       serverVersion: (json['serverVersion'] as num?)?.toInt(),
       serverUpdatedBy: json['serverUpdatedBy'] as String?,
       serverUpdatedAt: date('serverUpdatedAt'),
+      serverUploads: HomeSyncUpload.listFromJson(json['serverUploads']),
       added: (json['added'] as num?)?.toInt() ?? 0,
       updated: (json['updated'] as num?)?.toInt() ?? 0,
       removed: (json['removed'] as num?)?.toInt() ?? 0,

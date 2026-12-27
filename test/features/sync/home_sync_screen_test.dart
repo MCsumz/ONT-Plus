@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/features/sync/data/home_sync_client.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_settings.dart';
 import 'package:opennutritracker/features/sync/data/sync_store.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync.dart';
@@ -149,5 +150,51 @@ void main() {
       find.byKey(const ValueKey('home-sync-replace-local')),
       findsOneWidget,
     );
+  });
+
+  Future<void> openSynced(
+    WidgetTester tester,
+    List<HomeSyncUpload>? uploads,
+  ) async {
+    keys.keys = HomeSyncKeys(auth: Uint8List(32), encryption: Uint8List(32));
+    await tester.runAsync(() async {
+      await settings.writeConfig(
+        const HomeSyncConfig(address: 'server.local', profileId: 'p1'),
+      );
+      await settings.writeStatus(
+        HomeSyncStatus(
+          lastAttempt: DateTime(2026, 12, 27, 16),
+          lastSuccess: DateTime(2026, 12, 27, 16),
+          outcome: 'synced',
+          serverUploads: uploads,
+        ),
+      );
+    });
+    await open(tester);
+  }
+
+  testWidgets('lists the last uploads', (tester) async {
+    await openSynced(tester, [
+      HomeSyncUpload(DateTime(2025, 12, 27, 16, 45), 'Anna · Android'),
+      HomeSyncUpload(DateTime(2025, 12, 26, 8, 5), 'Anna · iPhone'),
+    ]);
+    expect(find.text('Last uploads'), findsOneWidget);
+    expect(find.text('Anna · Android'), findsOneWidget);
+    expect(find.text('Dec 27 16:45'), findsOneWidget);
+    expect(find.text('Anna · iPhone'), findsOneWidget);
+    expect(find.text('Dec 26 08:05'), findsOneWidget);
+    expect(find.byIcon(Icons.phone_iphone_rounded), findsOneWidget);
+    expect(find.textContaining('The last 5 at most'), findsOneWidget);
+  });
+
+  testWidgets('says when the server is too old to list them', (tester) async {
+    await openSynced(tester, null);
+    expect(find.text('Last uploads'), findsOneWidget);
+    expect(find.textContaining('needs an update'), findsOneWidget);
+  });
+
+  testWidgets('no upload list before the first sync', (tester) async {
+    await open(tester);
+    expect(find.text('Last uploads'), findsNothing);
   });
 }

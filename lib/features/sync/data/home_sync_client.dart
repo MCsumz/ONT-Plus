@@ -6,6 +6,37 @@ import 'dart:typed_data';
 import 'package:opennutritracker/features/sync/data/sync_transport.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync_keys.dart';
 
+/// One upload to the home server: when it came and from which phone.
+class HomeSyncUpload {
+  final DateTime at;
+  final String device;
+
+  const HomeSyncUpload(this.at, this.device);
+
+  /// As the server lists them, `[[time, device], …]`, newest first. Null
+  /// when [json] is no list: a server too old to keep them.
+  static List<HomeSyncUpload>? listFromJson(Object? json) {
+    if (json is! List) return null;
+    return [
+      for (final row in json)
+        if (row case [final String at, final String device])
+          if (DateTime.tryParse(at) case final time?)
+            HomeSyncUpload(time, device),
+    ];
+  }
+
+  List<String> toJson() => [at.toIso8601String(), device];
+
+  @override
+  bool operator ==(Object other) =>
+      other is HomeSyncUpload &&
+      other.at.isAtSameMomentAs(at) &&
+      other.device == device;
+
+  @override
+  int get hashCode => Object.hash(at.millisecondsSinceEpoch, device);
+}
+
 /// What the home server holds: a version that goes up with every push, the
 /// lineage of its data, and who sent the latest version when.
 class HomeServerState {
@@ -16,12 +47,16 @@ class HomeServerState {
   final String? updatedBy;
   final int size;
 
+  /// The last uploads, newest first; null on a server that keeps none.
+  final List<HomeSyncUpload>? uploads;
+
   const HomeServerState({
     required this.version,
     this.lineage,
     this.updatedAt,
     this.updatedBy,
     this.size = 0,
+    this.uploads,
   });
 
   bool get isEmpty => version == 0;
@@ -33,6 +68,7 @@ class HomeServerState {
         updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
         updatedBy: json['updatedBy'] as String?,
         size: (json['size'] as num?)?.toInt() ?? 0,
+        uploads: HomeSyncUpload.listFromJson(json['uploads']),
       );
 }
 

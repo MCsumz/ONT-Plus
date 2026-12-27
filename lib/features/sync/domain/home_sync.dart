@@ -322,6 +322,11 @@ class HomeSync extends ChangeNotifier {
     if (_serverWatchers.isEmpty || _running) return true;
     if (state.version == _status.serverVersion && _succeeded(_status.outcome)) {
       _confirmedAt = _clock();
+      // A server updated since the last sync now lists its uploads.
+      if (!listEquals(state.uploads, _status.serverUploads)) {
+        _status = _status.withUploads(state.uploads);
+        await _settings.writeStatus(_status);
+      }
       notifyListeners();
       return true;
     }
@@ -651,6 +656,7 @@ class HomeSync extends ChangeNotifier {
       serverVersion: server?.version ?? _status.serverVersion,
       serverUpdatedBy: server?.updatedBy ?? _status.serverUpdatedBy,
       serverUpdatedAt: server?.updatedAt ?? _status.serverUpdatedAt,
+      serverUploads: server == null ? _status.serverUploads : server.uploads,
       added: ok ? summary?.added ?? 0 : _status.added,
       updated: ok ? summary?.updated ?? 0 : _status.updated,
       removed: ok ? summary?.removed ?? 0 : _status.removed,

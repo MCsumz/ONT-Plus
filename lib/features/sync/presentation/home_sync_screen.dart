@@ -156,6 +156,11 @@ class _HomeSyncScreenState extends State<HomeSyncScreen> {
                   Text(s.homeSyncIntro, style: theme.textTheme.bodyMedium),
                   const SizedBox(height: Dimens.spacing16),
                   _StatusCard(status: _sync.status, running: _sync.running),
+                  if (_sync.isConfigured &&
+                      _sync.status.lastSuccess != null) ...[
+                    const SizedBox(height: Dimens.spacing8),
+                    _UploadLog(uploads: _sync.status.serverUploads),
+                  ],
                   const SizedBox(height: Dimens.spacing16),
                   Semantics(
                     identifier: 'home-sync-address',
@@ -381,6 +386,72 @@ class _StatusCard extends StatelessWidget {
                     ),
                 ],
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The last uploads as the server lists them: from which phone, and when.
+class _UploadLog extends StatelessWidget {
+  static const _shown = 5;
+
+  /// Null when the server is too old to keep them.
+  final List<HomeSyncUpload>? uploads;
+
+  const _UploadLog({required this.uploads});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return Card(
+      key: const ValueKey('home-sync-uploads'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(Dimens.spacing16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(s.homeSyncUploadsTitle, style: theme.textTheme.titleSmall),
+            const SizedBox(height: Dimens.spacing8),
+            for (final upload in uploads?.take(_shown) ?? <HomeSyncUpload>[])
+              Padding(
+                padding: const EdgeInsets.only(bottom: Dimens.spacing8),
+                child: Row(
+                  children: [
+                    Icon(
+                      upload.device.contains('iPhone')
+                          ? Icons.phone_iphone_rounded
+                          : Icons.phone_android_rounded,
+                      size: 18,
+                      color: muted,
+                    ),
+                    const SizedBox(width: Dimens.spacing8),
+                    Expanded(
+                      child: Text(
+                        upload.device,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ),
+                    const SizedBox(width: Dimens.spacing8),
+                    Text(
+                      formatSyncTime(context, upload.at.toLocal()),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            Text(
+              uploads == null
+                  ? s.homeSyncUploadsOldServer
+                  : s.homeSyncUploadsNote,
+              style: theme.textTheme.bodySmall?.copyWith(color: muted),
             ),
           ],
         ),

@@ -15,6 +15,8 @@ with a sync server, but without the account and without the internet.
   are carried over, and nothing is lost when two phones change things
   between syncs.
 - **History.** The last 10 versions are kept in `history/`.
+- **Last uploads.** The server notes when each of the last 5 uploads came and
+  from which phone; ONT+ lists them in **Settings → Home server sync**.
 - **Photos travel once.** Each photo is encrypted on its own and stored in
   `photos/` under a name the phones derive from it with their key, so the
   server can't tell what it shows. A sync sends only the diary and a list of
@@ -113,6 +115,8 @@ This section is for the curious.
 - A push names the version it was merged with (`baseVersion`, `lineage`).
   If another phone pushed in between, the server answers `conflict` and the
   phone merges again.
+- Every answer with the server's state names the last 5 uploads, newest
+  first: `"uploads":[[time, device],…]`.
 - A push lists the photos the version uses (`photos`). A photo's name is
   HMAC-SHA256 of its bytes, with a key made from the encryption key.
   `photos_missing` says which names the server lacks, `photos_put` takes one

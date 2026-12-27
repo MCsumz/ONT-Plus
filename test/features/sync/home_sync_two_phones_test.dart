@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -35,6 +36,7 @@ import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/user_image_storage.dart';
 import 'package:opennutritracker/core/utils/tracked_day_reconciler.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_change_watcher.dart';
+import 'package:opennutritracker/features/sync/data/home_sync_client.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_settings.dart';
 import 'package:opennutritracker/features/sync/data/sync_store.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync.dart';
@@ -609,6 +611,35 @@ void main() {
       expect(await accent(second), 0xFF3366CC);
       // Many checks, one sync: only a new version is fetched.
       expect(outcomes, [HomeSyncOutcome.synced]);
+    });
+
+    test('the last uploads are kept, and follow the server', () async {
+      await first.weighIn(DateTime(2026, 12, 18), 80);
+      await first.sync();
+      final uploads = first.service.status.serverUploads!;
+      expect(uploads, hasLength(1));
+
+      // The same version, listed anew: a server just updated.
+      final file = File('${server.data.path}/store/state.json');
+      final state = jsonDecode(file.readAsStringSync()) as Map;
+      state['uploads'] = [
+        ...state['uploads'] as List,
+        ['2026-12-17T10:00:00+00:00', 'Earlier phone'],
+      ];
+      file.writeAsStringSync(jsonEncode(state));
+      first.service.watchServer('test');
+      addTearDown(() => first.service.stopWatchingServer('test'));
+      await Future<void>.delayed(const Duration(seconds: 2));
+      expect(first.service.status.serverUploads, [
+        uploads.single,
+        HomeSyncUpload(DateTime.utc(2026, 12, 17, 10), 'Earlier phone'),
+      ]);
+
+      // Out of the server's reach they are still there.
+      first.service.stopWatchingServer('test');
+      await first.service.saveSettings(address: '127.0.0.1:1', autoSync: true);
+      await first.sync();
+      expect(first.service.status.serverUploads, hasLength(2));
     });
 
     test('an open phone catches up once the server is back', () async {
