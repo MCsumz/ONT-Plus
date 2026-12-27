@@ -1,5 +1,6 @@
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/presentation/widgets/user_photo_thumbnail.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/energy_display.dart';
@@ -95,6 +96,16 @@ class _LogTrayRow extends StatelessWidget {
         : AppPalette.light;
     final accent = Theme.of(context).colorScheme.primary;
     final textTheme = Theme.of(context).textTheme;
+    final photo = item.meal.localImagePath;
+    final icon = Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: palette.surfaceMuted,
+        borderRadius: Dimens.borderRadiusS,
+      ),
+      child: Icon(Icons.restaurant_rounded, size: 20, color: accent),
+    );
     return Container(
       padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 4, 10),
       decoration: BoxDecoration(
@@ -107,15 +118,15 @@ class _LogTrayRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: palette.surfaceMuted,
+          if (photo != null)
+            UserPhotoThumbnail(
+              relativePath: photo,
+              size: 44,
               borderRadius: Dimens.borderRadiusS,
-            ),
-            child: Icon(Icons.restaurant_rounded, size: 20, color: accent),
-          ),
+              fallback: icon,
+            )
+          else
+            icon,
           const SizedBox(width: Dimens.spacing12),
           Expanded(
             child: Column(

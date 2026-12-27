@@ -5,6 +5,7 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:opennutritracker/core/utils/image_decode_size.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/presentation/widgets/meal_value_unit_text.dart';
+import 'package:opennutritracker/core/presentation/widgets/user_photo_thumbnail.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
@@ -131,6 +132,17 @@ class MealItemCard extends StatelessWidget {
     String? emoji,
   ) {
     final radius = BorderRadius.circular(Dimens.radiusM);
+    // The user's own photo wins over the database picture, as on the
+    // detail screen.
+    final photo = mealEntity.localImagePath;
+    if (photo != null) {
+      return UserPhotoThumbnail(
+        relativePath: photo,
+        size: Dimens.mealThumb,
+        borderRadius: radius,
+        fallback: _buildPlaceholder(palette, accent, isRecipe, emoji),
+      );
+    }
     if (mealEntity.thumbnailImageUrl != null) {
       return ClipRRect(
         borderRadius: radius,
@@ -144,12 +156,21 @@ class MealItemCard extends StatelessWidget {
         ),
       );
     }
+    return _buildPlaceholder(palette, accent, isRecipe, emoji);
+  }
+
+  Widget _buildPlaceholder(
+    AppPalette palette,
+    Color accent,
+    bool isRecipe,
+    String? emoji,
+  ) {
     return Container(
       width: Dimens.mealThumb,
       height: Dimens.mealThumb,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        borderRadius: radius,
+        borderRadius: BorderRadius.circular(Dimens.radiusM),
         color: isRecipe ? accent.withValues(alpha: 0.16) : palette.surfaceMuted,
       ),
       child: emoji != null

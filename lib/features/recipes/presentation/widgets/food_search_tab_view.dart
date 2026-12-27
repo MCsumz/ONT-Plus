@@ -6,6 +6,7 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:opennutritracker/core/utils/image_decode_size.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/presentation/widgets/error_dialog.dart';
+import 'package:opennutritracker/core/presentation/widgets/user_photo_thumbnail.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
@@ -289,6 +290,22 @@ class _PickableMealCard extends StatelessWidget {
     final palette = isDark ? AppPalette.dark : AppPalette.light;
     final accent = Theme.of(context).colorScheme.primary;
     final textTheme = Theme.of(context).textTheme;
+    final photo = meal.localImagePath;
+    final placeholder = Container(
+      width: 52,
+      height: 52,
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.14),
+        borderRadius: Dimens.borderRadiusS,
+      ),
+      child: Icon(
+        meal.source == MealSourceEntity.recipe
+            ? Icons.menu_book_rounded
+            : Icons.restaurant_rounded,
+        color: accent,
+        size: 24,
+      ),
+    );
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Dimens.spacing8, vertical: Dimens.spacing4),
@@ -301,7 +318,14 @@ class _PickableMealCard extends StatelessWidget {
             padding: const EdgeInsets.all(Dimens.spacing12),
             child: Row(
               children: [
-                meal.thumbnailImageUrl != null
+                photo != null
+                    ? UserPhotoThumbnail(
+                        relativePath: photo,
+                        size: 52,
+                        borderRadius: Dimens.borderRadiusS,
+                        fallback: placeholder,
+                      )
+                    : meal.thumbnailImageUrl != null
                     ? ClipRRect(
                         borderRadius: Dimens.borderRadiusS,
                         child: CachedNetworkImage(
@@ -313,21 +337,7 @@ class _PickableMealCard extends StatelessWidget {
                           imageUrl: meal.thumbnailImageUrl ?? '',
                         ),
                       )
-                    : Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          color: accent.withValues(alpha: 0.14),
-                          borderRadius: Dimens.borderRadiusS,
-                        ),
-                        child: Icon(
-                          meal.source == MealSourceEntity.recipe
-                              ? Icons.menu_book_rounded
-                              : Icons.restaurant_rounded,
-                          color: accent,
-                          size: 24,
-                        ),
-                      ),
+                    : placeholder,
                 const SizedBox(width: Dimens.spacing12),
                 Expanded(
                   child: AutoSizeText.rich(

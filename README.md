@@ -52,7 +52,7 @@ Everything from OpenNutriTracker 2.7.0, plus:
   profile from the first-time setup and your preferences (theme, units, food databases, display
   options, day start). Importing merges by entry, so nothing is overwritten wholesale.
 - **Photo quick add** — in **Quick add**, take a photo of your meal or pick one from the gallery;
-  it becomes the entry's thumbnail and shows when you open the entry, and with a photo the title is optional — photo, calories, done.
+  it becomes the entry's thumbnail in the diary and in the add-food lists, and shows when you open the entry, and with a photo the title is optional — photo, calories, done.
   A logged Quick add entry's **⋮ → Edit** opens the **Quick add form, filled in** (a tap opens its summary, as for any food) — correct its name, calories,
   carbs, fat, protein, photo or meal and **Save changes**; the day's totals follow.
   Every food picture, your photos and database pictures alike, opens full screen **whole** — pinch to zoom up to 5×,
