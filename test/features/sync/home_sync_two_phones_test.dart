@@ -32,6 +32,7 @@ import 'package:opennutritracker/core/data/dbo/meal_nutriments_dbo.dart';
 import 'package:opennutritracker/core/data/repository/intake_repository.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/core/utils/user_image_storage.dart';
 import 'package:opennutritracker/core/utils/tracked_day_reconciler.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_change_watcher.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_settings.dart';
@@ -757,6 +758,44 @@ void main() {
         await first.sync();
         expect(stored.lastModifiedSync(), before);
         expect(server.photos(), hasLength(1));
+      });
+
+      test('a photo that replaced another reaches the other phone', () async {
+        // As the custom food and recipe screens store a picked photo.
+        Future<void> pickPhoto(int marker) async {
+          first.phone.use();
+          final picked = File('${first.phone.documents.path}/picked.jpg')
+            ..writeAsBytesSync([...photo, marker]);
+          final path = await UserImageStorage.importFrom(
+            kind: UserImageKind.meal,
+            ownerId: UserImageStorage.newOwnerId('lunch'),
+            sourcePath: picked.path,
+          );
+          await locator<IntakeRepository>().updateIntake('lunch', {
+            'localImagePath': path,
+          });
+        }
+
+        Future<List<int>> shownOnSecond() async {
+          second.phone.use();
+          final lunch = await locator<IntakeRepository>().getIntakeById(
+            'lunch',
+          );
+          return File(
+            await UserImageStorage.absolutePath(lunch!.meal.localImagePath!),
+          ).readAsBytesSync();
+        }
+
+        await logWithPhoto(first, 'lunch');
+        await pickPhoto(1);
+        await first.sync();
+        await second.sync();
+        expect(await shownOnSecond(), [...photo, 1]);
+
+        await pickPhoto(2);
+        await first.sync();
+        await second.sync();
+        expect(await shownOnSecond(), [...photo, 2]);
       });
 
       test('the server lets go of photos no version uses', () async {

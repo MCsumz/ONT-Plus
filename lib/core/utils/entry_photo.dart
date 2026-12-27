@@ -1,5 +1,4 @@
 import 'package:image_picker/image_picker.dart';
-import 'package:opennutritracker/core/utils/id_generator.dart';
 import 'package:opennutritracker/core/utils/user_image_storage.dart';
 
 /// Takes or picks a photo and stores it under `ownerId`; completes with its
@@ -15,11 +14,10 @@ class EntryPhoto {
   /// Takes or picks the photo. Swapped in tests, which have no camera.
   static EntryPhotoPick pick = _pickAndStore;
 
-  /// A fresh file name for every new photo of an entry, so a phone that
-  /// already has the old picture still receives the new one through phone
-  /// sync, which only copies files it does not have.
+  /// A fresh file name for every new photo of an entry (see
+  /// [UserImageStorage.newOwnerId]).
   static String newOwnerId(String intakeId) =>
-      'entry_${intakeId}_${IdGenerator.getUniqueID()}';
+      UserImageStorage.newOwnerId('entry_$intakeId');
 
   /// The camera or gallery, then compressed and stored like a Quick add or
   /// custom food photo.

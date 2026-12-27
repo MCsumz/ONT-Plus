@@ -1,4 +1,3 @@
-import 'dart:io';
 
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
@@ -447,13 +446,9 @@ class _RecipeBuilderScreenState extends State<RecipeBuilderScreen> {
       if (picked == null) return;
       final relative = await UserImageStorage.importFrom(
         kind: UserImageKind.recipe,
-        ownerId: recipeId,
+        ownerId: UserImageStorage.newOwnerId(recipeId),
         sourcePath: picked.path,
       );
-      // Bust the in-memory Image.file cache so the new picture shows up
-      // immediately instead of redrawing the previous bytes for this path.
-      FileImage(File(await UserImageStorage.absolutePath(relative)))
-          .evict();
       _bloc.add(UpdateImagePathEvent(relative));
     } catch (_) {
       if (!context.mounted) return;

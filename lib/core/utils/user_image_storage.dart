@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_image_compress/flutter_image_compress.dart';
+import 'package:opennutritracker/core/utils/id_generator.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// Two flavours of user-attached photo the app persists on disk.
@@ -44,6 +45,12 @@ class UserImageStorage {
   /// The relative slug stored on the DBO for a given owner id.
   static String relativePathFor(UserImageKind kind, String ownerId) =>
       '${kind.subdir}/$ownerId.$_extension';
+
+  /// A fresh file name for every new photo of [ownerId]. Sync only copies
+  /// photos a phone does not have, by name, so one that replaced another
+  /// under the same name would never reach the other phone.
+  static String newOwnerId(String ownerId) =>
+      '${ownerId}_${IdGenerator.getUniqueID()}';
 
   /// Splits a relative slug back into its parts. Returns null for any
   /// path that doesn't sit inside one of the known image

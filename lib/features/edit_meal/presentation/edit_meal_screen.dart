@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -992,9 +991,8 @@ class _EditMealScreenState extends State<EditMealScreen> {
 
   Future<void> _onPickMealImage(ImageSource source) async {
     // For custom meals the entity's `code` is a stable UUID seeded at
-    // MealEntity.empty() time; we use it as the photo's filename so a
-    // re-edit of the same meal lands at the same on-disk slug. If the
-    // user has typed a real barcode into the code field, fall back to
+    // MealEntity.empty() time; the photo's filename starts with it. If
+    // the user has typed a real barcode into the code field, fall back to
     // the entity's original code rather than the in-progress text — the
     // photo identity is the meal, not the barcode.
     final ownerId = _mealEntity.code;
@@ -1005,12 +1003,9 @@ class _EditMealScreenState extends State<EditMealScreen> {
       if (picked == null) return;
       final relative = await UserImageStorage.importFrom(
         kind: UserImageKind.meal,
-        ownerId: ownerId,
+        ownerId: UserImageStorage.newOwnerId(ownerId),
         sourcePath: picked.path,
       );
-      // Bust the in-memory Image.file cache so the new picture shows up
-      // immediately instead of redrawing previous bytes for this path.
-      FileImage(File(await UserImageStorage.absolutePath(relative))).evict();
       if (!mounted) return;
       setState(() {
         _localImagePath = relative;
