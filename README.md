@@ -86,6 +86,9 @@ Everything from OpenNutriTracker 2.7.0, plus:
   for your meals, with your eating window; your favourite foods, fibre, sugar and salt a day, water and
   activity; hints worked out from your own data, fun facts and a tip of the day. Trends refreshes
   each time you open it, so what you just logged is already in.
+- **Fasting stages** — the fasting timer shows what typically happens while you fast: digesting, running on
+  stored sugar, switching to fat, fat burning and beyond, as coloured dots on the ring and a timeline with
+  what is next and when. The start screen shows which stage your chosen fast reaches.
 - **Smooth touches** — tabs fade in as you switch, Trends cards ease in, and the calendar's days pop in
   and slide between green and red. All of it stays still when the phone's *Remove animations* setting is on.
 - **Made for ONT+** — Report error opens an issue here on GitHub, Rate stars this repository, and

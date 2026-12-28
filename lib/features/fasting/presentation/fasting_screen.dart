@@ -6,6 +6,8 @@ import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/notification_service.dart';
 import 'package:opennutritracker/features/fasting/presentation/bloc/fasting_bloc.dart';
+import 'package:opennutritracker/features/fasting/presentation/fasting_stages.dart';
+import 'package:opennutritracker/features/fasting/presentation/widgets/fasting_stage_widgets.dart';
 import 'package:opennutritracker/features/fasting/presentation/widgets/fasting_warning_dialog.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
@@ -101,7 +103,7 @@ class _FastingScreenState extends State<FastingScreen> {
             return _buildActive(context, l10n, state);
           }
           if (state is FastingCompleted) {
-            return _buildCompleted(context, l10n);
+            return _buildCompleted(context, l10n, state);
           }
           return const SizedBox.shrink();
         },
@@ -157,6 +159,36 @@ class _FastingScreenState extends State<FastingScreen> {
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: Dimens.spacing16),
+          Builder(
+            builder: (context) {
+              final hours = _customHours ?? _selectedHours;
+              final stages = FastingStage.within(Duration(hours: hours));
+              return Semantics(
+                identifier: 'fasting-preset-reaches',
+                container: true,
+                child: Row(
+                  children: [
+                    Text(
+                      l10n.fastingPresetReaches,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: palette.textMuted,
+                      ),
+                    ),
+                    const SizedBox(width: Dimens.spacing8),
+                    // The stages on the way, small, then the last one named.
+                    for (final stage in stages.take(stages.length - 1))
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: Icon(stage.icon, size: 16, color: stage.color),
+                      ),
+                    const SizedBox(width: 2),
+                    Flexible(child: FastingStageChip(stage: stages.last)),
+                  ],
+                ),
+              );
+            },
           ),
           const SizedBox(height: Dimens.spacing32),
           Center(
@@ -238,11 +270,12 @@ class _FastingScreenState extends State<FastingScreen> {
     final progress = state.target.inSeconds == 0
         ? 0.0
         : (state.elapsed.inSeconds / state.target.inSeconds).clamp(0.0, 1.0);
-    return Padding(
+    final stage = FastingStage.at(state.elapsed);
+    // Scrolls, since the stages card makes the page taller than a small
+    // phone.
+    return ListView(
       padding: const EdgeInsets.all(Dimens.spacing24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+      children: [
           const SizedBox(height: Dimens.spacing24),
           Center(
             child: SizedBox(
@@ -252,12 +285,28 @@ class _FastingScreenState extends State<FastingScreen> {
                 alignment: Alignment.center,
                 children: [
                   SizedBox.expand(
-                    child: CircularProgressIndicator(
-                      value: progress,
-                      strokeWidth: 12,
-                      strokeCap: StrokeCap.round,
-                      color: accent,
-                      backgroundColor: palette.surfaceMuted,
+                    child: TweenAnimationBuilder<Color?>(
+                      // The ring takes the colour of the stage the fast is
+                      // in, easing into the next one.
+                      tween: ColorTween(end: stage.color),
+                      duration: const Duration(milliseconds: 600),
+                      builder: (context, color, _) => CircularProgressIndicator(
+                        value: progress,
+                        strokeWidth: 12,
+                        strokeCap: StrokeCap.round,
+                        color: color ?? accent,
+                        backgroundColor: palette.surfaceMuted,
+                      ),
+                    ),
+                  ),
+                  SizedBox.expand(
+                    child: CustomPaint(
+                      painter: FastingStageTicks(
+                        target: state.target,
+                        elapsed: state.elapsed,
+                        strokeWidth: 12,
+                        track: palette.surface,
+                      ),
                     ),
                   ),
                   // The ring is a fixed 220px, but the time text scales with
@@ -284,6 +333,14 @@ class _FastingScreenState extends State<FastingScreen> {
                             l10n.fastingElapsedLabel,
                             style: textTheme.bodySmall?.copyWith(
                               color: palette.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: Dimens.spacing8),
+                          AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 400),
+                            child: FastingStageChip(
+                              key: ValueKey(stage),
+                              stage: stage,
                             ),
                           ),
                         ],
@@ -315,6 +372,8 @@ class _FastingScreenState extends State<FastingScreen> {
               ],
             ),
           ),
+          const SizedBox(height: Dimens.spacing16),
+          FastingStagesCard(elapsed: state.elapsed, target: state.target),
           const SizedBox(height: Dimens.spacing32),
           Semantics(
             identifier: 'fasting-cancel',
@@ -330,11 +389,10 @@ class _FastingScreenState extends State<FastingScreen> {
             ),
           ),
         ],
-      ),
     );
   }
 
-  Widget _buildCompleted(BuildContext context, S l10n) {
+  Widget _buildCompleted(BuildContext context, S l10n, FastingCompleted state) {
     final textTheme = Theme.of(context).textTheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = isDark ? AppPalette.dark : AppPalette.light;
@@ -361,6 +419,15 @@ class _FastingScreenState extends State<FastingScreen> {
               color: palette.textStrong,
             ),
             textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: Dimens.spacing12),
+          Text(
+            l10n.fastingStageReached,
+            style: textTheme.bodyMedium?.copyWith(color: palette.textMuted),
+          ),
+          const SizedBox(height: Dimens.spacing8),
+          FastingStageChip(
+            stage: FastingStage.at(state.session.targetDuration),
           ),
           const SizedBox(height: Dimens.spacing32),
           Semantics(
