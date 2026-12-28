@@ -47,6 +47,8 @@ void main() {
       Column(children: TrendsAppear.wrapAll(const [_CardA(), SizedBox(), _CardB()])),
     ));
     expect(_opacityOf(tester, 'A'), lessThan(0.1));
+    // Starts once the frame shows it is in view.
+    await tester.pump();
     // The second card starts a little after the first.
     await tester.pump(const Duration(milliseconds: 160));
     expect(_opacityOf(tester, 'A'), greaterThan(_opacityOf(tester, 'B')));
@@ -61,7 +63,7 @@ void main() {
     await tester.pumpWidget(_host(
       Column(children: TrendsAppear.wrapAll(const [_CardA()])),
     ));
-    expect(_fadeOf('A'), findsNothing);
+    expect(_opacityOf(tester, 'A'), 1);
   });
 
   testWidgets('with animations turned off on the phone, nothing moves',
@@ -70,6 +72,7 @@ void main() {
       Column(children: TrendsAppear.wrapAll(const [_CardC()])),
       still: true,
     ));
-    expect(_fadeOf('C'), findsNothing);
+    expect(_opacityOf(tester, 'C'), 1);
+    expect(tester.hasRunningAnimations, isFalse);
   });
 }

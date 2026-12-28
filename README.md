@@ -89,8 +89,9 @@ Everything from OpenNutriTracker 2.7.0, plus:
 - **Fasting stages** — the fasting timer shows what typically happens while you fast: digesting, running on
   stored sugar, switching to fat, fat burning and beyond, as coloured dots on the ring and a timeline with
   what is next and when. The start screen shows which stage your chosen fast reaches.
-- **Smooth touches** — tabs fade in as you switch, Trends cards ease in, and the calendar's days pop in
-  and slide between green and red. All of it stays still when the phone's *Remove animations* setting is on.
+- **Smooth touches** — tabs, calendar days and Trends cards ease into place, charts draw themselves when you
+  scroll to them, days slide in from their side, and logged food opens its own row. Everything stays still
+  when the phone's *remove animations* setting is on.
 - **Made for ONT+** — Report error opens an issue here on GitHub, Rate stars this repository, and
   Share sends the ONT+ releases link.
 - **Smoother** — Home and the Diary update in place after you add, edit or delete something, without

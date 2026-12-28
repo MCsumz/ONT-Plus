@@ -6,6 +6,7 @@ import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_activity_entity.dart';
 import 'package:opennutritracker/core/presentation/widgets/edit_activity_dialog.dart';
+import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/met_calc.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
@@ -158,7 +159,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
               } else if (state is CalendarDayLoading) {
                 return _getLoadingContent();
               } else if (state is CalendarDayLoaded) {
-                return DayInfoWidget(
+                return DaySlide(day: _selectedDate, content: state, child: DayInfoWidget(
                 trackedDayEntity: state.trackedDayEntity,
                 selectedDay: _selectedDate,
                 currentDay: _currentDate,
@@ -186,7 +187,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                 dinnerSharePct: state.dinnerSharePct,
                 snackSharePct: state.snackSharePct,
                 diarySortPreferences: state.diarySortPreferences,
-              );
+              ),);
             }
             return const SizedBox();
           },

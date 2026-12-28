@@ -7,6 +7,7 @@ import 'package:opennutritracker/core/domain/entity/weight_log_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/add_weight_log_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
+import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
@@ -263,9 +264,13 @@ class _RangeSelector extends StatelessWidget {
             ButtonSegment(value: 0, label: Text(S.of(context).allItemsLabel)),
           ],
           selected: {rangeDays},
-          onSelectionChanged: (s) => context
-              .read<TrendsBloc>()
-              .add(LoadTrendsEvent(rangeDays: s.first)),
+          onSelectionChanged: (s) {
+            // Other days, other charts: let them draw themselves again.
+            Reveal.replay(ChartReveal.group);
+            context
+                .read<TrendsBloc>()
+                .add(LoadTrendsEvent(rangeDays: s.first));
+          },
         ),
       ),
     );
@@ -342,7 +347,7 @@ class _WaterTrendCard extends StatelessWidget {
             label: S.of(context).trendsWaterLabel,
             child: SizedBox(
               height: 140,
-              child: LineChart(
+              child: ChartReveal(id: 'water', entrance: ChartEntrance.draw, child: LineChart(
                 LineChartData(
                   minX: 0,
                   maxX: (rangeDays - 1).toDouble(),
@@ -394,7 +399,7 @@ class _WaterTrendCard extends StatelessWidget {
                     ),
                   ],
                 ),
-              ),
+              )),
             ),
           ),
         ],
@@ -458,12 +463,12 @@ class _WeightCard extends StatelessWidget {
               style: text.bodySmall?.copyWith(color: palette.textMuted),
             ),
           const SizedBox(height: Dimens.spacing12),
-          WeightTrendChart(
+          ChartReveal(id: 'weight', entrance: ChartEntrance.draw, child: WeightTrendChart(
             entries: entries,
             bodyWeightUnit: bodyWeightUnit,
             targetWeightKg: targetWeightKg,
             windowDays: rangeDays,
-          ),
+          )),
         ],
       ),
     );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 
@@ -72,10 +73,12 @@ class AppCard extends StatelessWidget {
             ),
     );
     if (onTap == null) return tile;
-    return Material(
-      color: Colors.transparent,
-      borderRadius: radius,
-      child: InkWell(borderRadius: radius, onTap: onTap, child: tile),
+    return PressScale(
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        child: InkWell(borderRadius: radius, onTap: onTap, child: tile),
+      ),
     );
   }
 }

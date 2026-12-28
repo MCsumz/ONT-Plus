@@ -15,6 +15,7 @@ import 'package:opennutritracker/features/diary/diary_page.dart';
 import 'package:opennutritracker/core/presentation/widgets/home_appbar.dart';
 import 'package:opennutritracker/features/home/home_page.dart';
 import 'package:opennutritracker/core/presentation/widgets/main_appbar.dart';
+import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/features/profile/profile_page.dart';
 import 'package:opennutritracker/features/sync/presentation/home_sync_pull_to_sync.dart';
 import 'package:opennutritracker/features/trends/presentation/trends_page.dart';
@@ -347,21 +348,29 @@ class _NavItem extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (leading == null)
-                  Icon(selected ? selectedIcon : icon, color: color, size: 26)
-                else
-                  // A ring in the tab colour marks the picture as selected.
-                  Container(
-                    padding: const EdgeInsets.all(1.5),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: selected ? color : Colors.transparent,
-                        width: 1.5,
-                      ),
-                    ),
-                    child: leading,
-                  ),
+                // Pops a little when its tab is opened.
+                BounceOnIncrease(
+                  value: selected ? 1 : 0,
+                  peak: 1.18,
+                  child: leading == null
+                      ? Icon(
+                          selected ? selectedIcon : icon,
+                          color: color,
+                          size: 26,
+                        )
+                      // A ring in the tab colour marks the picture as selected.
+                      : Container(
+                          padding: const EdgeInsets.all(1.5),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: selected ? color : Colors.transparent,
+                              width: 1.5,
+                            ),
+                          ),
+                          child: leading,
+                        ),
+                ),
                 const SizedBox(height: 3),
                 Text(
                   label,

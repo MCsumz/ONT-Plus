@@ -17,6 +17,7 @@ import 'package:opennutritracker/features/home/domain/entity/shared_meal_payload
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/presentation/widgets/intake_card.dart';
+import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/diary_sort_type.dart';
 import 'package:opennutritracker/core/domain/entity/profile_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
@@ -475,6 +476,37 @@ void main() {
     expect(importedRecipe.ingredients.single.snapshotMeal.name, 'Test Meal');
     expect(importedRecipe.ingredients.single.convertedAmountG, 100);
     expect(importedRecipe.aggregatedNutrimentsPer100.energyKcal100, 200);
+  });
+
+  testWidgets('a logged food opens its row; another day is simply there',
+      (tester) async {
+    Widget list(DateTime day, List<IntakeEntity> logged) =>
+        _wrapWithMaterial(IntakeVerticalList(
+          day: day,
+          title: 'Breakfast',
+          listIcon: Icons.bakery_dining_outlined,
+          addMealType: AddMealType.breakfastType,
+          intakeList: logged,
+          usesImperialUnits: false,
+          showMealMacros: false,
+          onDeleteIntakeCallback: (_, _) {},
+        ));
+    double height() => tester.getSize(find.byType(RowEntrance).first).height;
+    final first = DateTime(2026, 1, 1);
+    final second = DateTime(2026, 1, 2);
+
+    await tester.pumpWidget(list(first, const []));
+    await tester.pumpWidget(list(first, intakes));
+    expect(height(), 0);
+    await tester.pumpAndSettle();
+    final open = height();
+    expect(open, greaterThan(0));
+
+    // The day is picked first and its food follows a moment later.
+    await tester.pumpWidget(list(first, const []));
+    await tester.pumpWidget(list(second, const []));
+    await tester.pumpWidget(list(second, intakes));
+    expect(height(), open);
   });
 
   testWidgets('passes macro sort to rows and drag feedback', (tester) async {

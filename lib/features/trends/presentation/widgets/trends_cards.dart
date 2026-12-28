@@ -8,6 +8,7 @@ import 'package:opennutritracker/core/domain/entity/body_weight_unit_entity.dart
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
+import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
@@ -74,16 +75,13 @@ class TrendsColors {
 }
 
 /// Eases a Trends card in, fading and rising a little, the first time it
-/// is shown in this run of the app; later builds (scrolling back, a new
-/// range) show it at once. The first few cards follow each other.
-class TrendsAppear extends StatefulWidget {
+/// is seen in this run of the app; later (scrolling back, a new range) it is
+/// there at once. The first few cards follow each other.
+class TrendsAppear extends StatelessWidget {
   final int order;
   final Widget child;
 
   const TrendsAppear({super.key, required this.order, required this.child});
-
-  /// The kinds of card already shown.
-  static final Set<Type> _shown = {};
 
   /// Wraps every card in [children] (not the spacers), in order.
   static List<Widget> wrapAll(List<Widget> children) {
@@ -98,66 +96,22 @@ class TrendsAppear extends StatefulWidget {
   }
 
   @override
-  State<TrendsAppear> createState() => _TrendsAppearState();
-}
-
-class _TrendsAppearState extends State<TrendsAppear>
-    with SingleTickerProviderStateMixin {
-  static const _length = Duration(milliseconds: 320);
-
-  /// The cards on the first screen start one after another.
-  static const _step = Duration(milliseconds: 50);
-
-  AnimationController? _controller;
-  Animation<double>? _curve;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_controller != null) return;
-    final type = widget.child.runtimeType;
-    if (TrendsAppear._shown.contains(type) ||
-        MediaQuery.disableAnimationsOf(context)) {
-      return;
-    }
-    TrendsAppear._shown.add(type);
-    final delay = _step * (widget.order < 5 ? widget.order : 0);
-    final total = _length + delay;
-    final controller = AnimationController(vsync: this, duration: total);
-    _controller = controller;
-    _curve = CurvedAnimation(
-      parent: controller,
-      curve: Interval(
-        delay.inMicroseconds / total.inMicroseconds,
-        1,
-        curve: Curves.easeOutCubic,
-      ),
-    );
-    controller.forward();
-  }
-
-  @override
-  void dispose() {
-    _controller?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final curve = _curve;
-    if (curve == null) return widget.child;
-    return FadeTransition(
-      opacity: curve,
+  Widget build(BuildContext context) => Reveal(
+    once: (group: 'trends-card', id: child.runtimeType),
+    // The cards on the first screen start one after another.
+    delay: const Duration(milliseconds: 50) * (order < 5 ? order : 0),
+    builder: (context, t) => FadeTransition(
+      opacity: t,
       alwaysIncludeSemantics: true,
       child: SlideTransition(
         position: Tween(
           begin: const Offset(0, 0.06),
           end: Offset.zero,
-        ).animate(curve),
-        child: widget.child,
+        ).animate(t),
+        child: child,
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// A card's title row: a tinted icon, the title and an optional value.
@@ -767,7 +721,7 @@ class TrendsCaloriesCard extends StatelessWidget {
             label: s.trendsCaloriesLabel,
             child: SizedBox(
               height: 150,
-              child: BarChart(
+              child: ChartReveal(id: 'calories', entrance: ChartEntrance.rise, child: BarChart(
                 BarChartData(
                   minY: 0,
                   maxY: maxY,
@@ -835,7 +789,7 @@ class TrendsCaloriesCard extends StatelessWidget {
                       ),
                   ],
                 ),
-              ),
+              )),
             ),
           ),
           if (summary.loggedDays > 0) ...[
@@ -915,7 +869,7 @@ class TrendsWeekdayCard extends StatelessWidget {
           const SizedBox(height: Dimens.spacing20),
           SizedBox(
             height: 130,
-            child: BarChart(
+            child: ChartReveal(id: 'weekdays', entrance: ChartEntrance.rise, child: BarChart(
               BarChartData(
                 minY: 0,
                 maxY: maxY,
@@ -982,7 +936,7 @@ class TrendsWeekdayCard extends StatelessWidget {
                     ),
                 ],
               ),
-            ),
+            )),
           ),
         ],
       ),
@@ -1015,7 +969,7 @@ class _Donut extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              PieChart(
+              ChartReveal(id: 'donut-$centreLabel', entrance: ChartEntrance.sweep, child: PieChart(
                 PieChartData(
                   startDegreeOffset: -90,
                   sectionsSpace: 2,
@@ -1031,7 +985,7 @@ class _Donut extends StatelessWidget {
                         ),
                   ],
                 ),
-              ),
+              )),
               Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1211,7 +1165,8 @@ class TrendsMacrosCard extends StatelessWidget {
             const SizedBox(height: 6),
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
+              child: RevealedBar(
+                id: 'macro-$label',
                 value: target <= 0 ? 0 : (intake / target).clamp(0.0, 1.0),
                 minHeight: 8,
                 backgroundColor: colors.track,
@@ -1458,7 +1413,8 @@ class TrendsTopFoodsCard extends StatelessWidget {
                   Expanded(
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(6),
-                      child: LinearProgressIndicator(
+                      child: RevealedBar(
+                        id: 'food-$i',
                         value: foods[i].count / most,
                         minHeight: 6,
                         backgroundColor: colors.track,
@@ -1589,7 +1545,8 @@ class TrendsNutrientsCard extends StatelessWidget {
             const SizedBox(height: 6),
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
+              child: RevealedBar(
+                id: 'nutrient-$label',
                 value: reference <= 0 ? 0 : (value / reference).clamp(0.0, 1.0),
                 minHeight: 8,
                 backgroundColor: colors.track,
@@ -1649,7 +1606,7 @@ class TrendsActivityCard extends StatelessWidget {
           const SizedBox(height: Dimens.spacing20),
           SizedBox(
             height: 110,
-            child: BarChart(
+            child: ChartReveal(id: 'activity', entrance: ChartEntrance.rise, child: BarChart(
               BarChartData(
                 minY: 0,
                 maxY: maxY,
@@ -1688,7 +1645,7 @@ class TrendsActivityCard extends StatelessWidget {
                     ),
                 ],
               ),
-            ),
+            )),
           ),
           const SizedBox(height: Dimens.spacing16),
           _statRow([

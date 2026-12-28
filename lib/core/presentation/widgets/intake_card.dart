@@ -10,6 +10,7 @@ import 'package:opennutritracker/core/utils/serving_label_localizer.dart';
 import 'package:opennutritracker/core/utils/image_decode_size.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
+import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/presentation/widgets/meal_value_unit_text.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
@@ -77,7 +78,7 @@ class IntakeCard extends StatelessWidget {
         horizontal: Dimens.spacing16,
         vertical: Dimens.spacing4,
       ),
-      child: Material(
+      child: PressScale(child: Material(
         color: Colors.transparent,
         child: InkWell(
           borderRadius: radius,
@@ -207,7 +208,7 @@ class IntakeCard extends StatelessWidget {
             ),
           ),
         ),
-      ),
+      )),
     );
   }
 

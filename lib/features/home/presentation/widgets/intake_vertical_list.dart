@@ -14,6 +14,7 @@ import 'package:opennutritracker/core/presentation/widgets/delete_all_dialog.dar
 import 'package:opennutritracker/core/presentation/widgets/delete_dialog.dart';
 import 'package:opennutritracker/core/presentation/widgets/drag_auto_scroller.dart';
 import 'package:opennutritracker/core/presentation/widgets/intake_card.dart';
+import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/presentation/widgets/placeholder_card.dart';
 import 'package:opennutritracker/core/presentation/widgets/share_qr_dialog.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
@@ -113,11 +114,23 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
   /// Rows swiped away and confirmed, hidden until the reload drops them.
   final Set<String> _swipedIds = {};
 
+  /// Rows that joined the meal with the last update, to be slid open.
+  Set<String> _joinedIds = const {};
+
+  /// The day changed and its entries are still to come: they are another
+  /// day's, not newly logged ones.
+  bool _awaitsDay = false;
+
   @override
   void didUpdateWidget(covariant IntakeVerticalList oldWidget) {
     super.didUpdateWidget(oldWidget);
     final listed = widget.intakeList.map((intake) => intake.id).toSet();
     _swipedIds.removeWhere((id) => !listed.contains(id));
+    final before = oldWidget.intakeList.map((intake) => intake.id).toSet();
+    if (!DateUtils.isSameDay(widget.day, oldWidget.day)) _awaitsDay = true;
+    final joined = listed.difference(before);
+    _joinedIds = _awaitsDay ? const {} : joined;
+    if (joined.isNotEmpty || listed.length != before.length) _awaitsDay = false;
   }
 
   double get totalKcal {
@@ -391,11 +404,15 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                 children: [
                   for (final intakeEntity in widget.intakeList)
                     if (!_swipedIds.contains(intakeEntity.id))
-                      _buildSwipeToDelete(
-                        context,
-                        palette,
-                        intakeEntity,
-                        _buildDraggableIntake(context, palette, intakeEntity),
+                      RowEntrance(
+                        key: ValueKey('row-${intakeEntity.id}'),
+                        animate: _joinedIds.contains(intakeEntity.id),
+                        child: _buildSwipeToDelete(
+                          context,
+                          palette,
+                          intakeEntity,
+                          _buildDraggableIntake(context, palette, intakeEntity),
+                        ),
                       ),
                   PlaceholderCard(
                     day: widget.day,

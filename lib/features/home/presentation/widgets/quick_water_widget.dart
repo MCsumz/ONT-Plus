@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
@@ -57,7 +58,14 @@ class QuickWaterWidget extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.water_drop_rounded, size: 18, color: palette.protein),
+                BounceOnIncrease(
+                  value: waterMlToday,
+                  child: Icon(
+                    Icons.water_drop_rounded,
+                    size: 18,
+                    color: palette.protein,
+                  ),
+                ),
                 const SizedBox(width: Dimens.spacing8),
                 Text(
                   label,

@@ -10,6 +10,7 @@ import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
+import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/dri_reference.dart';
@@ -827,7 +828,7 @@ class _NutrientRow extends StatelessWidget {
           const SizedBox(height: Dimens.spacing8),
           ClipRRect(
             borderRadius: BorderRadius.circular(8.0),
-            child: LinearProgressIndicator(
+            child: SmoothProgressBar(
               value: clamped,
               minHeight: 8.0,
               backgroundColor: palette.surfaceMuted,
