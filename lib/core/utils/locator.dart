@@ -300,7 +300,15 @@ Future<void> initLocator() async {
   // Singleton so a unit change in Settings can refresh the live Trends page
   // (it lives in the main IndexedStack and isn't recreated on tab switch).
   locator.registerLazySingleton<TrendsBloc>(
-    () => TrendsBloc(locator(), locator(), locator(), locator(), locator()),
+    () => TrendsBloc(
+      locator(),
+      locator(),
+      locator(),
+      locator(),
+      locator(),
+      getIntakeUsecase: locator(),
+      getUserActivityUsecase: locator(),
+    ),
   );
   locator.registerFactory<RecipeBuilderBloc>(
     () => RecipeBuilderBloc(locator(), locator()),

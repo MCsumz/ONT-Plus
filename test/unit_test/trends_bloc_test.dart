@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opennutritracker/core/domain/entity/app_theme_entity.dart';
 import 'package:opennutritracker/core/domain/entity/body_weight_unit_entity.dart';
+import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
+import 'package:opennutritracker/core/domain/entity/user_activity_entity.dart';
 import 'package:opennutritracker/core/domain/entity/config_entity.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_entity.dart';
@@ -10,7 +12,9 @@ import 'package:opennutritracker/core/domain/entity/user_weight_goal_entity.dart
 import 'package:opennutritracker/core/domain/entity/water_intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/weight_log_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_tracked_day_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/get_user_activity_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_water_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_weight_log_usecase.dart';
@@ -83,6 +87,8 @@ class _FakeGetUserUsecase implements GetUserUsecase {
 
 class _FakeGetConfigUsecase implements GetConfigUsecase {
   bool usesImperialUnits = false;
+  int dayStartOffsetHours = 0;
+  int dayStartOffsetMinutes = 0;
 
   @override
   Future<ConfigEntity> getConfig() async => ConfigEntity(
@@ -93,6 +99,8 @@ class _FakeGetConfigUsecase implements GetConfigUsecase {
         usesImperialUnits: usesImperialUnits,
         bodyWeightUnit:
             usesImperialUnits ? BodyWeightUnit.lb : BodyWeightUnit.kg,
+        dayStartOffsetHours: dayStartOffsetHours,
+        dayStartOffsetMinutes: dayStartOffsetMinutes,
       );
 
   @override
@@ -105,6 +113,45 @@ class _FakeGetWaterIntakeUsecase implements GetWaterIntakeUsecase {
 
   @override
   Future<List<WaterIntakeEntity>> getAllEntries() async => result;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      super.noSuchMethod(invocation);
+}
+
+/// Records the window and boundary the bloc asks for; returns nothing.
+class _FakeGetIntakeUsecase implements GetIntakeUsecase {
+  final calls = <(DateTime, DateTime, int, int)>[];
+
+  @override
+  Future<List<IntakeEntity>> getIntakesBetween(
+    DateTime firstDay,
+    DateTime lastDay, {
+    int dayStartOffsetHours = 0,
+    int dayStartOffsetMinutes = 0,
+  }) async {
+    calls.add((firstDay, lastDay, dayStartOffsetHours, dayStartOffsetMinutes));
+    return const [];
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      super.noSuchMethod(invocation);
+}
+
+class _FakeGetUserActivityUsecase implements GetUserActivityUsecase {
+  final calls = <(DateTime, DateTime, int, int)>[];
+
+  @override
+  Future<List<UserActivityEntity>> getUserActivitiesBetween(
+    DateTime firstDay,
+    DateTime lastDay, {
+    int dayStartOffsetHours = 0,
+    int dayStartOffsetMinutes = 0,
+  }) async {
+    calls.add((firstDay, lastDay, dayStartOffsetHours, dayStartOffsetMinutes));
+    return const [];
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>
@@ -278,6 +325,44 @@ void main() {
       trackedDay.throws = true;
       final emitted = await load(const LoadTrendsEvent());
       expect(emitted.map((s) => s.runtimeType), [TrendsLoading, TrendsFailed]);
+    });
+
+    test('loads the window\'s entries and activities by the day boundary, '
+        'and the body weight', () async {
+      final intakes = _FakeGetIntakeUsecase();
+      final activities = _FakeGetUserActivityUsecase();
+      config
+        ..dayStartOffsetHours = 4
+        ..dayStartOffsetMinutes = 30;
+      final full = TrendsBloc(
+        trackedDay,
+        weightLog,
+        user,
+        config,
+        water,
+        getIntakeUsecase: intakes,
+        getUserActivityUsecase: activities,
+      );
+      final emitted = <TrendsState>[];
+      final sub = full.stream.listen(emitted.add);
+      full.add(const LoadTrendsEvent(rangeDays: 30));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await sub.cancel();
+      await full.close();
+
+      final first = today.subtract(const Duration(days: 29));
+      expect(intakes.calls, [(first, today, 4, 30)]);
+      expect(activities.calls, [(first, today, 4, 30)]);
+      final loaded = emitted.last as TrendsLoaded;
+      expect(loaded.dayStartMinutes, 270);
+      expect(loaded.bodyWeightKg, 75);
+    });
+
+    test('without the entry loaders the new cards just stay empty', () async {
+      final emitted = await load(const LoadTrendsEvent());
+      final loaded = emitted.last as TrendsLoaded;
+      expect(loaded.intakes, isEmpty);
+      expect(loaded.activities, isEmpty);
     });
   });
 }

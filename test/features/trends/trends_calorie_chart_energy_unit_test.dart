@@ -73,7 +73,7 @@ TrendsLoaded _loadedToday() {
   );
 }
 
-Future<LineChart> _pumpCaloriesChart(
+Future<BarChart> _pumpCaloriesChart(
   WidgetTester tester, {
   required bool usesKilojoules,
 }) async {
@@ -93,16 +93,21 @@ Future<LineChart> _pumpCaloriesChart(
     ),
   );
   await tester.pump();
-  // The calorie card is the first line chart on the page.
-  return tester.widgetList<LineChart>(find.byType(LineChart)).first;
+  // The calorie card is the first bar chart on the page: a bar a day,
+  // today last.
+  return tester.widgetList<BarChart>(find.byType(BarChart)).first;
 }
 
-String _tooltipFor(LineChart chart, FlSpot spot) {
-  final bar = chart.data.lineBarsData.first;
-  final items = chart.data.lineTouchData.touchTooltipData.getTooltipItems([
-    LineBarSpot(bar, 0, spot),
-  ]);
-  return items.single!.text;
+/// The figure the tooltip shows under the date, for the last (today's) bar.
+String _tooltipFor(BarChart chart) {
+  final group = chart.data.barGroups.last;
+  final item = chart.data.barTouchData.touchTooltipData.getTooltipItem(
+    group,
+    group.x,
+    group.barRods.single,
+    0,
+  );
+  return item!.text.split('\n').last;
 }
 
 void main() {
@@ -116,10 +121,10 @@ void main() {
     tester,
   ) async {
     final chart = await _pumpCaloriesChart(tester, usesKilojoules: true);
-    final today = chart.data.lineBarsData.first.spots.last;
+    final today = chart.data.barGroups.last.barRods.single;
 
-    expect(today.y, closeTo(UnitCalc.kcalToKj(_trackedKcal), 0.001));
-    expect(_tooltipFor(chart, today), '4347');
+    expect(today.toY, closeTo(UnitCalc.kcalToKj(_trackedKcal), 0.001));
+    expect(_tooltipFor(chart), '4347');
     expect(
       chart.data.extraLinesData.horizontalLines.single.y,
       closeTo(UnitCalc.kcalToKj(_goalKcal), 0.001),
@@ -130,10 +135,10 @@ void main() {
     tester,
   ) async {
     final chart = await _pumpCaloriesChart(tester, usesKilojoules: false);
-    final today = chart.data.lineBarsData.first.spots.last;
+    final today = chart.data.barGroups.last.barRods.single;
 
-    expect(today.y, _trackedKcal);
-    expect(_tooltipFor(chart, today), '1039');
+    expect(today.toY, _trackedKcal);
+    expect(_tooltipFor(chart), '1039');
     expect(chart.data.extraLinesData.horizontalLines.single.y, _goalKcal);
   });
 }

@@ -1,14 +1,19 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:opennutritracker/core/domain/entity/body_weight_unit_entity.dart';
+import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
+import 'package:opennutritracker/core/domain/entity/user_activity_entity.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
 import 'package:opennutritracker/core/domain/entity/weight_log_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_tracked_day_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/get_user_activity_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_water_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_weight_log_usecase.dart';
 import 'package:opennutritracker/core/utils/calc/calendar_day_calc.dart';
+import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 
 part 'trends_event.dart';
 part 'trends_state.dart';
@@ -20,6 +25,10 @@ class TrendsBloc extends Bloc<TrendsEvent, TrendsState> {
   final GetConfigUsecase _getConfigUsecase;
   final GetWaterIntakeUsecase _getWaterIntakeUsecase;
 
+  /// For the meal, food and activity cards; without them those stay empty.
+  final GetIntakeUsecase? _getIntakeUsecase;
+  final GetUserActivityUsecase? _getUserActivityUsecase;
+
   /// The range of the last [LoadTrendsEvent], so a [RefreshTrendsEvent]
   /// keeps the chip the user picked. Null until the page first loads.
   int? _rangeDays;
@@ -29,8 +38,12 @@ class TrendsBloc extends Bloc<TrendsEvent, TrendsState> {
     this._getWeightLogUsecase,
     this._getUserUsecase,
     this._getConfigUsecase,
-    this._getWaterIntakeUsecase,
-  ) : super(const TrendsInitial()) {
+    this._getWaterIntakeUsecase, {
+    GetIntakeUsecase? getIntakeUsecase,
+    GetUserActivityUsecase? getUserActivityUsecase,
+  })  : _getIntakeUsecase = getIntakeUsecase,
+        _getUserActivityUsecase = getUserActivityUsecase,
+        super(const TrendsInitial()) {
     on<RefreshTrendsEvent>((event, emit) {
       final rangeDays = _rangeDays;
       if (rangeDays != null) add(LoadTrendsEvent(rangeDays: rangeDays));
@@ -107,6 +120,27 @@ class TrendsBloc extends Bloc<TrendsEvent, TrendsState> {
                 );
         }
 
+        final firstDay = DateTime(
+          today.year,
+          today.month,
+          today.day - (windowDays - 1),
+        );
+        final hours = config.dayStartOffsetHours;
+        final minutes = config.dayStartOffsetMinutes;
+        final intakes = await _getIntakeUsecase?.getIntakesBetween(
+          firstDay,
+          today,
+          dayStartOffsetHours: hours,
+          dayStartOffsetMinutes: minutes,
+        );
+        final activities =
+            await _getUserActivityUsecase?.getUserActivitiesBetween(
+          firstDay,
+          today,
+          dayStartOffsetHours: hours,
+          dayStartOffsetMinutes: minutes,
+        );
+
         emit(TrendsLoaded(
           rangeDays: event.rangeDays,
           windowDays: windowDays,
@@ -121,6 +155,10 @@ class TrendsBloc extends Bloc<TrendsEvent, TrendsState> {
             caloriesProfile: user.caloriesProfile,
           ),
           usesImperialFoodUnits: config.usesImperialFoodUnits,
+          intakes: intakes ?? const [],
+          activities: activities ?? const [],
+          bodyWeightKg: user.weightKG > 0 ? user.weightKG : null,
+          dayStartMinutes: DayBoundaryCalc.totalMinutesOf(hours, minutes),
         ));
       } catch (e) {
         emit(TrendsFailed(e.toString()));

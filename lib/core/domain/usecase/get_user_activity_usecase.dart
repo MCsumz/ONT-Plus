@@ -37,6 +37,33 @@ class GetUserActivityUsecase {
     );
   }
 
+  /// Every activity the Diary files under a day from [firstDay] to
+  /// [lastDay] (day labels, both included), for the Trends page.
+  Future<List<UserActivityEntity>> getUserActivitiesBetween(
+    DateTime firstDay,
+    DateTime lastDay, {
+    int dayStartOffsetHours = 0,
+    int dayStartOffsetMinutes = 0,
+  }) async {
+    final minutes = DayBoundaryCalc.totalMinutesOf(
+      dayStartOffsetHours,
+      dayStartOffsetMinutes,
+    );
+    final first = DateTime(firstDay.year, firstDay.month, firstDay.day);
+    final last = DateTime(lastDay.year, lastDay.month, lastDay.day);
+    return [
+      for (final activity
+          in await _userActivityRepository.getAllUserActivityDBO())
+        if (DayBoundaryCalc.dayLabelOf(
+              activity.date,
+              minutes,
+              clockReading: activity.externalId != null,
+            )
+            case final day when !day.isBefore(first) && !day.isAfter(last))
+          UserActivityEntity.fromUserActivityDBO(activity),
+    ];
+  }
+
   Future<List<UserActivityEntity>> getRecentUserActivity() {
     return _userActivityRepository.getRecentUserActivity();
   }

@@ -80,6 +80,10 @@ Everything from OpenNutriTracker 2.7.0, plus:
 - **Copy from another day** — every meal's ⋮ menu, on Home and in the Diary, opens any earlier day's entries
   (it starts on the day before): tick the ones you want and copy them into this meal or into the meals they were in,
   or tap **Copy whole day** to log that whole day again in one go.
+- **Tuned-up Trends** — a colourful summary with your streak, average and days on track; calories as bars
+  coloured by how each day went, a day-by-day map and your week's rhythm; donuts for the energy split and
+  for your meals, with your eating window; your favourite foods, fibre, sugar and salt a day, water and
+  activity; hints worked out from your own data, fun facts and a tip of the day.
 - **Made for ONT+** — Report error opens an issue here on GitHub, Rate stars this repository, and
   Share sends the ONT+ releases link.
 - **Smoother** — Home and the Diary update in place after you add, edit or delete something, without

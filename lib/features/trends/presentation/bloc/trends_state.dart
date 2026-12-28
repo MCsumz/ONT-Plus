@@ -28,6 +28,17 @@ class TrendsLoaded extends TrendsState {
   // #1306: water amounts follow the food unit preference (ml / fl oz).
   final bool usesImperialFoodUnits;
 
+  /// The entries and activities over the window, filed by day like the
+  /// Diary: for the meal, food, timing, nutrient and activity cards.
+  final List<IntakeEntity> intakes;
+  final List<UserActivityEntity> activities;
+
+  /// Current body weight, for protein per kilogram; null when unknown.
+  final double? bodyWeightKg;
+
+  /// The "Day starts at" boundary, in minutes after midnight.
+  final int dayStartMinutes;
+
   const TrendsLoaded({
     required this.rangeDays,
     required this.windowDays,
@@ -39,6 +50,10 @@ class TrendsLoaded extends TrendsState {
     required this.waterByDay,
     required this.waterGoalMl,
     this.usesImperialFoodUnits = false,
+    this.intakes = const [],
+    this.activities = const [],
+    this.bodyWeightKg,
+    this.dayStartMinutes = 0,
   });
 
   @override
@@ -53,6 +68,10 @@ class TrendsLoaded extends TrendsState {
         waterByDay,
         waterGoalMl,
         usesImperialFoodUnits,
+        intakes,
+        activities,
+        bodyWeightKg,
+        dayStartMinutes,
       ];
 }
 

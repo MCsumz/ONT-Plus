@@ -113,6 +113,28 @@ class GetIntakeUsecase {
   /// its old name, nutrition and servings kept being offered (#1276). A
   /// recipe that still exists is offered as it is now; a deleted one keeps
   /// its last snapshot, and the intakes themselves are never rewritten.
+  /// Every entry the Diary files under a day from [firstDay] to [lastDay]
+  /// (day labels, both included), for the Trends page.
+  Future<List<IntakeEntity>> getIntakesBetween(
+    DateTime firstDay,
+    DateTime lastDay, {
+    int dayStartOffsetHours = 0,
+    int dayStartOffsetMinutes = 0,
+  }) async {
+    final minutes = DayBoundaryCalc.totalMinutesOf(
+      dayStartOffsetHours,
+      dayStartOffsetMinutes,
+    );
+    final first = DateTime(firstDay.year, firstDay.month, firstDay.day);
+    final last = DateTime(lastDay.year, lastDay.month, lastDay.day);
+    return [
+      for (final intake in await _intakeRepository.getAllIntakesDBO())
+        if (DayBoundaryCalc.dayLabelOf(intake.dateTime, minutes) case final day
+            when !day.isBefore(first) && !day.isAfter(last))
+          IntakeEntity.fromIntakeDBO(intake),
+    ];
+  }
+
   Future<List<IntakeEntity>> getRecentIntake() async {
     final recent = await _intakeRepository.getRecentIntake();
     return recent.map((intake) {
