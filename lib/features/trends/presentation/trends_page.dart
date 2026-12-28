@@ -120,6 +120,7 @@ class _TrendsView extends StatelessWidget {
             const HomeSyncIndicator(),
             _RangeSelector(rangeDays: state.rangeDays),
             gap,
+            ...TrendsAppear.wrapAll([
             TrendsHeroCard(
               rangeDays: state.rangeDays,
               currentStreak: streak.current,
@@ -200,6 +201,7 @@ class _TrendsView extends StatelessWidget {
               bodyWeightUnit: state.bodyWeightUnit,
               today: today,
             ),
+            ]),
           ],
         );
       },

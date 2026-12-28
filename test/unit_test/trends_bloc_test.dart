@@ -364,5 +364,45 @@ void main() {
       expect(loaded.intakes, isEmpty);
       expect(loaded.activities, isEmpty);
     });
+
+    test('a quiet refresh keeps the figures shown, no loading flash',
+        () async {
+      await load(const LoadTrendsEvent(rangeDays: 30));
+      trackedDay.rangeCalls.clear();
+
+      final emitted = await load(const RefreshTrendsEvent(quiet: true));
+
+      // Same data, same state: nothing to rebuild.
+      expect(emitted, isEmpty);
+      expect(bloc.state, isA<TrendsLoaded>());
+      expect((bloc.state as TrendsLoaded).rangeDays, 30);
+      expect(trackedDay.rangeCalls, isNotEmpty);
+    });
+
+    test('a quiet refresh shows new entries straight away', () async {
+      await load(const LoadTrendsEvent());
+      trackedDay.result = [
+        TrackedDayEntity(
+          day: today,
+          calorieGoal: 2000,
+          caloriesTracked: 640,
+        ),
+      ];
+
+      final emitted = await load(const RefreshTrendsEvent(quiet: true));
+
+      expect(emitted.map((s) => s.runtimeType), [TrendsLoaded]);
+      expect((emitted.single as TrendsLoaded).days.single.caloriesTracked, 640);
+    });
+
+    test('a quiet refresh that fails leaves the figures shown', () async {
+      await load(const LoadTrendsEvent());
+      trackedDay.throws = true;
+
+      final emitted = await load(const RefreshTrendsEvent(quiet: true));
+
+      expect(emitted, isEmpty);
+      expect(bloc.state, isA<TrendsLoaded>());
+    });
   });
 }

@@ -73,6 +73,93 @@ class TrendsColors {
   };
 }
 
+/// Eases a Trends card in, fading and rising a little, the first time it
+/// is shown in this run of the app; later builds (scrolling back, a new
+/// range) show it at once. The first few cards follow each other.
+class TrendsAppear extends StatefulWidget {
+  final int order;
+  final Widget child;
+
+  const TrendsAppear({super.key, required this.order, required this.child});
+
+  /// The kinds of card already shown.
+  static final Set<Type> _shown = {};
+
+  /// Wraps every card in [children] (not the spacers), in order.
+  static List<Widget> wrapAll(List<Widget> children) {
+    var order = 0;
+    return [
+      for (final child in children)
+        if (child is SizedBox)
+          child
+        else
+          TrendsAppear(order: order++, child: child),
+    ];
+  }
+
+  @override
+  State<TrendsAppear> createState() => _TrendsAppearState();
+}
+
+class _TrendsAppearState extends State<TrendsAppear>
+    with SingleTickerProviderStateMixin {
+  static const _length = Duration(milliseconds: 320);
+
+  /// The cards on the first screen start one after another.
+  static const _step = Duration(milliseconds: 50);
+
+  AnimationController? _controller;
+  Animation<double>? _curve;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_controller != null) return;
+    final type = widget.child.runtimeType;
+    if (TrendsAppear._shown.contains(type) ||
+        MediaQuery.disableAnimationsOf(context)) {
+      return;
+    }
+    TrendsAppear._shown.add(type);
+    final delay = _step * (widget.order < 5 ? widget.order : 0);
+    final total = _length + delay;
+    final controller = AnimationController(vsync: this, duration: total);
+    _controller = controller;
+    _curve = CurvedAnimation(
+      parent: controller,
+      curve: Interval(
+        delay.inMicroseconds / total.inMicroseconds,
+        1,
+        curve: Curves.easeOutCubic,
+      ),
+    );
+    controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final curve = _curve;
+    if (curve == null) return widget.child;
+    return FadeTransition(
+      opacity: curve,
+      alwaysIncludeSemantics: true,
+      child: SlideTransition(
+        position: Tween(
+          begin: const Offset(0, 0.06),
+          end: Offset.zero,
+        ).animate(curve),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
 /// A card's title row: a tinted icon, the title and an optional value.
 class TrendsCardHeader extends StatelessWidget {
   final IconData icon;

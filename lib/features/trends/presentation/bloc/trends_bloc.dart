@@ -46,12 +46,15 @@ class TrendsBloc extends Bloc<TrendsEvent, TrendsState> {
         super(const TrendsInitial()) {
     on<RefreshTrendsEvent>((event, emit) {
       final rangeDays = _rangeDays;
-      if (rangeDays != null) add(LoadTrendsEvent(rangeDays: rangeDays));
+      if (rangeDays != null) {
+        add(LoadTrendsEvent(rangeDays: rangeDays, quiet: event.quiet));
+      }
     });
 
     on<LoadTrendsEvent>((event, emit) async {
       _rangeDays = event.rangeDays;
-      emit(const TrendsLoading());
+      final keepShown = event.quiet && state is TrendsLoaded;
+      if (!keepShown) emit(const TrendsLoading());
       try {
         final now = DateTime.now();
         final today = DateTime(now.year, now.month, now.day);
@@ -161,7 +164,8 @@ class TrendsBloc extends Bloc<TrendsEvent, TrendsState> {
           dayStartMinutes: DayBoundaryCalc.totalMinutesOf(hours, minutes),
         ));
       } catch (e) {
-        emit(TrendsFailed(e.toString()));
+        // A quiet refresh that fails leaves the figures already shown.
+        if (!keepShown) emit(TrendsFailed(e.toString()));
       }
     });
   }

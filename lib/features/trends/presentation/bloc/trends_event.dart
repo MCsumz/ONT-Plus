@@ -12,10 +12,14 @@ class LoadTrendsEvent extends TrendsEvent {
   /// on-track streak is always the most recent 7 days within the window.
   final int rangeDays;
 
-  const LoadTrendsEvent({this.rangeDays = 7});
+  /// Keeps what is shown, no spinner, until the new figures are in; for a
+  /// refresh the user did not ask for.
+  final bool quiet;
+
+  const LoadTrendsEvent({this.rangeDays = 7, this.quiet = false});
 
   @override
-  List<Object?> get props => [rangeDays];
+  List<Object?> get props => [rangeDays, quiet];
 }
 
 /// Reloads with the range of the last [LoadTrendsEvent]. For callers outside
@@ -23,5 +27,12 @@ class LoadTrendsEvent extends TrendsEvent {
 /// weight entry. Does nothing before the page's first load, which reads
 /// fresh data anyway.
 class RefreshTrendsEvent extends TrendsEvent {
-  const RefreshTrendsEvent();
+  /// See [LoadTrendsEvent.quiet]: opening the Trends tab refreshes quietly,
+  /// so entries logged meanwhile show without a loading flash.
+  final bool quiet;
+
+  const RefreshTrendsEvent({this.quiet = false});
+
+  @override
+  List<Object?> get props => [quiet];
 }

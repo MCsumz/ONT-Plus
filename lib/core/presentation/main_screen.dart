@@ -6,6 +6,7 @@ import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/utils/health_rationale_service.dart';
 import 'package:opennutritracker/core/presentation/widgets/active_profile_builder.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/features/trends/presentation/bloc/trends_bloc.dart';
 import 'package:opennutritracker/features/profile/presentation/widgets/profile_avatar.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
 import 'package:opennutritracker/core/utils/meal_type_suggester.dart';
@@ -26,8 +27,12 @@ class MainScreen extends StatefulWidget {
   State<MainScreen> createState() => _MainScreenState();
 }
 
-class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
+class _MainScreenState extends State<MainScreen>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   int _selectedPageIndex = 0;
+
+  /// Where [TrendsPage] sits in [_bodyPages].
+  static const _trendsPageIndex = 2;
   bool _isDemoData = false;
 
   /// Guards against two lifecycle events asking the platform at once. The
@@ -37,6 +42,20 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
   late List<Widget> _bodyPages;
   late List<PreferredSizeWidget> _appbarPages;
+
+  /// Plays when a tab is picked: its page fades in and rises a little. The
+  /// pages stay mounted in the IndexedStack, so nothing reloads for it.
+  late final AnimationController _tabIn = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 240),
+    value: 1,
+  );
+  late final Animation<double> _tabFade =
+      CurvedAnimation(parent: _tabIn, curve: Curves.easeOutCubic);
+  late final Animation<Offset> _tabRise = Tween(
+    begin: const Offset(0, 0.015),
+    end: Offset.zero,
+  ).animate(_tabFade);
 
   @override
   void initState() {
@@ -48,6 +67,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _tabIn.dispose();
     super.dispose();
   }
 
@@ -131,9 +151,16 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
           if (_isDemoData) const DemoModeBanner(),
           Expanded(
             child: HomeSyncPullToSync(
-              child: IndexedStack(
-                index: _selectedPageIndex,
-                children: _bodyPages,
+              child: FadeTransition(
+                opacity: _tabFade,
+                alwaysIncludeSemantics: true,
+                child: SlideTransition(
+                  position: _tabRise,
+                  child: IndexedStack(
+                    index: _selectedPageIndex,
+                    children: _bodyPages,
+                  ),
+                ),
               ),
             ),
           ),
@@ -215,6 +242,16 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   }
 
   void _setPage(int selectedIndex) {
+    // Trends lives in the IndexedStack and loads once, so entries logged
+    // since would be missing; opening the tab refreshes it quietly.
+    if (selectedIndex == _trendsPageIndex &&
+        _selectedPageIndex != _trendsPageIndex) {
+      locator<TrendsBloc>().add(const RefreshTrendsEvent(quiet: true));
+    }
+    if (selectedIndex != _selectedPageIndex &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      _tabIn.forward(from: 0);
+    }
     setState(() {
       _selectedPageIndex = selectedIndex;
     });

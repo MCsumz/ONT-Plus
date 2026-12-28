@@ -121,8 +121,8 @@ class _DiaryTableCalendarState extends State<DiaryTableCalendar> {
           // constraint squeezes its child rather than overflowing (#766).
           daysOfWeekHeight: _weekdayRowHeight(context, weekdayStyle),
           // Taller than the package's 52 so each logged day has room for its
-          // net +/- value under the date.
-          rowHeight: 60,
+          // net +/- value under the date, clear of the day's circle.
+          rowHeight: 66,
           focusedDay: widget.focusedDate,
           // The package marks DateTime.now() as today unless told
           // otherwise; the Diary's today is the logical day (#1360).
@@ -135,6 +135,9 @@ class _DiaryTableCalendarState extends State<DiaryTableCalendar> {
           },
           calendarStyle: CalendarStyle(
             markersMaxCount: 1,
+            // Circles sit in the upper part of the row, the net value in
+            // the band the bottom margin leaves under them.
+            cellMargin: _cellMargin,
             defaultTextStyle: textTheme.bodyMedium?.copyWith(color: palette.textStrong) ?? const TextStyle(),
             weekendTextStyle: textTheme.bodyMedium?.copyWith(color: palette.textStrong) ?? const TextStyle(),
             outsideTextStyle: textTheme.bodyMedium?.copyWith(color: palette.textMuted) ?? const TextStyle(),
@@ -195,6 +198,10 @@ class _DiaryTableCalendarState extends State<DiaryTableCalendar> {
   }
 }
 
+/// Room around every day's circle: the bottom keeps the net value clear
+/// of it.
+const _cellMargin = EdgeInsets.fromLTRB(6, 3, 6, 19);
+
 /// Whether the day went over its goal, as the net value under it shows it:
 /// rounded in the energy unit, so "−0" never appears red.
 bool isOverGoal(BuildContext context, TrackedDayEntity day) =>
@@ -238,15 +245,24 @@ class _RatedDayCell extends StatelessWidget {
             : null;
     return LayoutBuilder(
       builder: (context, constraints) {
-        // The package's cells leave 6 px around the circle; the row is 60
-        // tall so the net value fits under it.
-        final side = (constraints.maxWidth < constraints.maxHeight
-                ? constraints.maxWidth
-                : constraints.maxHeight) -
-            12;
-        final size = side.clamp(20.0, 40.0);
-        return Center(
-          child: Container(
+        // The same room around the circle as the package's own cells, so
+        // logged and empty days line up.
+        final width = constraints.maxWidth - _cellMargin.horizontal;
+        final height = constraints.maxHeight - _cellMargin.vertical;
+        final size = (width < height ? width : height).clamp(20.0, 40.0);
+        final still = MediaQuery.disableAnimationsOf(context);
+        return Container(
+          padding: _cellMargin,
+          alignment: Alignment.center,
+          // Pops in gently when the month shows; a rebuild does not replay
+          // it, only a new month's cells do.
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: still ? 1 : 0.82, end: 1),
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutBack,
+            builder: (context, scale, child) =>
+                Transform.scale(scale: scale, child: child),
+            child: Container(
             key: ValueKey('rated-day-${day.year}-${day.month}-${day.day}'),
             width: size,
             height: size,
@@ -257,7 +273,11 @@ class _RatedDayCell extends StatelessWidget {
                     shape: BoxShape.circle,
                     border: Border.all(color: ring, width: 2.5),
                   ),
-            child: Container(
+            // Slides between green and red when the day's total changes.
+            child: AnimatedContainer(
+              duration:
+                  still ? Duration.zero : const Duration(milliseconds: 260),
+              curve: Curves.easeOut,
               decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
               alignment: Alignment.center,
               child: Text(
@@ -271,6 +291,7 @@ class _RatedDayCell extends StatelessWidget {
                     ),
               ),
             ),
+          ),
           ),
         );
       },
@@ -292,18 +313,23 @@ class _NetKcalMarker extends StatelessWidget {
       trackedDay.calorieGoal - trackedDay.caloriesTracked,
     );
     final isOver = net < 0;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    // Lighter than the fills on a dark card, so the small figure reads.
+    final color = dark
+        ? (isOver ? const Color(0xFFFF8A8A) : const Color(0xFF6EE7A0))
+        : ratedDayColor(context, isOver: isOver);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
+      padding: const EdgeInsets.only(bottom: 3),
       child: FittedBox(
         fit: BoxFit.scaleDown,
         child: Text(
           '${isOver ? '\u2212' : '+'}${net.abs()}',
           maxLines: 1,
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                fontSize: 9.5,
+                fontSize: 10.5,
                 height: 1.0,
-                fontWeight: FontWeight.w700,
-                color: ratedDayColor(context, isOver: isOver),
+                fontWeight: FontWeight.w800,
+                color: color,
               ),
         ),
       ),

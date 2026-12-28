@@ -84,7 +84,10 @@ Everything from OpenNutriTracker 2.7.0, plus:
 - **Tuned-up Trends** — a colourful summary with your streak, average and days on track; calories as bars
   coloured by how each day went, a day-by-day map and your week's rhythm; donuts for the energy split and
   for your meals, with your eating window; your favourite foods, fibre, sugar and salt a day, water and
-  activity; hints worked out from your own data, fun facts and a tip of the day.
+  activity; hints worked out from your own data, fun facts and a tip of the day. Trends refreshes
+  each time you open it, so what you just logged is already in.
+- **Smooth touches** — tabs fade in as you switch, Trends cards ease in, and the calendar's days pop in
+  and slide between green and red. All of it stays still when the phone's *Remove animations* setting is on.
 - **Made for ONT+** — Report error opens an issue here on GitHub, Rate stars this repository, and
   Share sends the ONT+ releases link.
 - **Smoother** — Home and the Diary update in place after you add, edit or delete something, without
