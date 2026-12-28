@@ -159,6 +159,22 @@ class _DiaryTableCalendarState extends State<DiaryTableCalendar> {
           ),
           selectedDayPredicate: (day) => isSameDay(widget.selectedDate, day),
           calendarBuilders: CalendarBuilders(
+            // A logged day is filled green or red by its calories, so a
+            // month reads at a glance; other days keep the package's cells.
+            prioritizedBuilder: (context, date, focusedDay) {
+              final key = date.toParsedDay();
+              final trackedDay = widget.trackedDaysMap[key];
+              if (trackedDay == null || !widget.daysWithEntries.contains(key)) {
+                return null;
+              }
+              return _RatedDayCell(
+                day: date,
+                isOver: isOverGoal(context, trackedDay),
+                isToday: isSameDay(date, widget.currentDate),
+                isSelected: isSameDay(date, widget.selectedDate),
+                isOutside: date.month != focusedDay.month,
+              );
+            },
             markerBuilder: (context, date, events) {
               final key = date.toParsedDay();
               final trackedDay = widget.trackedDaysMap[key];
@@ -179,6 +195,89 @@ class _DiaryTableCalendarState extends State<DiaryTableCalendar> {
   }
 }
 
+/// Whether the day went over its goal, as the net value under it shows it:
+/// rounded in the energy unit, so "−0" never appears red.
+bool isOverGoal(BuildContext context, TrackedDayEntity day) =>
+    EnergyDisplay.displayValue(context, day.calorieGoal - day.caloriesTracked) <
+    0;
+
+/// Green for a logged day at or under its goal, red for one over it.
+Color ratedDayColor(BuildContext context, {required bool isOver}) {
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  if (isOver) return dark ? const Color(0xFFEF4444) : const Color(0xFFDC2626);
+  return dark ? const Color(0xFF22C55E) : const Color(0xFF16A34A);
+}
+
+/// A logged day's date in a filled circle of [ratedDayColor]. The selected
+/// day gets a ring in the text colour around it, today one in the accent.
+class _RatedDayCell extends StatelessWidget {
+  final DateTime day;
+  final bool isOver;
+  final bool isToday;
+  final bool isSelected;
+  final bool isOutside;
+
+  const _RatedDayCell({
+    required this.day,
+    required this.isOver,
+    required this.isToday,
+    required this.isSelected,
+    required this.isOutside,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = isDark ? AppPalette.dark : AppPalette.light;
+    final fill = ratedDayColor(context, isOver: isOver)
+        .withValues(alpha: isOutside ? 0.45 : 1);
+    final ring = isSelected
+        ? palette.textStrong
+        : isToday
+            ? Theme.of(context).colorScheme.primary
+            : null;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // The package's cells leave 6 px around the circle; the row is 60
+        // tall so the net value fits under it.
+        final side = (constraints.maxWidth < constraints.maxHeight
+                ? constraints.maxWidth
+                : constraints.maxHeight) -
+            12;
+        final size = side.clamp(20.0, 40.0);
+        return Center(
+          child: Container(
+            key: ValueKey('rated-day-${day.year}-${day.month}-${day.day}'),
+            width: size,
+            height: size,
+            padding: EdgeInsets.all(ring == null ? 0 : 2.5),
+            decoration: ring == null
+                ? null
+                : BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: ring, width: 2.5),
+                  ),
+            child: Container(
+              decoration: BoxDecoration(color: fill, shape: BoxShape.circle),
+              alignment: Alignment.center,
+              child: Text(
+                '${day.day}',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      // The same on green and red: white on the deeper
+                      // light-theme fills, dark on the brighter dark ones.
+                      color: (isDark ? const Color(0xFF111111) : Colors.white)
+                          .withValues(alpha: isOutside ? 0.7 : 1),
+                    ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// The day's net balance under its date: "+350" still left under the goal,
 /// "\u2212200" over it. The goal already includes that day's activities.
 class _NetKcalMarker extends StatelessWidget {
@@ -188,7 +287,6 @@ class _NetKcalMarker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final net = EnergyDisplay.displayValue(
       context,
       trackedDay.calorieGoal - trackedDay.caloriesTracked,
@@ -205,7 +303,7 @@ class _NetKcalMarker extends StatelessWidget {
                 fontSize: 9.5,
                 height: 1.0,
                 fontWeight: FontWeight.w700,
-                color: isOver ? colorScheme.error : colorScheme.primary,
+                color: ratedDayColor(context, isOver: isOver),
               ),
         ),
       ),

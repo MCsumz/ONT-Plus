@@ -176,4 +176,66 @@ void main() {
 
     expect(markers, findsNothing);
   });
+
+  // The logged days are filled by their calories so a month reads at a
+  // glance: green at or under the goal, red over it.
+  Color? fillOf(WidgetTester tester, int date) {
+    final cell = find.byKey(ValueKey('rated-day-2026-8-$date'));
+    if (cell.evaluate().isEmpty) return null;
+    final inner = tester
+        .widgetList<Container>(
+          find.descendant(of: cell, matching: find.byType(Container)),
+        )
+        .map((c) => c.decoration)
+        .whereType<BoxDecoration>()
+        .firstWhere((d) => d.color != null);
+    return inner.color;
+  }
+
+  testWidgets('logged days are filled green under and red over the goal',
+      (tester) async {
+    await tester.pumpWidget(_app(
+      trackedDaysMap: {
+        '2026-08-19': row(19, 2000), // exactly the goal
+        '2026-08-20': row(20, 1800),
+        '2026-08-21': row(21, 2300),
+        '2026-08-22': row(22, 900),
+      },
+      daysWithEntries: {'2026-08-19', '2026-08-20', '2026-08-21'},
+    ));
+    await tester.pumpAndSettle();
+
+    const green = Color(0xFF16A34A);
+    const red = Color(0xFFDC2626);
+    expect(fillOf(tester, 19), green);
+    expect(fillOf(tester, 20), green);
+    expect(fillOf(tester, 21), red);
+    // A row with no entries is not filled, nor a day with no row.
+    expect(fillOf(tester, 22), isNull);
+    expect(fillOf(tester, 23), isNull);
+    // The net value under the day matches its fill.
+    final over = tester.widget<Text>(find.text('\u2212300'));
+    expect(over.style?.color, red);
+    final under = tester.widget<Text>(find.text('+200'));
+    expect(under.style?.color, green);
+  });
+
+  testWidgets('a logged today and the selected day keep a ring', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(
+      trackedDaysMap: {'2026-08-24': row(24, 2500)},
+      daysWithEntries: {'2026-08-24'},
+    ));
+    await tester.pumpAndSettle();
+
+    final cell = tester.widget<Container>(
+      find.byKey(const ValueKey('rated-day-2026-8-24')),
+    );
+    final ring = cell.decoration as BoxDecoration;
+    expect(ring.border, isNotNull);
+    expect(fillOf(tester, 24), const Color(0xFFDC2626));
+    expect(find.text('24'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

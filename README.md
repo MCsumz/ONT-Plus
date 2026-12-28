@@ -72,7 +72,8 @@ Everything from OpenNutriTracker 2.7.0, plus:
   The target section lights up, and the page scrolls while you hold the food near the top or bottom.
   Or use **Move to…** in the food's ⋮ menu. Only the meal changes; the day's totals stay as they are.
 - **Net kcal at a glance** — each Diary day shows how much is left (**+**) or over (**−**) the goal,
-  with *eaten · burned · goal* underneath. The calendar shows that number under every logged day.
+  with *eaten · burned · goal* underneath. The calendar fills every logged day green (at or under the goal)
+  or red (over it) and shows that number underneath.
 - **Full-screen edit** — tap a logged food to open the same detail screen as when you added it,
   pre-filled with what you logged: live calories, macros and nutrients, unit, a meal picker and
   **Save changes**. The day's totals adjust by the difference.
