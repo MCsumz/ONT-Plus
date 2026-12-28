@@ -77,6 +77,9 @@ Everything from OpenNutriTracker 2.7.0, plus:
   pre-filled with what you logged: live calories, macros and nutrients, unit, a meal picker and
   **Save changes**. The day's totals adjust by the difference.
 - In the Diary, **Copy to today** for past days now lives in each food's ⋮ menu, so long-press is free for dragging.
+- **Copy from another day** — every meal's ⋮ menu, on Home and in the Diary, opens any earlier day's entries
+  (it starts on the day before): tick the ones you want and copy them into this meal or into the meals they were in,
+  or tap **Copy whole day** to log that whole day again in one go.
 - **Made for ONT+** — Report error opens an issue here on GitHub, Rate stars this repository, and
   Share sends the ONT+ releases link.
 - **Smoother** — Home and the Diary update in place after you add, edit or delete something, without

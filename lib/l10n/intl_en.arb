@@ -1676,6 +1676,27 @@
   "homeDayToday": "Today",
   "@homeDayToday": { "description": "Home date bar: the day shown is today." },
   "homeDayYesterday": "Yesterday",
+  "copyFromDayLabel": "Copy from another day",
+  "@copyFromDayLabel": { "description": "A meal's ⋮ menu: log entries of another day again here." },
+  "copyFromDayTitle": "Copy into {meal}",
+  "@copyFromDayTitle": {
+    "placeholders": { "meal": { "type": "String" } }
+  },
+  "copyFromDayEmpty": "Nothing logged on this day.",
+  "copyFromDayIntoMeal": "Into {meal}",
+  "@copyFromDayIntoMeal": {
+    "placeholders": { "meal": { "type": "String" } }
+  },
+  "copyFromDayIntoOwnMeals": "Same meals as then",
+  "copyFromDayWholeDay": "Copy whole day",
+  "copyFromDayCopySelected": "{count, plural, =0{Copy} =1{Copy 1 entry} other{Copy {count} entries}}",
+  "@copyFromDayCopySelected": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "copyFromDayDone": "{count, plural, =1{1 entry copied} other{{count} entries copied}}",
+  "@copyFromDayDone": {
+    "placeholders": { "count": { "type": "int" } }
+  },
   "homeDayTomorrow": "Tomorrow",
   "homePreviousDayLabel": "Previous day",
   "@homePreviousDayLabel": { "description": "Tooltip and screen reader label of the Home date bar's back arrow." },

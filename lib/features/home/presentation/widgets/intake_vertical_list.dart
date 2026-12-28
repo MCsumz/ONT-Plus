@@ -1,3 +1,5 @@
+import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
+import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/features/meal_detail/meal_detail_screen.dart';
@@ -25,6 +27,7 @@ import 'package:opennutritracker/features/add_meal/presentation/add_meal_type.da
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/diary_sort_type.dart';
 import 'package:opennutritracker/features/home/domain/entity/shared_meal_payload.dart';
+import 'package:opennutritracker/features/home/presentation/widgets/copy_from_day_sheet.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
 import 'package:opennutritracker/features/home/presentation/screens/import_meal_scanner_screen.dart';
 import 'package:opennutritracker/features/home/presentation/widgets/shared_meal_import_dialogs.dart';
@@ -264,6 +267,8 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                               }
                             }
                             break;
+                          case VerticalListPopupMenuSelections.onCopyFromDay:
+                            await _copyFromDay(context);
                           case VerticalListPopupMenuSelections.onDelete:
                             final shouldDeleteIntakes = await showDialog<bool>(
                               context: context,
@@ -326,6 +331,13 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
                             value: VerticalListPopupMenuSelections.onCopy,
                             child: Text(S.of(context).dialogCopyLabel),
                           ),
+                        PopupMenuItem<VerticalListPopupMenuSelections>(
+                          value: VerticalListPopupMenuSelections.onCopyFromDay,
+                          child: Semantics(
+                            identifier: 'intake-copy-from-day',
+                            child: Text(S.of(context).copyFromDayLabel),
+                          ),
+                        ),
                         if (totalKcal > 0)
                           PopupMenuItem<VerticalListPopupMenuSelections>(
                             value: VerticalListPopupMenuSelections.onDelete,
@@ -642,6 +654,38 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
         ],
       ),
     );
+  }
+
+  /// ⋮ → Copy from another day: the entries picked are logged again on
+  /// the day this section shows, which stays the day it was opened on
+  /// should the Diary move on meanwhile (#1360).
+  Future<void> _copyFromDay(BuildContext context) async {
+    final day = widget.day;
+    final copies = await CopyFromDaySheet.show(
+      context,
+      targetDay: day,
+      mealType: widget.addMealType,
+      usesImperialUnits: widget.usesImperialUnits,
+    );
+    if (copies.isEmpty || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final done = S.of(context).copyFromDayDone(copies.length);
+    final mealDetail = locator<MealDetailBloc>();
+    for (final copy in copies) {
+      if (!context.mounted) return;
+      await mealDetail.addIntake(
+        context,
+        copy.intake.unit,
+        copy.intake.amount.toString(),
+        copy.type,
+        copy.intake.meal,
+        day,
+      );
+    }
+    locator<HomeBloc>().add(const LoadItemsEvent());
+    locator<DiaryBloc>().add(const LoadDiaryYearEvent());
+    locator<CalendarDayBloc>().add(RefreshCalendarDayEvent());
+    messenger.showSnackBar(SnackBar(content: Text(done)));
   }
 
   void _onPlaceholderCardTapped(BuildContext context) {
