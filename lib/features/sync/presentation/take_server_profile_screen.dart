@@ -7,6 +7,7 @@ import 'package:opennutritracker/core/domain/entity/profile_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/delete_profile_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/switch_profile_usecase.dart';
+import 'package:opennutritracker/core/presentation/main_screen.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
@@ -85,7 +86,12 @@ class _TakeServerProfileScreenState extends State<TakeServerProfileScreen> {
     unawaited(
       Navigator.of(
         context,
-      ).pushNamedAndRemoveUntil(NavigationOptions.mainRoute, (_) => false),
+      ).pushNamedAndRemoveUntil(
+        NavigationOptions.mainRoute,
+        (_) => false,
+        // Picked in the switcher; a new phone starts on Home.
+        arguments: widget.profile == null ? null : MainScreen.youTab,
+      ),
     );
   }
 

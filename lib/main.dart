@@ -409,6 +409,10 @@ class _OpenNutriTrackerAppState extends State<OpenNutriTrackerApp>
           KeyboardDismisser(child: child ?? const SizedBox.shrink()),
       navigatorObservers: [FrameWatch.instance],
       initialRoute: NavigationOptions.splashRoute,
+      onGenerateRoute: (settings) =>
+          settings.name == NavigationOptions.mainRoute
+          ? MainScreen.route(settings)
+          : null,
       routes: {
         NavigationOptions.splashRoute: (context) =>
             SplashScreen(
@@ -419,7 +423,6 @@ class _OpenNutriTrackerAppState extends State<OpenNutriTrackerApp>
                   !widget.userInitialized &&
                   locator<GetProfilesUsecase>().getProfiles().length > 1,
             ),
-        NavigationOptions.mainRoute: (context) => const MainScreen(),
         NavigationOptions.onboardingRoute: (context) =>
             const OnboardingScreen(),
         NavigationOptions.settingsRoute: (context) => const SettingsScreen(),

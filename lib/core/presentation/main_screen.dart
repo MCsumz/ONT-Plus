@@ -20,6 +20,7 @@ import 'package:opennutritracker/features/diary/diary_page.dart';
 import 'package:opennutritracker/core/presentation/widgets/home_appbar.dart';
 import 'package:opennutritracker/features/home/home_page.dart';
 import 'package:opennutritracker/core/presentation/widgets/main_appbar.dart';
+import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/presentation/widgets/glass_nav_bar.dart';
 import 'package:opennutritracker/core/presentation/widgets/sliding_tabs.dart';
 import 'package:opennutritracker/features/profile/profile_page.dart';
@@ -30,17 +31,44 @@ import 'package:opennutritracker/features/updates/presentation/app_update_sheet.
 import 'package:opennutritracker/generated/l10n.dart';
 
 class MainScreen extends StatefulWidget {
-  const MainScreen({super.key});
+  /// The tab with the profile, its settings and the switcher.
+  static const youTab = 3;
+
+  /// Which tab it opens on; Home unless said otherwise.
+  final int initialTab;
+
+  const MainScreen({super.key, this.initialTab = 0});
+
+  /// The main route, opened on the tab its arguments name. That comes in
+  /// place of the same page, for another profile, so it only fades over.
+  static Route<void> route(RouteSettings settings) {
+    final tab = settings.arguments;
+    if (tab is! int) {
+      return MaterialPageRoute(
+        settings: settings,
+        builder: (_) => const MainScreen(),
+      );
+    }
+    return PageRouteBuilder(
+      settings: settings,
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (_, _, _) => MainScreen(initialTab: tab),
+      transitionsBuilder: (context, animation, _, child) => motionOff(context)
+          ? child
+          : FadeTransition(opacity: animation, child: child),
+    );
+  }
 
   @override
   State<MainScreen> createState() => _MainScreenState();
 }
 
 class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
-  int _selectedPageIndex = 0;
+  late int _selectedPageIndex = widget.initialTab;
 
   /// Where [TrendsPage] sits in [_bodyPages].
   static const _trendsPageIndex = 2;
+  static const _tabNames = ['Home', 'Diary', 'Trends', 'You'];
   bool _isDemoData = false;
 
   /// Lets the pages move with the lens of the bar.
@@ -59,6 +87,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    FrameWatch.instance.tab = _tabNames[_selectedPageIndex];
     _loadConfigDrivenUi();
   }
 
@@ -268,7 +297,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       locator<TrendsBloc>().add(const RefreshTrendsEvent(quiet: true));
     }
     if (selectedIndex != _selectedPageIndex) Haptics.tick();
-    FrameWatch.instance.tab = const ['Home', 'Diary', 'Trends', 'You'][selectedIndex];
+    FrameWatch.instance.tab = _tabNames[selectedIndex];
     setState(() {
       _selectedPageIndex = selectedIndex;
     });

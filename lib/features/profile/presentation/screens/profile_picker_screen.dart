@@ -26,7 +26,11 @@ class _ProfilePickerScreenState extends State<ProfilePickerScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await locator<ProfileSwitchCoordinator>().switchTo(context, profile);
+      await locator<ProfileSwitchCoordinator>().switchTo(
+        context,
+        profile,
+        toHome: true,
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }

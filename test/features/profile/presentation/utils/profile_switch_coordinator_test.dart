@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opennutritracker/core/presentation/main_screen.dart';
 import 'package:opennutritracker/core/data/repository/user_repository.dart';
 import 'package:opennutritracker/core/domain/entity/profile_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
@@ -149,5 +150,36 @@ void main() {
     await coordinator.switchTo(context, fresh);
 
     expect(store.clears, 1);
+  });
+
+  testWidgets('the main page opens on the tab it is asked for', (tester) async {
+    late BuildContext context;
+    await tester.pumpWidget(
+      Builder(
+        builder: (ctx) {
+          context = ctx;
+          return const SizedBox();
+        },
+      ),
+    );
+    MainScreen pageOf(Object? tab) {
+      final route = MainScreen.route(
+        RouteSettings(name: NavigationOptions.mainRoute, arguments: tab),
+      );
+      // What the logging screens go back to.
+      expect(route.settings.name, NavigationOptions.mainRoute);
+      return switch (route) {
+        MaterialPageRoute<void>() => route.builder(context) as MainScreen,
+        PageRouteBuilder<void>() => route.pageBuilder(
+          context,
+          kAlwaysCompleteAnimation,
+          kAlwaysDismissedAnimation,
+        ) as MainScreen,
+        _ => fail('an unknown route'),
+      };
+    }
+
+    expect(pageOf(null).initialTab, 0);
+    expect(pageOf(MainScreen.youTab).initialTab, 3);
   });
 }

@@ -5,6 +5,7 @@ import 'package:opennutritracker/core/data/repository/user_repository.dart';
 import 'package:opennutritracker/core/domain/entity/profile_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/switch_profile_usecase.dart';
+import 'package:opennutritracker/core/presentation/main_screen.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
 import 'package:opennutritracker/core/utils/widget/calorie_widget_writer.dart';
@@ -39,7 +40,14 @@ class ProfileSwitchCoordinator {
     CalorieWidgetStore? calorieWidgetStore,
   }) : _calorieWidgetStore = calorieWidgetStore ?? HomeWidgetCalorieStore();
 
-  Future<void> switchTo(BuildContext context, ProfileEntity profile) async {
+  /// Ends on the profile tab, where profiles are switched, or with [toHome]
+  /// on Home. The page is a new one either way: the tabs keep more of the
+  /// outgoing profile than the BLoCs do.
+  Future<void> switchTo(
+    BuildContext context,
+    ProfileEntity profile, {
+    bool toHome = false,
+  }) async {
     // Remember where we came from. If we end up routing into onboarding
     // (the target has no user data yet — e.g. a just-added profile), this
     // is the profile to fall back to if the user backs out before
@@ -94,6 +102,7 @@ class ProfileSwitchCoordinator {
       Navigator.of(context).pushNamedAndRemoveUntil(
         NavigationOptions.mainRoute,
         (route) => false,
+        arguments: toHome ? null : MainScreen.youTab,
       );
     } else {
       Navigator.of(context).pushNamedAndRemoveUntil(

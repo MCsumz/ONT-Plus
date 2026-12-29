@@ -132,8 +132,11 @@ class _Coordinator implements ProfileSwitchCoordinator {
   final picked = <String>[];
 
   @override
-  Future<void> switchTo(BuildContext context, ProfileEntity profile) async =>
-      picked.add(profile.name);
+  Future<void> switchTo(
+    BuildContext context,
+    ProfileEntity profile, {
+    bool toHome = false,
+  }) async => picked.add(profile.name);
 }
 
 HomeServerProfile _profile(String id, String name) => HomeServerProfile(
