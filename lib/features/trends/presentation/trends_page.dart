@@ -111,11 +111,12 @@ class _TrendsView extends StatelessWidget {
                   .last;
         const gap = SizedBox(height: Dimens.spacing16);
         return ListView(
-          padding: const EdgeInsets.fromLTRB(
+          padding: EdgeInsets.fromLTRB(
             Dimens.spacing16,
             Dimens.spacing8,
             Dimens.spacing16,
-            Dimens.spacing32,
+            // Clear of the glass bar over the page's end.
+            Dimens.spacing24 + MediaQuery.paddingOf(context).bottom,
           ),
           children: [
             const HomeSyncIndicator(),

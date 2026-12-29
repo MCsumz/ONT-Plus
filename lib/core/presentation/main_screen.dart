@@ -1,10 +1,12 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/utils/frame_watch.dart';
 import 'package:opennutritracker/core/utils/haptics.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/presentation/widgets/add_item_bottom_sheet.dart';
 import 'package:opennutritracker/core/presentation/widgets/demo_mode_banner.dart';
-import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/utils/health_rationale_service.dart';
 import 'package:opennutritracker/core/presentation/widgets/active_profile_builder.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
@@ -40,6 +42,9 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   static const _trendsPageIndex = 2;
   bool _isDemoData = false;
 
+  /// Lets the pages move with the lens of the bar.
+  final _drag = TabDrag();
+
   /// Guards against two lifecycle events asking the platform at once. The
   /// platform side clears the flag on read, so a race would not open the
   /// screen twice — but it would spend two channel round trips finding out.
@@ -58,6 +63,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _drag.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -68,6 +74,9 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     // The activity is singleTop, so Health Connect reaching a process that is
     // already running never rebuilds this screen — a resume is the only signal
     // that an intent arrived.
+    if (_updater case final updater?) {
+      unawaited(updater.setInFront(state == AppLifecycleState.resumed));
+    }
     if (state == AppLifecycleState.resumed) {
       _maybeOpenHealthRationale();
       _maybeOfferUpdate();
@@ -93,24 +102,32 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() => _isDemoData = config.isDemoData);
     await _maybeOpenHealthRationale();
+    // An update asked for before ONT+ was closed goes on.
+    unawaited(_updater?.setInFront(true));
     await _maybeOfferUpdate();
   }
+
+  /// Null where ONT+ is updated by hand: on an iPhone, from Settings.
+  AppUpdater? get _updater =>
+      defaultTargetPlatform == TargetPlatform.android &&
+          locator.isRegistered<AppUpdater>()
+      ? locator<AppUpdater>()
+      : null;
 
   /// Brings up a new ONT+ version, unless it was put off or skipped or
   /// something else is open.
   Future<void> _maybeOfferUpdate() async {
-    if (_checkingForUpdate || !locator.isRegistered<AppUpdater>()) return;
-    // iPhones are updated by hand, from Settings.
-    if (Theme.of(context).platform != TargetPlatform.android) return;
+    final updater = _updater;
+    if (_checkingForUpdate || updater == null) return;
     _checkingForUpdate = true;
     try {
-      final updater = locator<AppUpdater>();
       final offer = await updater.checkIfDue();
       if (!offer || !mounted) return;
       if (ModalRoute.of(context)?.isCurrent != true) return;
       await AppUpdateSheet.show(context, updater);
-      // Swiped away counts as Later.
-      if (updater.progress == null) await updater.postpone();
+      // Closed without asking for it counts as Later. Once asked for, it goes
+      // on by itself.
+      if (!updater.isWanted) await updater.postpone();
     } finally {
       _checkingForUpdate = false;
     }
@@ -155,10 +172,19 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final palette = isDark ? AppPalette.dark : AppPalette.light;
     return Scaffold(
-      appBar: _appbarPages[_selectedPageIndex],
+      // The page runs on under the glass bar.
+      extendBody: true,
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(kToolbarHeight),
+        // Changes as soon as more of the next page is in view.
+        child: ListenableBuilder(
+          listenable: _drag,
+          builder: (context, _) =>
+              _appbarPages[_drag.at?.round().clamp(0, 3) ??
+                  _selectedPageIndex],
+        ),
+      ),
       body: Column(
         children: [
           if (_isDemoData) const DemoModeBanner(),
@@ -166,68 +192,61 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
             child: HomeSyncPullToSync(
               child: SlidingTabs(
                 index: _selectedPageIndex,
+                drag: _drag,
                 children: _bodyPages,
               ),
             ),
           ),
         ],
       ),
-      floatingActionButton: Semantics(
-        identifier: 'fab-add-item',
-        child: FloatingActionButton(
-          onPressed: () => _onFabPressed(context),
-          tooltip: S.of(context).addLabel,
-          child: const Icon(Icons.add, size: 30),
-        ),
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      bottomNavigationBar: BottomAppBar(
-        color: palette.surface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        height: 78,
-        padding: EdgeInsets.zero,
-        shape: const CircularNotchedRectangle(),
-        notchMargin: 8,
-        // The lens stays inside the notch around the Add button.
-        clipBehavior: Clip.antiAlias,
-        // The profile's own name and picture once set; "You" and the
-        // generic icon for the unnamed default profile.
-        child: ActiveProfileBuilder(
-          builder: (context, profile) => GlassNavBar(
-            selectedIndex: _selectedPageIndex,
-            onSelected: _setPage,
-            items: [
-              GlassNavItem(
-                id: 'nav-home',
-                icon: Icons.home_outlined,
-                selectedIcon: Icons.home_rounded,
-                label: S.of(context).homeLabel,
+      // The profile's own name and picture once set; "You" and the generic
+      // icon for the unnamed default profile.
+      bottomNavigationBar: ActiveProfileBuilder(
+        builder: (context, profile) => GlassNavBar(
+          selectedIndex: _selectedPageIndex,
+          onSelected: _setPage,
+          drag: _drag,
+          button: Semantics(
+            identifier: 'fab-add-item',
+            child: SizedBox.square(
+              dimension: 52,
+              child: FloatingActionButton(
+                onPressed: () => _onFabPressed(context),
+                tooltip: S.of(context).addLabel,
+                child: const Icon(Icons.add, size: 30),
               ),
-              GlassNavItem(
-                id: 'nav-diary',
-                icon: Icons.book_outlined,
-                selectedIcon: Icons.book_rounded,
-                label: S.of(context).diaryLabel,
-              ),
-              GlassNavItem(
-                id: 'nav-trends',
-                icon: Icons.insights_outlined,
-                selectedIcon: Icons.insights_rounded,
-                label: S.of(context).trendsLabel,
-              ),
-              GlassNavItem(
-                id: 'nav-you',
-                icon: Icons.account_circle_outlined,
-                selectedIcon: Icons.account_circle_rounded,
-                leading: profile?.imagePath == null
-                    ? null
-                    : ProfileAvatar(profile: profile!, radius: 13),
-                label: ActiveProfileBuilder.nameOf(profile) ??
-                    S.of(context).youLabel,
-              ),
-            ],
+            ),
           ),
+          items: [
+            GlassNavItem(
+              id: 'nav-home',
+              icon: Icons.home_outlined,
+              selectedIcon: Icons.home_rounded,
+              label: S.of(context).homeLabel,
+            ),
+            GlassNavItem(
+              id: 'nav-diary',
+              icon: Icons.book_outlined,
+              selectedIcon: Icons.book_rounded,
+              label: S.of(context).diaryLabel,
+            ),
+            GlassNavItem(
+              id: 'nav-trends',
+              icon: Icons.insights_outlined,
+              selectedIcon: Icons.insights_rounded,
+              label: S.of(context).trendsLabel,
+            ),
+            GlassNavItem(
+              id: 'nav-you',
+              icon: Icons.account_circle_outlined,
+              selectedIcon: Icons.account_circle_rounded,
+              leading: profile?.imagePath == null
+                  ? null
+                  : ProfileAvatar(profile: profile!, radius: 13),
+              label: ActiveProfileBuilder.nameOf(profile) ??
+                  S.of(context).youLabel,
+            ),
+          ],
         ),
       ),
     );

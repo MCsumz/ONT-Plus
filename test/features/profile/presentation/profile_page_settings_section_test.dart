@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:opennutritracker/core/presentation/widgets/glass_nav_bar.dart';
 import 'package:opennutritracker/core/domain/entity/app_theme_entity.dart';
 import 'package:opennutritracker/core/domain/entity/body_weight_unit_entity.dart';
 import 'package:opennutritracker/core/domain/entity/profile_entity.dart';
@@ -59,8 +60,7 @@ class _SingleProfileGetProfilesUsecase implements GetProfilesUsecase {
   ProfileEntity? getActiveProfile() => _profile;
 }
 
-/// The You tab as MainScreen hosts it: under a centre-docked Add button
-/// that rides half above a notched bottom bar.
+/// The You tab as MainScreen hosts it: running on under the glass bar.
 Widget _hostedLikeMainScreen() => MaterialApp(
   localizationsDelegates: const [
     S.delegate,
@@ -70,17 +70,24 @@ Widget _hostedLikeMainScreen() => MaterialApp(
   ],
   supportedLocales: S.supportedLocales,
   home: Scaffold(
+    extendBody: true,
     body: const ProfilePage(),
-    floatingActionButton: FloatingActionButton(
-      onPressed: () {},
-      child: const Icon(Icons.add, size: 30),
-    ),
-    floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-    bottomNavigationBar: const BottomAppBar(
-      height: 78,
-      padding: EdgeInsets.zero,
-      shape: CircularNotchedRectangle(),
-      notchMargin: 8,
+    bottomNavigationBar: GlassNavBar(
+      selectedIndex: 3,
+      onSelected: (_) {},
+      button: FloatingActionButton(
+        onPressed: () {},
+        child: const Icon(Icons.add, size: 30),
+      ),
+      items: [
+        for (final label in ['Home', 'Diary', 'Trends', 'You'])
+          GlassNavItem(
+            id: label,
+            icon: Icons.circle_outlined,
+            selectedIcon: Icons.circle,
+            label: label,
+          ),
+      ],
     ),
   ),
 );

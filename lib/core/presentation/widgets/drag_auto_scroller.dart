@@ -34,7 +34,10 @@ class DragAutoScroller {
     final box = scrollable.context.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return;
     _position = scrollable.position;
-    _viewport = box.localToGlobal(Offset.zero) & box.size;
+    // Without what lies under the bar at the bottom.
+    _viewport = MediaQuery.paddingOf(scrollable.context)
+        .copyWith(left: 0, top: 0, right: 0)
+        .deflateRect(box.localToGlobal(Offset.zero) & box.size);
     _timer = Timer.periodic(const Duration(milliseconds: 16), (_) => _tick());
   }
 

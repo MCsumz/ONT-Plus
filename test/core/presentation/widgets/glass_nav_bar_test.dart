@@ -1,43 +1,62 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opennutritracker/core/presentation/widgets/glass_nav_bar.dart';
+import 'package:opennutritracker/core/presentation/widgets/sliding_tabs.dart';
 
 const _labels = ['Home', 'Diary', 'Trends', 'You'];
 
-/// The bar as wide as the test's 800 px; each tab gets 184, the gap 64.
+/// The bar on an 800 px wide screen: 520 px in its middle, so each tab gets
+/// 112 px and the button 64.
 Future<List<int>> _pump(
   WidgetTester tester, {
   bool still = false,
   TextDirection direction = TextDirection.ltr,
+  TargetPlatform platform = TargetPlatform.android,
+  VoidCallback? onAdd,
 }) async {
   final picked = <int>[];
   var selected = 0;
+  final drag = TabDrag();
+  addTearDown(drag.dispose);
   await tester.pumpWidget(MaterialApp(
+    theme: ThemeData(platform: platform),
     home: Builder(
       builder: (context) => MediaQuery(
         data: MediaQuery.of(context).copyWith(disableAnimations: still),
         child: Directionality(
           textDirection: direction,
-          child: Scaffold(
-            bottomNavigationBar: SizedBox(
-              height: 78,
-              child: StatefulBuilder(
-                builder: (context, setState) => GlassNavBar(
-                  selectedIndex: selected,
-                  onSelected: (i) => setState(() {
-                    picked.add(i);
-                    selected = i;
-                  }),
-                  items: [
-                    for (final label in _labels)
-                      GlassNavItem(
-                        id: 'nav-$label',
-                        icon: Icons.circle_outlined,
-                        selectedIcon: Icons.circle,
-                        label: label,
-                      ),
-                  ],
+          child: StatefulBuilder(
+            builder: (context, setState) => Scaffold(
+              extendBody: true,
+              body: SlidingTabs(
+                index: selected,
+                drag: drag,
+                children: [
+                  for (final label in _labels)
+                    SizedBox.expand(key: ValueKey('page-$label')),
+                ],
+              ),
+              bottomNavigationBar: GlassNavBar(
+                selectedIndex: selected,
+                drag: drag,
+                onSelected: (i) => setState(() {
+                  picked.add(i);
+                  selected = i;
+                }),
+                button: IconButton(
+                  onPressed: onAdd ?? () {},
+                  icon: const Icon(Icons.add),
                 ),
+                items: [
+                  for (final label in _labels)
+                    GlassNavItem(
+                      id: 'nav-$label',
+                      icon: Icons.circle_outlined,
+                      selectedIcon: Icons.circle,
+                      label: label,
+                    ),
+                ],
               ),
             ),
           ),
@@ -48,70 +67,143 @@ Future<List<int>> _pump(
   return picked;
 }
 
-/// The middle of the lens on screen.
-double _lens(WidgetTester tester) =>
-    tester.getCenter(find.byType(ClipRRect)).dx;
+/// The lens on screen: what the inner of the two clips lets through.
+Rect _lens(WidgetTester tester) {
+  final clip = find
+      .descendant(of: find.byType(GlassNavBar), matching: find.byType(ClipPath))
+      .last;
+  final box = tester.renderObject<RenderBox>(clip);
+  return tester
+      .widget<ClipPath>(clip)
+      .clipper!
+      .getClip(box.size)
+      .getBounds()
+      .shift(box.localToGlobal(Offset.zero));
+}
 
-/// The label of a tab, not its picture in the lens.
-Finder _tab(String label) => find.descendant(
-      of: find.byType(InkWell),
-      matching: find.text(label),
+double _page(WidgetTester tester, String label) =>
+    tester.getTopLeft(find.byKey(ValueKey('page-$label'))).dx;
+
+/// A tab itself, not its picture in the lens.
+Finder _tab(String label) => find.byWidgetPredicate(
+      (w) => w is Semantics && w.properties.identifier == 'nav-$label',
     );
 
+Matcher _near(double x) => moreOrLessEquals(x, epsilon: 0.5);
+
 void main() {
-  testWidgets('the lens glides to a tapped tab', (tester) async {
+  testWidgets('the lens lies over the open tab and flows to a tapped one',
+      (tester) async {
     final picked = await _pump(tester);
-    expect(_lens(tester), 92);
+    expect(_lens(tester).center.dx, _near(tester.getCenter(_tab('Home')).dx));
+    final width = _lens(tester).width;
+
     await tester.tap(_tab('Trends'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 90));
-    expect(_lens(tester), inExclusiveRange(92, 524));
+    var widest = 0.0;
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      if (_lens(tester).width > widest) widest = _lens(tester).width;
+    }
+    // Stretched like a drop on the way.
+    expect(widest, greaterThan(width * 1.3));
     await tester.pumpAndSettle();
-    expect(_lens(tester), moreOrLessEquals(524, epsilon: 0.5));
+    expect(_lens(tester).center.dx, _near(tester.getCenter(_tab('Trends')).dx));
+    expect(_lens(tester).width, _near(width));
     expect(picked, [2]);
+    expect(_page(tester, 'Trends'), 0);
   });
 
-  testWidgets('sliding it opens the tab it is let go over, once',
+  testWidgets('the pages follow the lens, and one opens on letting go',
       (tester) async {
     final picked = await _pump(tester);
     final finger = await tester.startGesture(tester.getCenter(_tab('Home')));
     await finger.moveBy(const Offset(30, 0));
-    await finger.moveTo(tester.getCenter(_tab('Diary')));
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(_lens(tester), moreOrLessEquals(276, epsilon: 0.5));
+    final middle = Offset.lerp(
+      tester.getCenter(_tab('Home')),
+      tester.getCenter(_tab('Diary')),
+      0.5,
+    )!;
+    for (var i = 0; i < 30; i++) {
+      await finger.moveTo(middle + Offset(i.isEven ? 0.5 : -0.5, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    // Half of each page.
+    expect(_page(tester, 'Home'), moreOrLessEquals(-400, epsilon: 25));
+    expect(_page(tester, 'Diary'), moreOrLessEquals(400, epsilon: 25));
+
     // On past it: nothing opens on the way.
-    await finger.moveTo(tester.getCenter(_tab('You')));
-    await tester.pump(const Duration(milliseconds: 200));
+    for (var i = 0; i < 30; i++) {
+      await finger.moveTo(
+        tester.getCenter(_tab('You')) + Offset(i.isEven ? 0.5 : -0.5, 0),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+    }
     expect(picked, isEmpty);
+    expect(_lens(tester).center.dx, moreOrLessEquals(
+        tester.getCenter(_tab('You')).dx, epsilon: 3));
     await finger.up();
     await tester.pumpAndSettle();
     expect(picked, [3]);
-    expect(_lens(tester), moreOrLessEquals(708, epsilon: 0.5));
+    expect(_page(tester, 'You'), 0);
+    expect(find.byKey(const ValueKey('page-Home')), findsNothing);
   });
 
-  testWidgets('let go where it was, it springs back and opens nothing',
+  testWidgets('let go where it was, it goes back and opens nothing',
       (tester) async {
     final picked = await _pump(tester);
     await tester.timedDragFrom(
       tester.getCenter(_tab('Home')),
-      const Offset(60, 0),
+      const Offset(45, 0),
       const Duration(milliseconds: 400),
     );
     await tester.pumpAndSettle();
     expect(picked, isEmpty);
-    expect(_lens(tester), moreOrLessEquals(92, epsilon: 0.5));
+    expect(_lens(tester).center.dx, _near(tester.getCenter(_tab('Home')).dx));
+    expect(_page(tester, 'Home'), 0);
+  });
+
+  testWidgets('held still it stays up, without drawing on', (tester) async {
+    await _pump(tester);
+    final height = _lens(tester).height;
+    final finger = await tester.startGesture(tester.getCenter(_tab('Home')));
+    await tester.pumpAndSettle();
+    expect(_lens(tester).height, greaterThan(height + 5));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(_lens(tester).height, _near(height));
+  });
+
+  testWidgets('the button in the middle is a button, not a tab',
+      (tester) async {
+    var added = 0;
+    final picked = await _pump(tester, onAdd: () => added++);
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pumpAndSettle();
+    expect(added, 1);
+    // Just beside it, still within its gap.
+    await tester.tapAt(
+      tester.getCenter(find.byIcon(Icons.add)) + const Offset(28, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(picked, isEmpty);
   });
 
   testWidgets('follows the tabs in a right-to-left script', (tester) async {
     final picked = await _pump(tester, direction: TextDirection.rtl);
-    expect(_lens(tester), 708);
-    final finger = await tester.startGesture(tester.getCenter(_tab('Home')));
+    expect(tester.getCenter(_tab('Home')).dx, greaterThan(400));
+    expect(_lens(tester).center.dx, _near(tester.getCenter(_tab('Home')).dx));
+    await tester.tap(_tab('Diary'));
+    await tester.pumpAndSettle();
+    final finger = await tester.startGesture(tester.getCenter(_tab('Diary')));
     await finger.moveBy(const Offset(-30, 0));
     await finger.moveTo(tester.getCenter(_tab('You')));
+    await tester.pump(const Duration(milliseconds: 16));
+    await finger.moveBy(const Offset(-1, 0));
     await finger.up();
     await tester.pumpAndSettle();
-    expect(picked, [3]);
-    expect(_lens(tester), moreOrLessEquals(92, epsilon: 0.5));
+    expect(picked, [1, 3]);
+    expect(_lens(tester).center.dx, _near(tester.getCenter(_tab('You')).dx));
   });
 
   testWidgets('jumps with animations off, and can still be slid',
@@ -119,20 +211,62 @@ void main() {
     final picked = await _pump(tester, still: true);
     await tester.tap(_tab('You'));
     await tester.pump();
-    expect(_lens(tester), moreOrLessEquals(708, epsilon: 0.5));
+    expect(_lens(tester).center.dx, _near(tester.getCenter(_tab('You')).dx));
     await tester.dragFrom(
       tester.getCenter(_tab('You')),
-      const Offset(-600, 0),
+      const Offset(-450, 0),
     );
     await tester.pump();
     expect(picked, [3, 0]);
-    expect(_lens(tester), moreOrLessEquals(92, epsilon: 0.5));
+    expect(_lens(tester).center.dx, _near(tester.getCenter(_tab('Home')).dx));
+    expect(_page(tester, 'Home'), 0);
   });
 
-  testWidgets('its picture in the lens is not read out twice', (tester) async {
+  testWidgets('each tab is read out once, with the open one marked',
+      (tester) async {
     final handle = tester.ensureSemantics();
-    await _pump(tester);
+    final picked = await _pump(tester);
     expect(find.bySemanticsLabel('Diary'), findsOneWidget);
+    expect(
+      tester.getSemantics(_tab('Home')),
+      isSemantics(isSelected: true, isButton: true, hasTapAction: true),
+    );
+    tester.semantics.tap(find.semantics.byLabel('Diary'));
+    await tester.pumpAndSettle();
+    expect(picked, [1]);
     handle.dispose();
+  });
+
+  testWidgets('only the iPhone blurs the page behind it', (tester) async {
+    await _pump(tester);
+    expect(find.byType(BackdropFilter), findsNothing);
+    await _pump(tester, platform: TargetPlatform.iOS);
+    await tester.pumpAndSettle();
+    expect(find.byType(BackdropFilter), findsOneWidget);
+  });
+
+  testWidgets('ticks for every tab it passes', (tester) async {
+    var ticks = 0;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'HapticFeedback.vibrate') ticks++;
+        return null;
+      },
+    );
+    await _pump(tester);
+    final finger = await tester.startGesture(tester.getCenter(_tab('Home')));
+    await finger.moveBy(const Offset(30, 0));
+    for (final label in ['Diary', 'Trends', 'You']) {
+      for (var i = 0; i < 20; i++) {
+        await finger.moveTo(
+          tester.getCenter(_tab(label)) + Offset(i.isEven ? 0.5 : -0.5, 0),
+        );
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+    expect(ticks, 3);
+    await finger.up();
+    await tester.pumpAndSettle();
   });
 }

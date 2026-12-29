@@ -69,6 +69,13 @@ ThemeData buildAppTheme(AppPalette p) {
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       indicatorShape: pill,
     ),
+    // Floats like the bar of the main tabs below it.
+    snackBarTheme: const SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(18)),
+      ),
+    ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: p.accent,
       foregroundColor: p.onAccent,

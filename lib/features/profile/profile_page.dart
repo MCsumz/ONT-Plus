@@ -45,11 +45,9 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  /// Room below the last row for the centre-docked Add button, which rides
-  /// half of its 56 dp above the bottom bar and so over the end of this list.
-  /// The old 32 dp left the last row 5 dp above the button, close enough that
-  /// a tap meant for it could open the Add sheet instead (#1368).
-  static const double _fabClearance = 56 / 2 + Dimens.spacing32;
+  /// Room between the last row and the glass bar with the Add button, so a
+  /// tap meant for the row cannot open the Add sheet instead (#1368).
+  static const double _barClearance = Dimens.spacing24;
 
   late ProfileBloc _profileBloc;
 
@@ -102,11 +100,11 @@ class _ProfilePageState extends State<ProfilePage> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = isDark ? AppPalette.dark : AppPalette.light;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         Dimens.spacing16,
         Dimens.spacing12,
         Dimens.spacing16,
-        _fabClearance,
+        _barClearance + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
         const HomeSyncIndicator(),
