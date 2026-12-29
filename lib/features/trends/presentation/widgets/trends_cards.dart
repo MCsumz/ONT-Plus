@@ -4,6 +4,7 @@ import 'package:auto_size_text/auto_size_text.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:opennutritracker/core/presentation/widgets/glow.dart';
 import 'package:opennutritracker/core/domain/entity/body_weight_unit_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
@@ -96,21 +97,10 @@ class TrendsAppear extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Reveal(
+  Widget build(BuildContext context) => Appear(
+    order: order,
     once: (group: 'trends-card', id: child.runtimeType),
-    // The cards on the first screen start one after another.
-    delay: const Duration(milliseconds: 50) * (order < 5 ? order : 0),
-    builder: (context, t) => FadeTransition(
-      opacity: t,
-      alwaysIncludeSemantics: true,
-      child: SlideTransition(
-        position: Tween(
-          begin: const Offset(0, 0.06),
-          end: Offset.zero,
-        ).animate(t),
-        child: child,
-      ),
-    ),
+    child: child,
   );
 }
 
@@ -280,7 +270,7 @@ class TrendsHeroCard extends StatelessWidget {
     return Semantics(
       identifier: 'trends-summary',
       container: true,
-      child: Container(
+      child: Sheen(once: const (group: ChartReveal.group, id: 'hero'), borderRadius: Dimens.borderRadiusL, child: Container(
         padding: const EdgeInsets.all(Dimens.spacing20),
         decoration: BoxDecoration(
           borderRadius: Dimens.borderRadiusL,
@@ -406,7 +396,7 @@ class TrendsHeroCard extends StatelessWidget {
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 }
@@ -450,14 +440,18 @@ class TrendsDayMapCard extends StatelessWidget {
             title: s.trendsDayMapTitle,
           ),
           const SizedBox(height: Dimens.spacing16),
-          if (big)
-            Row(
+          // The days fill in one after another.
+          Reveal(
+            once: const (group: ChartReveal.group, id: 'day-map'),
+            duration: const Duration(milliseconds: 1000),
+            curve: Curves.linear,
+            builder: (context, t) => big ? Row(
               children: [
-                for (final day in shown)
+                for (final (i, day) in shown.indexed)
                   Expanded(
                     child: Column(
                       children: [
-                        _square(colors, byDay[day], 34),
+                        WavePop(t: t, index: i, count: shown.length, child: _square(colors, byDay[day], 34)),
                         const SizedBox(height: 4),
                         Text(
                           DateFormat.E(locale).format(day),
@@ -467,15 +461,14 @@ class TrendsDayMapCard extends StatelessWidget {
                     ),
                   ),
               ],
-            )
-          else
-            Wrap(
+            ) : Wrap(
               spacing: 4,
               runSpacing: 4,
               children: [
-                for (final day in shown) _square(colors, byDay[day], 14),
+                for (final (i, day) in shown.indexed) WavePop(t: t, index: i, count: shown.length, child: _square(colors, byDay[day], 14)),
               ],
             ),
+          ),
           const SizedBox(height: Dimens.spacing12),
           Wrap(
             spacing: Dimens.spacing12,

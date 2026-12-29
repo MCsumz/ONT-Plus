@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
+import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/domain/entity/calories_profile_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_gender_entity.dart';
@@ -369,7 +370,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             // Weight, water and fasting record "now", so they show on today
             // only; other days show what was logged on them.
             if (isToday)
-              Padding(
+              Appear(
+                order: 0,
+                once: const (group: 'home', id: 'chips'),
+                child: Padding(
                 padding: const EdgeInsets.fromLTRB(
                   Dimens.spacing16,
                   Dimens.spacing16,
@@ -394,6 +398,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ],
                 ),
               ),
+              ),
             if (isToday) const FastingHomeChip(),
             if (isFuture)
               Padding(
@@ -411,7 +416,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 ),
               ),
             const SizedBox(height: Dimens.spacing8),
-            DashboardWidget(
+            Appear(
+              key: const ValueKey('home-dashboard'),
+              order: 1,
+              once: const (group: 'home', id: 'dashboard'),
+              child: DashboardWidget(
+              day: entryDay,
               totalKcalDaily: totalKcalDaily,
               totalKcalLeft: totalKcalLeft,
               totalKcalSupplied: totalKcalSupplied,
@@ -422,6 +432,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               totalCarbsGoal: totalCarbsGoal,
               totalFatsGoal: totalFatsGoal,
               totalProteinsGoal: totalProteinsGoal,
+            ),
             ),
             // Day-one / empty-day guidance: when nothing is logged yet, point
             // the way to the centre + rather than leaving a silent dashboard.
@@ -446,7 +457,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 ),
               ),
             if (showActivityTracking)
-              ActivityVerticalList(
+              Appear(
+              key: const ValueKey('home-activity'),
+              order: 2,
+              once: const (group: 'home', id: 'activity'),
+              child: ActivityVerticalList(
                 day: entryDay,
                 title: S.of(context).activityLabel,
                 userActivityList: userActivities,
@@ -454,6 +469,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 onSwipeDeleteCallback: (activity) =>
                     _homeBloc.deleteUserActivityItem(activity),
               ),
+            ),
             // #150 follow-up: a 0% share (e.g. OMAD sets snack to 0) hides an
             // empty section so the home view doesn't carry a header the user
             // explicitly opted out of. A section that holds intakes always
@@ -462,7 +478,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               sharePct: breakfastSharePct,
               intakes: breakfastIntakeList,
             ))
-              IntakeVerticalList(
+              Appear(
+              key: const ValueKey('home-breakfast'),
+              order: 3,
+              once: const (group: 'home', id: 'breakfast'),
+              child: IntakeVerticalList(
                 day: entryDay,
                 title: S.of(context).breakfastLabel,
                 listIcon: IntakeTypeEntity.breakfast.getIconData(),
@@ -475,11 +495,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 showMealMacros: showMealMacros,
                 mealKcalTarget: breakfastKcalTarget,
               ),
+            ),
             if (IntakeVerticalList.isShown(
               sharePct: lunchSharePct,
               intakes: lunchIntakeList,
             ))
-              IntakeVerticalList(
+              Appear(
+              key: const ValueKey('home-lunch'),
+              order: 4,
+              once: const (group: 'home', id: 'lunch'),
+              child: IntakeVerticalList(
                 day: entryDay,
                 title: S.of(context).lunchLabel,
                 listIcon: IntakeTypeEntity.lunch.getIconData(),
@@ -492,11 +517,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 showMealMacros: showMealMacros,
                 mealKcalTarget: lunchKcalTarget,
               ),
+            ),
             if (IntakeVerticalList.isShown(
               sharePct: dinnerSharePct,
               intakes: dinnerIntakeList,
             ))
-              IntakeVerticalList(
+              Appear(
+              key: const ValueKey('home-dinner'),
+              order: 5,
+              once: const (group: 'home', id: 'dinner'),
+              child: IntakeVerticalList(
                 day: entryDay,
                 title: S.of(context).dinnerLabel,
                 addMealType: AddMealType.dinnerType,
@@ -509,11 +539,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 showMealMacros: showMealMacros,
                 mealKcalTarget: dinnerKcalTarget,
               ),
+            ),
             if (IntakeVerticalList.isShown(
               sharePct: snackSharePct,
               intakes: snackIntakeList,
             ))
-              IntakeVerticalList(
+              Appear(
+              key: const ValueKey('home-snack'),
+              order: 6,
+              once: const (group: 'home', id: 'snack'),
+              child: IntakeVerticalList(
                 day: entryDay,
                 title: S.of(context).snackLabel,
                 listIcon: IntakeTypeEntity.snack.getIconData(),
@@ -526,6 +561,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 showMealMacros: showMealMacros,
                 mealKcalTarget: snackKcalTarget,
               ),
+            ),
             const SizedBox(height: 48.0),
           ],
         ),

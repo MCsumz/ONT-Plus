@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/utils/haptics.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/presentation/widgets/add_item_bottom_sheet.dart';
 import 'package:opennutritracker/core/presentation/widgets/demo_mode_banner.dart';
@@ -16,6 +17,7 @@ import 'package:opennutritracker/core/presentation/widgets/home_appbar.dart';
 import 'package:opennutritracker/features/home/home_page.dart';
 import 'package:opennutritracker/core/presentation/widgets/main_appbar.dart';
 import 'package:opennutritracker/core/presentation/widgets/motion.dart';
+import 'package:opennutritracker/core/presentation/widgets/sliding_tabs.dart';
 import 'package:opennutritracker/features/profile/profile_page.dart';
 import 'package:opennutritracker/features/sync/presentation/home_sync_pull_to_sync.dart';
 import 'package:opennutritracker/features/trends/presentation/trends_page.dart';
@@ -28,8 +30,7 @@ class MainScreen extends StatefulWidget {
   State<MainScreen> createState() => _MainScreenState();
 }
 
-class _MainScreenState extends State<MainScreen>
-    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   int _selectedPageIndex = 0;
 
   /// Where [TrendsPage] sits in [_bodyPages].
@@ -44,20 +45,6 @@ class _MainScreenState extends State<MainScreen>
   late List<Widget> _bodyPages;
   late List<PreferredSizeWidget> _appbarPages;
 
-  /// Plays when a tab is picked: its page fades in and rises a little. The
-  /// pages stay mounted in the IndexedStack, so nothing reloads for it.
-  late final AnimationController _tabIn = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 240),
-    value: 1,
-  );
-  late final Animation<double> _tabFade =
-      CurvedAnimation(parent: _tabIn, curve: Curves.easeOutCubic);
-  late final Animation<Offset> _tabRise = Tween(
-    begin: const Offset(0, 0.015),
-    end: Offset.zero,
-  ).animate(_tabFade);
-
   @override
   void initState() {
     super.initState();
@@ -68,7 +55,6 @@ class _MainScreenState extends State<MainScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _tabIn.dispose();
     super.dispose();
   }
 
@@ -152,16 +138,9 @@ class _MainScreenState extends State<MainScreen>
           if (_isDemoData) const DemoModeBanner(),
           Expanded(
             child: HomeSyncPullToSync(
-              child: FadeTransition(
-                opacity: _tabFade,
-                alwaysIncludeSemantics: true,
-                child: SlideTransition(
-                  position: _tabRise,
-                  child: IndexedStack(
-                    index: _selectedPageIndex,
-                    children: _bodyPages,
-                  ),
-                ),
+              child: SlidingTabs(
+                index: _selectedPageIndex,
+                children: _bodyPages,
               ),
             ),
           ),
@@ -243,16 +222,13 @@ class _MainScreenState extends State<MainScreen>
   }
 
   void _setPage(int selectedIndex) {
-    // Trends lives in the IndexedStack and loads once, so entries logged
+    // Trends stays mounted beside the other tabs and loads once, so entries logged
     // since would be missing; opening the tab refreshes it quietly.
     if (selectedIndex == _trendsPageIndex &&
         _selectedPageIndex != _trendsPageIndex) {
       locator<TrendsBloc>().add(const RefreshTrendsEvent(quiet: true));
     }
-    if (selectedIndex != _selectedPageIndex &&
-        !MediaQuery.disableAnimationsOf(context)) {
-      _tabIn.forward(from: 0);
-    }
+    if (selectedIndex != _selectedPageIndex) Haptics.tick();
     setState(() {
       _selectedPageIndex = selectedIndex;
     });

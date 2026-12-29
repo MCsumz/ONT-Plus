@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:opennutritracker/core/utils/haptics.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
@@ -556,6 +557,7 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
     locator<CalendarDayBloc>().add(const RefreshCalendarDayEvent());
 
     if (!context.mounted) return;
+    Haptics.saved();
     // Show snackbar and return to dashboard
     ScaffoldMessenger.of(
       context,

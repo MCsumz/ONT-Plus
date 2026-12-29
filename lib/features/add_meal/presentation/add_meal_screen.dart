@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
+import 'package:opennutritracker/core/utils/haptics.dart';
 import 'package:opennutritracker/core/presentation/widgets/empty_hint.dart';
 import 'package:opennutritracker/core/presentation/widgets/error_dialog.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
@@ -1012,6 +1013,7 @@ class _AddMealScreenState extends State<AddMealScreen> {
       _refreshLoggedDays(written.length);
     }
     if (!mounted) return;
+    Haptics.saved();
     _logTray.clear();
     ScaffoldMessenger.of(
       context,

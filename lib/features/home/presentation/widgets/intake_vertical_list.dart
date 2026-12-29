@@ -1,3 +1,4 @@
+import 'package:opennutritracker/core/utils/haptics.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:auto_size_text/auto_size_text.dart';
@@ -702,6 +703,7 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
     locator<HomeBloc>().add(const LoadItemsEvent());
     locator<DiaryBloc>().add(const LoadDiaryYearEvent());
     locator<CalendarDayBloc>().add(RefreshCalendarDayEvent());
+    Haptics.saved();
     messenger.showSnackBar(SnackBar(content: Text(done)));
   }
 

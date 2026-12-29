@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:opennutritracker/core/presentation/widgets/glow.dart';
+import 'package:opennutritracker/core/presentation/widgets/motion.dart';
+import 'package:opennutritracker/core/utils/haptics.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
@@ -206,6 +209,7 @@ class _FastingScreenState extends State<FastingScreen> {
                 label: Text(l10n.fastingStart),
                 onPressed: () {
                   final hours = _customHours ?? _selectedHours;
+                  Haptics.saved();
                   _bloc.add(FastingStartRequested(hours * 60));
                 },
               ),
@@ -281,7 +285,18 @@ class _FastingScreenState extends State<FastingScreen> {
             child: SizedBox(
               width: 220,
               height: 220,
-              child: Stack(
+              // Drawn when the timer opens, glowing where the fast is now,
+              // with ripples as it reaches a new stage.
+              child: GlowRing(
+                percent: progress,
+                color: stage.color,
+                track: palette.surfaceMuted,
+                radius: 110,
+                strokeWidth: 12,
+                rippleValue: stage.index,
+                rippleScope: state.session.id,
+                breathing: true,
+                child: Stack(
                 alignment: Alignment.center,
                 children: [
                   SizedBox.expand(
@@ -349,6 +364,7 @@ class _FastingScreenState extends State<FastingScreen> {
                   ),
                 ],
               ),
+              ),
             ),
           ),
           const SizedBox(height: Dimens.spacing24),
@@ -373,7 +389,13 @@ class _FastingScreenState extends State<FastingScreen> {
             ),
           ),
           const SizedBox(height: Dimens.spacing16),
-          FastingStagesCard(elapsed: state.elapsed, target: state.target),
+          Appear(
+            order: 2,
+            child: FastingStagesCard(
+              elapsed: state.elapsed,
+              target: state.target,
+            ),
+          ),
           const SizedBox(height: Dimens.spacing32),
           Semantics(
             identifier: 'fasting-cancel',
@@ -397,19 +419,28 @@ class _FastingScreenState extends State<FastingScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = isDark ? AppPalette.dark : AppPalette.light;
     final accent = Theme.of(context).colorScheme.primary;
-    return Padding(
+    // Centred: the column is only as wide as its widest line.
+    return Center(
+      child: Padding(
       padding: const EdgeInsets.all(Dimens.spacing24),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Container(
+          SuccessBurst(
+            colors: [
+              for (final stage
+                  in FastingStage.within(state.session.targetDuration))
+                stage.color,
+            ],
+            child: Container(
             padding: const EdgeInsets.all(Dimens.spacing24),
             decoration: BoxDecoration(
               color: accent.withValues(alpha: 0.14),
               shape: BoxShape.circle,
             ),
             child: Icon(Icons.check_rounded, size: 64, color: accent),
+          ),
           ),
           const SizedBox(height: Dimens.spacing24),
           Text(
@@ -446,6 +477,7 @@ class _FastingScreenState extends State<FastingScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 

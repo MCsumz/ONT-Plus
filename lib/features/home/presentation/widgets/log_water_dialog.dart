@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/utils/haptics.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
@@ -139,6 +140,7 @@ class _LogWaterDialogState extends State<LogWaterDialog> {
     final navigator = Navigator.of(context);
     if (amount > 0) {
       await locator<HomeBloc>().addWaterIntake(amount);
+      Haptics.saved();
     }
     if (mounted) {
       navigator.pop();

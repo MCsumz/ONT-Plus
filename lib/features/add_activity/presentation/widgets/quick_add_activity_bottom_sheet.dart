@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
+import 'package:opennutritracker/core/utils/haptics.dart';
 import 'package:opennutritracker/core/domain/entity/physical_activity_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_activity_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/log_user_activity_usecase.dart';
@@ -108,6 +109,7 @@ class _QuickAddActivityBottomSheetState
       locator<CalendarDayBloc>().add(RefreshCalendarDayEvent());
 
       if (!mounted) return;
+      Haptics.saved();
       final scaffoldMessenger = ScaffoldMessenger.of(context);
       // Resolve the message before navigating: the pop below tears down
       // this sheet, so reading from context afterwards is unsafe.

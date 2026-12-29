@@ -35,7 +35,8 @@ class FastingStageTicks extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (target <= Duration.zero) return;
     final centre = size.center(Offset.zero);
-    final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
+    // The progress ring's line runs along the edge of its box.
+    final radius = math.min(size.width, size.height) / 2;
     for (final stage in FastingStage.within(target)) {
       if (stage.start <= Duration.zero || stage.start >= target) continue;
       final angle =

@@ -1,0 +1,482 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/presentation/widgets/motion.dart';
+import 'package:opennutritracker/core/styles/dimens.dart';
+
+// Light effects on top of finished widgets: they are painted over them,
+// never take touches, and leave nothing behind once they have played.
+
+/// Section [from] to [to] of [t] as a value of its own from 0 to 1.
+double _part(double t, double from, double to, [Curve curve = Curves.linear]) =>
+    curve.transform(((t - from) / (to - from)).clamp(0.0, 1.0));
+
+/// Brings a progress ring to life. When first seen the ring is drawn from
+/// the top with a glowing head, which then pulses twice at the ring's end;
+/// when [rippleValue] goes up, ripples run outwards.
+///
+/// [child] is the finished ring with whatever stands in its middle. The
+/// middle is shown from the first frame, so its figure is never a wrong one.
+class GlowRing extends StatefulWidget {
+  /// How far the ring is filled, 0 to 1.
+  final double percent;
+  final Color color;
+
+  /// The colour of the ring's empty part.
+  final Color track;
+
+  /// From the centre to the middle of the ring's line.
+  final double radius;
+  final double strokeWidth;
+  final num rippleValue;
+
+  /// A change of [rippleValue] together with this is another day or fast,
+  /// not something logged, and makes no ripples.
+  final Object? rippleScope;
+
+  /// Keeps the ring's end glowing softly, for something still running.
+  final bool breathing;
+  final RevealKey? once;
+  final Widget child;
+
+  const GlowRing({
+    super.key,
+    required this.percent,
+    required this.color,
+    required this.track,
+    required this.radius,
+    required this.strokeWidth,
+    required this.rippleValue,
+    this.rippleScope,
+    this.breathing = false,
+    this.once,
+    required this.child,
+  });
+
+  @override
+  State<GlowRing> createState() => _GlowRingState();
+}
+
+class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
+  late final AnimationController _ripple;
+  late final AnimationController _breath;
+
+  /// Moves the glow along with the ring's own slide to a new value, which
+  /// takes as long and has the same curve.
+  late final AnimationController _move;
+  late final Animation<double> _moved;
+  late double _from;
+
+  double get _tip => _from + (widget.percent - _from) * _moved.value;
+
+  @override
+  void initState() {
+    super.initState();
+    _from = widget.percent;
+    _move = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 800),
+      value: 1,
+    );
+    _moved = CurvedAnimation(parent: _move, curve: AppMotion.emphasized);
+    _ripple = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1300),
+      value: 1,
+    );
+    _breath = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1700),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _updateBreath();
+  }
+
+  @override
+  void didUpdateWidget(covariant GlowRing old) {
+    super.didUpdateWidget(old);
+    if (old.breathing != widget.breathing) _updateBreath();
+    if (old.percent != widget.percent) {
+      _from = old.percent;
+      // A timer's small steps need no slide of their own.
+      if (motionOff(context) || (widget.percent - old.percent).abs() < 0.005) {
+        _move.value = 1;
+      } else {
+        _move.forward(from: 0);
+      }
+    }
+    if (widget.rippleValue > old.rippleValue &&
+        widget.rippleScope == old.rippleScope &&
+        !motionOff(context)) {
+      _ripple.forward(from: 0);
+    }
+  }
+
+  void _updateBreath() {
+    if (widget.breathing && !motionOff(context)) {
+      if (!_breath.isAnimating) _breath.repeat(reverse: true);
+    } else {
+      _breath
+        ..stop()
+        ..value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _move.dispose();
+    _ripple.dispose();
+    _breath.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Reveal(
+        once: widget.once,
+        duration: const Duration(milliseconds: 2600),
+        delay: const Duration(milliseconds: 150),
+        curve: Curves.linear,
+        builder: (context, t) => Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(
+              child: CustomPaint(painter: _TrackPainter(widget, t)),
+            ),
+            ClipPath(clipper: _RingClipper(widget, t), child: widget.child),
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: _GlowPainter(
+                    widget,
+                    t,
+                    _ripple,
+                    _breath,
+                    _move,
+                    () => _tip,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+/// The part of the entrance in which the ring is drawn.
+double _drawn(double t) => _part(t, 0, 0.46, Curves.easeInOutCubic);
+
+Offset _onRing(Offset centre, double radius, double turns) {
+  final angle = -math.pi / 2 + 2 * math.pi * turns;
+  return centre + Offset(math.cos(angle), math.sin(angle)) * radius;
+}
+
+/// The empty ring, while the real one is still covered.
+class _TrackPainter extends CustomPainter {
+  final GlowRing ring;
+  final Animation<double> t;
+
+  _TrackPainter(this.ring, this.t) : super(repaint: t);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (_drawn(t.value) >= 1) return;
+    canvas.drawCircle(
+      size.center(Offset.zero),
+      ring.radius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = ring.strokeWidth
+        ..color = ring.track,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TrackPainter old) => true;
+}
+
+/// Uncovers the ring from the top, clockwise, and its middle at once.
+class _RingClipper extends CustomClipper<Path> {
+  final GlowRing ring;
+  final Animation<double> t;
+
+  _RingClipper(this.ring, this.t) : super(reclip: t);
+
+  @override
+  Path getClip(Size size) {
+    final drawn = _drawn(t.value);
+    if (drawn >= 1) {
+      return Path()..addRect((Offset.zero & size).inflate(1000));
+    }
+    final centre = size.center(Offset.zero);
+    final half = ring.strokeWidth / 2;
+    final path = Path()
+      ..addOval(Rect.fromCircle(center: centre, radius: ring.radius - half));
+    if (drawn > 0 && ring.percent > 0) {
+      path
+        // The round start of the line reaches back over the top.
+        ..addOval(Rect.fromCircle(
+          center: _onRing(centre, ring.radius, 0),
+          radius: half,
+        ))
+        ..moveTo(centre.dx, centre.dy)
+        ..arcTo(
+          Rect.fromCircle(center: centre, radius: ring.radius + half + 1),
+          -math.pi / 2,
+          2 * math.pi * drawn * ring.percent,
+          false,
+        )
+        ..close();
+    }
+    return path;
+  }
+
+  @override
+  bool shouldReclip(_RingClipper old) => true;
+}
+
+class _GlowPainter extends CustomPainter {
+  final GlowRing ring;
+  final Animation<double> t;
+  final Animation<double> ripple;
+  final Animation<double> breath;
+
+  /// Where the ring ends right now.
+  final double Function() tip;
+
+  _GlowPainter(
+    this.ring,
+    this.t,
+    this.ripple,
+    this.breath,
+    Listenable move,
+    this.tip,
+  ) : super(repaint: Listenable.merge([t, ripple, breath, move]));
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final centre = size.center(Offset.zero);
+    final drawn = _drawn(t.value);
+    _paintRipples(canvas, centre);
+    if (ring.percent <= 0 || t.value <= 0) return;
+
+    final width = ring.strokeWidth;
+    final turns = drawn < 1 ? ring.percent * drawn : tip();
+    final head = _onRing(centre, ring.radius, turns);
+    if (drawn < 1) {
+      _paintTrail(canvas, centre, turns);
+      // Stands in for the line's round end, which is still covered.
+      canvas.drawCircle(head, width / 2, Paint()..color = ring.color);
+    }
+
+    // Bright while drawing, then two fading pulses; a logged food and a
+    // running fast light it up again.
+    final after = _part(t.value, 0.46, 1);
+    final pulse = drawn < 1
+        ? 1.0
+        : math.pow(math.cos(after * math.pi * 2), 2) * (1 - after);
+    final logged = ripple.value < 1 ? math.sin(ripple.value * math.pi) : 0.0;
+    final running = ring.breathing
+        ? 0.35 + 0.5 * Curves.easeInOut.transform(breath.value)
+        : 0.0;
+    final glow = math.max(math.max(pulse.toDouble(), logged), running);
+    if (glow < 0.01) return;
+    canvas
+      ..drawCircle(
+        head,
+        width * (0.7 + 0.45 * glow),
+        Paint()
+          ..color = ring.color.withValues(alpha: 0.7 * glow)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, width * 0.6),
+      )
+      ..drawCircle(
+        head,
+        width * 0.24,
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.9 * glow)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, width * 0.06),
+      );
+  }
+
+  /// Light trailing the head, brightest right behind it.
+  void _paintTrail(Canvas canvas, Offset centre, double turns) {
+    final sweep = 2 * math.pi * turns;
+    final length = math.min(sweep, 1.1);
+    if (length <= 0.01) return;
+    final from = -math.pi / 2 + sweep - length;
+    final box = Rect.fromCircle(center: centre, radius: ring.radius);
+    canvas.drawArc(
+      box,
+      from,
+      length,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = ring.strokeWidth * 0.55
+        ..shader = SweepGradient(
+          endAngle: length,
+          colors: [
+            Colors.white.withValues(alpha: 0),
+            Colors.white.withValues(alpha: 0.65),
+          ],
+          transform: GradientRotation(from),
+        ).createShader(box),
+    );
+  }
+
+  void _paintRipples(Canvas canvas, Offset centre) {
+    if (ripple.value >= 1) return;
+    for (final start in const [0.0, 0.22]) {
+      final v = _part(ripple.value, start, start + 0.78);
+      if (v <= 0 || v >= 1) continue;
+      final out = Curves.easeOutCubic.transform(v);
+      canvas.drawCircle(
+        centre,
+        ring.radius + ring.strokeWidth / 2 + 30 * out,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3 * (1 - v) + 0.5
+          ..color = ring.color.withValues(alpha: 0.5 * (1 - v)),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GlowPainter old) => true;
+}
+
+/// A band of light that runs once across a card when it is first seen.
+class Sheen extends StatelessWidget {
+  final RevealKey once;
+  final BorderRadius borderRadius;
+  final Widget child;
+
+  const Sheen({
+    super.key,
+    required this.once,
+    required this.borderRadius,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) => Reveal(
+        once: once,
+        delay: const Duration(milliseconds: 350),
+        duration: const Duration(milliseconds: 1100),
+        curve: Curves.easeInOut,
+        builder: (context, t) => CustomPaint(
+          foregroundPainter: _SheenPainter(t, borderRadius),
+          child: child,
+        ),
+      );
+}
+
+class _SheenPainter extends CustomPainter {
+  final Animation<double> t;
+  final BorderRadius borderRadius;
+
+  _SheenPainter(this.t, this.borderRadius) : super(repaint: t);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final v = t.value;
+    if (v <= 0 || v >= 1) return;
+    final box = Offset.zero & size;
+    // From just outside the left edge to just outside the right one.
+    final at = -1.8 + 3.6 * v;
+    canvas.drawRRect(
+      borderRadius.toRRect(box),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment(at - 0.55, -0.6),
+          end: Alignment(at + 0.55, 0.6),
+          colors: [
+            Colors.white.withValues(alpha: 0),
+            Colors.white.withValues(alpha: 0.32),
+            Colors.white.withValues(alpha: 0),
+          ],
+        ).createShader(box),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SheenPainter old) =>
+      old.t != t || old.borderRadius != borderRadius;
+}
+
+/// Something finished: [child] springs in while rings and sparks in
+/// [colors] fly out from behind it.
+class SuccessBurst extends StatelessWidget {
+  final List<Color> colors;
+  final Widget child;
+
+  const SuccessBurst({super.key, required this.colors, required this.child});
+
+  @override
+  Widget build(BuildContext context) => Reveal(
+        duration: const Duration(milliseconds: 1700),
+        delay: const Duration(milliseconds: 150),
+        curve: Curves.linear,
+        builder: (context, t) => CustomPaint(
+          painter: _BurstPainter(t, colors),
+          child: ScaleTransition(
+            scale: t.drive(CurveTween(
+              curve: const Interval(0, 0.6, curve: ElasticOutCurve(0.6)),
+            )),
+            child: child,
+          ),
+        ),
+      );
+}
+
+class _BurstPainter extends CustomPainter {
+  static const _sparks = 22;
+
+  final Animation<double> t;
+  final List<Color> colors;
+
+  _BurstPainter(this.t, this.colors) : super(repaint: t);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (t.value <= 0 || t.value >= 1) return;
+    final centre = size.center(Offset.zero);
+    final start = size.shortestSide / 2;
+    for (var i = 0; i < 2; i++) {
+      final v = _part(t.value, 0.08 + 0.14 * i, 0.7 + 0.14 * i);
+      if (v <= 0 || v >= 1) continue;
+      canvas.drawCircle(
+        centre,
+        start + 70 * Curves.easeOutCubic.transform(v),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4 * (1 - v) + 0.5
+          ..color = colors[i % colors.length].withValues(alpha: 0.6 * (1 - v)),
+      );
+    }
+    final v = _part(t.value, 0.08, 1);
+    final out = Curves.easeOutQuart.transform(v);
+    for (var i = 0; i < _sparks; i++) {
+      // Fixed but uneven, so it does not look like a clock face.
+      final angle = 2 * math.pi * (i + 0.35 * math.sin(i * 7.0)) / _sparks;
+      final reach = 60 + 45 * (0.5 + 0.5 * math.sin(i * 12.9));
+      final way = Offset(math.cos(angle), math.sin(angle));
+      final at = centre + way * (start * 0.8 + reach * out);
+      canvas.drawLine(
+        at,
+        at + way * (9 * (1 - v)),
+        Paint()
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 4.5 * (1 - v) + 0.5
+          ..color = colors[i % colors.length].withValues(alpha: 1 - v),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BurstPainter old) => old.t != t || old.colors != colors;
+}

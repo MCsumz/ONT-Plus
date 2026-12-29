@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_activity_entity.dart';
@@ -50,7 +51,9 @@ class AddItemBottomSheet extends StatelessWidget {
             ),
             _buildRecentSection(context),
           if (showActivityTracking) ...[
-            Semantics(
+            Appear(
+            order: 0,
+            child: Semantics(
               identifier: 'add-item-activity',
               child: ListTile(
                 title: Text(
@@ -80,9 +83,12 @@ class AddItemBottomSheet extends StatelessWidget {
                 },
               ),
             ),
+          ),
             const Divider(indent: 16, endIndent: 16),
           ],
-          Semantics(
+          Appear(
+            order: 1,
+            child: Semantics(
             identifier: 'add-item-breakfast',
             child: ListTile(
               title: Text(
@@ -110,7 +116,10 @@ class AddItemBottomSheet extends StatelessWidget {
               },
             ),
           ),
-          Semantics(
+          ),
+          Appear(
+            order: 2,
+            child: Semantics(
             identifier: 'add-item-lunch',
             child: ListTile(
               title: Text(
@@ -138,7 +147,10 @@ class AddItemBottomSheet extends StatelessWidget {
               },
             ),
           ),
-          Semantics(
+          ),
+          Appear(
+            order: 3,
+            child: Semantics(
             identifier: 'add-item-dinner',
             child: ListTile(
               title: Text(
@@ -166,7 +178,10 @@ class AddItemBottomSheet extends StatelessWidget {
               },
             ),
           ),
-          Semantics(
+          ),
+          Appear(
+            order: 4,
+            child: Semantics(
             identifier: 'add-item-snack',
             child: ListTile(
               title: Text(
@@ -194,8 +209,11 @@ class AddItemBottomSheet extends StatelessWidget {
               },
             ),
           ),
+          ),
           const Divider(indent: 16, endIndent: 16),
-          Semantics(
+          Appear(
+            order: 5,
+            child: Semantics(
             identifier: 'add-item-recipes',
             child: ListTile(
               title: Text(
@@ -214,6 +232,7 @@ class AddItemBottomSheet extends StatelessWidget {
                 Navigator.of(context).pushNamed(NavigationOptions.recipesRoute);
               },
             ),
+          ),
           ),
         ],
       ),

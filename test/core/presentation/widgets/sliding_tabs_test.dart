@@ -1,0 +1,97 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:opennutritracker/core/presentation/widgets/sliding_tabs.dart';
+
+class _Counter extends StatefulWidget {
+  final String name;
+  const _Counter(this.name);
+  @override
+  State<_Counter> createState() => _CounterState();
+}
+
+class _CounterState extends State<_Counter> {
+  var _taps = 0;
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() => _taps++),
+        child: SizedBox.expand(child: Text('${widget.name}$_taps')),
+      );
+}
+
+Widget _host(int index, {bool still = false}) => MaterialApp(
+      home: Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: still),
+          child: SlidingTabs(
+            index: index,
+            children: const [_Counter('a'), _Counter('b'), _Counter('c')],
+          ),
+        ),
+      ),
+    );
+
+double _x(WidgetTester tester, String text) =>
+    tester.getTopLeft(find.text(text)).dx;
+
+void main() {
+  testWidgets('a later tab comes from the right, an earlier from the left',
+      (tester) async {
+    await tester.pumpWidget(_host(0));
+    expect(find.text('a0'), findsOneWidget);
+    expect(find.text('b0'), findsNothing);
+
+    await tester.pumpWidget(_host(2));
+    await tester.pump(const Duration(milliseconds: 170));
+    expect(_x(tester, 'c0'), greaterThan(0));
+    expect(_x(tester, 'a0'), lessThan(0));
+    await tester.pumpAndSettle();
+    expect(_x(tester, 'c0'), 0);
+    expect(find.text('a0'), findsNothing);
+
+    await tester.pumpWidget(_host(1));
+    await tester.pump(const Duration(milliseconds: 170));
+    expect(_x(tester, 'b0'), lessThan(0));
+    expect(_x(tester, 'c0'), greaterThan(0));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('pages keep their state, and only the open one takes taps',
+      (tester) async {
+    await tester.pumpWidget(_host(0));
+    await tester.tapAt(const Offset(400, 300));
+    await tester.pump();
+    expect(find.text('a1'), findsOneWidget);
+
+    await tester.pumpWidget(_host(1));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(400, 300));
+    await tester.pump();
+    expect(find.text('b1'), findsOneWidget);
+
+    await tester.pumpWidget(_host(0));
+    await tester.pumpAndSettle();
+    expect(find.text('a1'), findsOneWidget);
+  });
+
+  testWidgets('switching again mid-slide ends on the last tab', (tester) async {
+    await tester.pumpWidget(_host(0));
+    await tester.pumpWidget(_host(1));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpWidget(_host(2));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpWidget(_host(0));
+    await tester.pumpAndSettle();
+    expect(_x(tester, 'a0'), 0);
+    expect(find.text('b0'), findsNothing);
+    expect(find.text('c0'), findsNothing);
+  });
+
+  testWidgets('switches at once with animations off', (tester) async {
+    await tester.pumpWidget(_host(0, still: true));
+    await tester.pumpWidget(_host(1, still: true));
+    expect(_x(tester, 'b0'), 0);
+    expect(find.text('a0'), findsNothing);
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+}

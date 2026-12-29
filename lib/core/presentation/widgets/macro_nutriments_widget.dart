@@ -106,6 +106,7 @@ class _MacroRing extends StatelessWidget {
           radius: 15.0,
           lineWidth: 6.0,
           animation: true,
+          animateFromLastPercent: true,
           percent: _percent,
           progressColor: color,
           backgroundColor: palette.surfaceMuted,

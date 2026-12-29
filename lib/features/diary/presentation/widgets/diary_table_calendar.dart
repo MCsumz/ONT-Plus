@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
@@ -176,6 +177,7 @@ class _DiaryTableCalendarState extends State<DiaryTableCalendar> {
                 isToday: isSameDay(date, widget.currentDate),
                 isSelected: isSameDay(date, widget.selectedDate),
                 isOutside: date.month != focusedDay.month,
+                wave: _waveOf(date, focusedDay),
               );
             },
             markerBuilder: (context, date, events) {
@@ -202,6 +204,19 @@ class _DiaryTableCalendarState extends State<DiaryTableCalendar> {
 /// of it.
 const _cellMargin = EdgeInsets.fromLTRB(6, 3, 6, 19);
 
+/// The step of the wave, from the top left to the bottom right, at which
+/// [date] pops up on the page of [month].
+int _waveOf(DateTime date, DateTime month) {
+  final first = DateTime.utc(month.year, month.month);
+  // Weeks start on Monday, as set above.
+  final cell = DateTime.utc(date.year, date.month, date.day)
+          .difference(first)
+          .inDays +
+      first.weekday -
+      1;
+  return (cell ~/ 7 + cell % 7).clamp(0, 11);
+}
+
 /// Whether the day went over its goal, as the net value under it shows it:
 /// rounded in the energy unit, so "−0" never appears red.
 bool isOverGoal(BuildContext context, TrackedDayEntity day) =>
@@ -224,12 +239,16 @@ class _RatedDayCell extends StatelessWidget {
   final bool isSelected;
   final bool isOutside;
 
+  /// Its turn when the month's days pop up.
+  final int wave;
+
   const _RatedDayCell({
     required this.day,
     required this.isOver,
     required this.isToday,
     required this.isSelected,
     required this.isOutside,
+    required this.wave,
   });
 
   @override
@@ -250,19 +269,20 @@ class _RatedDayCell extends StatelessWidget {
         final width = constraints.maxWidth - _cellMargin.horizontal;
         final height = constraints.maxHeight - _cellMargin.vertical;
         final size = (width < height ? width : height).clamp(20.0, 40.0);
-        final still = MediaQuery.disableAnimationsOf(context);
+        final still = motionOff(context);
         return Container(
           padding: _cellMargin,
           alignment: Alignment.center,
-          // Pops in gently when the month shows; a rebuild does not replay
-          // it, only a new month's cells do.
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: still ? 1 : 0.82, end: 1),
-            duration: const Duration(milliseconds: 280),
+          // The month's days pop up in a wave when it shows; a rebuild does
+          // not replay it, only a new month's cells do.
+          child: Reveal(
+            awaitScroll: false,
+            delay: const Duration(milliseconds: 45) * wave,
+            duration: const Duration(milliseconds: 420),
             curve: Curves.easeOutBack,
-            builder: (context, scale, child) =>
-                Transform.scale(scale: scale, child: child),
-            child: Container(
+            builder: (context, t) => ScaleTransition(
+              scale: t,
+              child: Container(
             key: ValueKey('rated-day-${day.year}-${day.month}-${day.day}'),
             width: size,
             height: size,
@@ -291,6 +311,7 @@ class _RatedDayCell extends StatelessWidget {
                     ),
               ),
             ),
+          ),
           ),
           ),
         );

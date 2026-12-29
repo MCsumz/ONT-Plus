@@ -71,6 +71,34 @@ void main() {
     );
   }
 
+  testWidgets('the gauge glides on from its old value when food is logged',
+      (tester) async {
+    double shown() {
+      final painter = tester
+          .widgetList<CustomPaint>(find.descendant(
+            of: find.byType(CircularPercentIndicator),
+            matching: find.byType(CustomPaint),
+          ))
+          .map((paint) => paint.painter)
+          .whereType<CustomPainter>()
+          .first;
+      // The package's painter is private; its progress is in degrees.
+      return (painter as dynamic).progress as double;
+    }
+
+    await tester.pumpWidget(_wrap(dashboardWidget(totalKcalLeft: 1250)));
+    await tester.pumpAndSettle();
+    final before = shown();
+    expect(before, greaterThan(0));
+
+    await tester.pumpWidget(_wrap(dashboardWidget(totalKcalLeft: 1000)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(shown(), greaterThanOrEqualTo(before));
+    await tester.pumpAndSettle();
+    expect(shown(), greaterThan(before));
+  });
+
   testWidgets(
     'kcal gauge uses the error color when intake exceeds the daily goal',
     (tester) async {

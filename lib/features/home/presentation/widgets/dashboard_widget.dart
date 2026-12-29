@@ -1,5 +1,6 @@
 import 'package:animated_flip_counter/animated_flip_counter.dart';
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/presentation/widgets/glow.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
@@ -23,8 +24,12 @@ class DashboardWidget extends StatefulWidget {
   final double totalFatsGoal;
   final double totalProteinsGoal;
 
+  /// The day shown, so that changing it is not taken for logging.
+  final DateTime? day;
+
   const DashboardWidget({
     super.key,
+    this.day,
     required this.totalKcalSupplied,
     required this.totalKcalBurned,
     required this.totalKcalDaily,
@@ -141,7 +146,18 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: _openKcalGoalInfoScreen,
-                      child: CircularPercentIndicator(
+                      child: GlowRing(
+                        once: const (group: 'home', id: 'gauge'),
+                        percent: gaugeValue.clamp(0.0, 1.0),
+                        color: progressColor,
+                        track: palette.surfaceMuted,
+                        radius: 82,
+                        strokeWidth: 16,
+                        rippleValue: widget.totalKcalSupplied,
+                        rippleScope: widget.day == null
+                            ? null
+                            : DateUtils.dateOnly(widget.day!),
+                        child: CircularPercentIndicator(
                         radius: 90,
                         lineWidth: 16,
                         percent: gaugeValue.clamp(0.0, 1.0),
@@ -155,6 +171,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                         // meal) still animate from the old percent, since
                         // that's a real, visible change worth animating.
                         animateToInitialPercent: false,
+                        animateFromLastPercent: true,
                         animationDuration: 800,
                         curve: AppMotion.emphasized,
                         circularStrokeCap: CircularStrokeCap.round,
@@ -173,6 +190,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                             Text(kcalLabelText, style: textTheme.bodyMedium?.copyWith(color: palette.textMuted)),
                           ],
                         ),
+                      ),
                       ),
                     ),
                   ),

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:logging/logging.dart';
+import 'package:opennutritracker/core/utils/haptics.dart';
 import 'package:opennutritracker/core/utils/custom_text_input_formatter.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
@@ -355,6 +356,7 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
       locator<CalendarDayBloc>().add(RefreshCalendarDayEvent());
 
       if (!mounted) return;
+      Haptics.saved();
       final mealTypeLabel = _intakeTypeLabel(context, widget.intakeType);
       final scaffoldMessenger = ScaffoldMessenger.of(context);
       // Resolve the localized message before navigating: the pop below

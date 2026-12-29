@@ -8,6 +8,12 @@ import 'package:opennutritracker/core/styles/dimens.dart';
 // painted or how much room it takes, never what it shows, and none of them
 // play with the phone's "remove animations" setting on.
 
+/// Whether the phone asks for no animations: "remove animations" on
+/// Android, "reduce motion" on an iPhone, which Flutter reports apart.
+bool motionOff(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context) ||
+    View.of(context).platformDispatcher.accessibilityFeatures.reduceMotion;
+
 /// What a [Reveal] shows only the first time: [group] so that a set of them
 /// can be played again together, [id] within it.
 typedef RevealKey = ({String group, Object id});
@@ -83,7 +89,7 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_started) return;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (motionOff(context)) {
       _started = true;
       _controller.value = 1;
       return;
@@ -94,8 +100,8 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
     final position =
         widget.awaitScroll ? Scrollable.maybeOf(context)?.position : null;
     if (position != _position) {
-      _position?.removeListener(_scheduleCheck);
-      _position = position?..addListener(_scheduleCheck);
+      _position?.removeListener(_onScroll);
+      _position = position?..addListener(_onScroll);
     }
     _scheduleCheck();
   }
@@ -107,13 +113,18 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
     _scheduleCheck();
   }
 
-  /// After the frame, when the positions on screen are known.
-  void _scheduleCheck() {
+  void _onScroll() => _scheduleCheck(scrolled: true);
+
+  /// After the frame, when the positions on screen are known. What is
+  /// scrolled to starts at once: the delay only staggers a page that opens.
+  void _scheduleCheck({bool scrolled = false}) {
     if (_started || !_visible || _checkPending) return;
     _checkPending = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkPending = false;
-      if (mounted && !_started && _visible && _isInView()) _start();
+      if (mounted && !_started && _visible && _isInView()) {
+        _start(skipDelay: scrolled);
+      }
     });
   }
 
@@ -128,24 +139,88 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
     return top < view.size.height && top + box.size.height > 0;
   }
 
-  void _start() {
+  void _start({required bool skipDelay}) {
     _started = true;
-    _position?.removeListener(_scheduleCheck);
+    _position?.removeListener(_onScroll);
     _position = null;
     final once = widget.once;
     if (once != null) Reveal._played.add(once);
-    _controller.forward();
+    final total = widget.delay + widget.duration;
+    _controller.forward(
+      from: skipDelay ? widget.delay.inMicroseconds / total.inMicroseconds : 0,
+    );
   }
 
   @override
   void dispose() {
-    _position?.removeListener(_scheduleCheck);
+    _position?.removeListener(_onScroll);
     _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => widget.builder(context, _t);
+}
+
+/// Eases a card in, fading and rising a little. The first few of a page
+/// follow each other in [order].
+class Appear extends StatelessWidget {
+  final int order;
+
+  /// See [Reveal.once].
+  final RevealKey? once;
+  final Widget child;
+
+  const Appear({super.key, required this.order, this.once, required this.child});
+
+  @override
+  Widget build(BuildContext context) => Reveal(
+        once: once,
+        delay: const Duration(milliseconds: 55) * math.min(order, 7),
+        duration: const Duration(milliseconds: 420),
+        builder: (context, t) => FadeTransition(
+          opacity: t,
+          alwaysIncludeSemantics: true,
+          child: AnimatedBuilder(
+            animation: t,
+            builder: (context, child) => Transform.translate(
+              // A tap already lands where the card comes to rest.
+              transformHitTests: false,
+              offset: Offset(0, 26 * (1 - t.value)),
+              child: child,
+            ),
+            child: child,
+          ),
+        ),
+      );
+}
+
+/// One of many small things that pop up in a wave: number [index] of
+/// [count] within the shared animation [t].
+class WavePop extends StatelessWidget {
+  final Animation<double> t;
+  final int index;
+  final int count;
+  final Widget child;
+
+  const WavePop({
+    super.key,
+    required this.t,
+    required this.index,
+    required this.count,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final start = count < 2 ? 0.0 : 0.65 * index / (count - 1);
+    return ScaleTransition(
+      scale: t.drive(CurveTween(
+        curve: Interval(start, start + 0.35, curve: Curves.easeOutBack),
+      )),
+      child: child,
+    );
+  }
 }
 
 /// How a chart comes in: its bars rise, its line is drawn from the left, or
@@ -273,7 +348,7 @@ class SmoothProgressBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
         tween: Tween(end: value),
-        duration: MediaQuery.disableAnimationsOf(context)
+        duration: motionOff(context)
             ? Duration.zero
             : AppMotion.durationLong,
         curve: AppMotion.emphasized,
@@ -312,7 +387,7 @@ class _RowEntranceState extends State<RowEntrance>
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_controller.isCompleted) return;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (motionOff(context)) {
       _controller.value = 1;
     } else {
       _controller.forward();
@@ -367,7 +442,7 @@ class _PressScaleState extends State<PressScale> {
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.disableAnimationsOf(context)) return widget.child;
+    if (motionOff(context)) return widget.child;
     return Listener(
       onPointerDown: (event) => setState(() => _downAt = event.position),
       onPointerMove: (event) {
@@ -428,7 +503,7 @@ class _BounceOnIncreaseState extends State<BounceOnIncrease>
   void didUpdateWidget(covariant BounceOnIncrease oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.value > oldWidget.value &&
-        !MediaQuery.disableAnimationsOf(context)) {
+        !motionOff(context)) {
       _controller.forward(from: 0);
     }
   }
@@ -494,7 +569,7 @@ class _DaySlideState extends State<DaySlide>
     }
     _from = widget.day.isAfter(_shownDay) ? 1 : -1;
     _shownDay = widget.day;
-    if (!MediaQuery.disableAnimationsOf(context)) _controller.forward(from: 0);
+    if (!motionOff(context)) _controller.forward(from: 0);
   }
 
   @override
