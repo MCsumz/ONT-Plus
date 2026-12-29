@@ -12,6 +12,7 @@ import 'package:opennutritracker/core/domain/entity/user_bmi_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
 import 'package:opennutritracker/features/profile/presentation/bloc/profile_bloc.dart';
+import 'package:opennutritracker/features/profile/presentation/widgets/profile_switcher_header.dart';
 import 'package:opennutritracker/features/profile/profile_page.dart';
 import 'package:opennutritracker/features/settings/settings_screen.dart';
 import 'package:opennutritracker/generated/l10n.dart';
@@ -249,5 +250,32 @@ void main() {
     scroll.jumpTo(at);
     await tester.pumpAndSettle();
     expect(tester.state(data), same(settingsState));
+  });
+
+  testWidgets('scrolling through open settings builds nothing again', (
+    tester,
+  ) async {
+    await pumpYou(tester);
+    await open(tester, 'settings');
+    await tester.ensureVisible(find.text('Data'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Data'));
+    await tester.pumpAndSettle();
+    scroll.jumpTo(0);
+    await tester.pumpAndSettle();
+    final header = tester.element(
+      find.byType(ProfileSwitcherHeader, skipOffstage: false),
+    );
+    expect(scroll.maxScrollExtent, greaterThan(600), reason: 'long enough');
+
+    await toEnd(tester);
+    // On a slow phone, building the top anew on the way back stuttered.
+    expect(header.mounted, isTrue);
+    scroll.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(
+      tester.element(find.byType(ProfileSwitcherHeader)),
+      same(header),
+    );
   });
 }

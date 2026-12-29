@@ -10,7 +10,11 @@ import 'package:opennutritracker/core/styles/dimens.dart';
 // AppCard draws its shadow only where the card does not cover it. That must
 // not be visible: the pixels are those of a plain decoration with a shadow.
 void main() {
-  Future<List<int>> pixelsOf(WidgetTester tester, Widget card) async {
+  Future<List<int>> pixelsOf(
+    WidgetTester tester,
+    Widget card,
+    Size? size,
+  ) async {
     final key = GlobalKey();
     await tester.pumpWidget(
       MaterialApp(
@@ -21,7 +25,12 @@ void main() {
             // Off the pixel grid, where edges are the most delicate.
             child: Padding(
               padding: const EdgeInsets.fromLTRB(50.3, 60.6, 50.4, 60.2),
-              child: card,
+              child: size == null
+                  ? card
+                  : Align(
+                      alignment: Alignment.topLeft,
+                      child: SizedBox.fromSize(size: size, child: card),
+                    ),
             ),
           ),
         ),
@@ -39,9 +48,16 @@ void main() {
     }))!;
   }
 
-  for (final (name, color) in [
-    ('an opaque card', AppPalette.light.surface),
-    ('a see-through card', AppPalette.light.surface.withValues(alpha: 0.4)),
+  for (final (name, color, size) in [
+    ('an opaque card', AppPalette.light.surface, null),
+    ('a low card', AppPalette.light.surface, const Size(360.4, 61.3)),
+    ('a narrow card', AppPalette.light.surface, const Size(104.6, 300.2)),
+    ('a small card', AppPalette.light.surface, const Size(90, 74.5)),
+    (
+      'a see-through card',
+      AppPalette.light.surface.withValues(alpha: 0.4),
+      null,
+    ),
   ]) {
     testWidgets('$name has its whole shadow', (tester) async {
       final palette = AppPalette.light;
@@ -64,10 +80,12 @@ void main() {
           ),
           child: const SizedBox.expand(),
         ),
+        size,
       );
       final card = await pixelsOf(
         tester,
         AppCard(color: color, child: const SizedBox.expand()),
+        size,
       );
       debugDisableShadows = true;
       var worst = 0;

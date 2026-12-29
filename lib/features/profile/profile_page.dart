@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:opennutritracker/core/domain/entity/body_weight_unit_entity.dart';
 import 'package:opennutritracker/core/domain/entity/calories_profile_entity.dart';
@@ -103,6 +104,10 @@ class _ProfilePageState extends State<ProfilePage> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = isDark ? AppPalette.dark : AppPalette.light;
     return ListView(
+      // All of the page stays built. With Settings open it is long enough
+      // for its parts to be dropped out of sight and built again while
+      // scrolling back, which made it stutter.
+      scrollCacheExtent: const ScrollCacheExtent.pixels(20000),
       padding: EdgeInsets.fromLTRB(
         Dimens.spacing16,
         Dimens.spacing12,
@@ -761,6 +766,9 @@ class _SettingsSectionState extends State<_SettingsSection>
           child: ExpansionTile(
             shape: const Border(),
             collapsedShape: const Border(),
+            // Nothing reaches out of it, and cutting along the outline costs
+            // on every frame the page is scrolled.
+            clipBehavior: Clip.none,
             // Built as the finger comes down, so that opening only has to
             // move it, and kept from then on.
             maintainState: _built,
@@ -899,20 +907,27 @@ class _FoldState extends State<_Fold>
             offstage: closed,
             child: TickerMode(
               enabled: !closed,
-              child: ClipRect(
-                child: SizeTransition(
-                  sizeFactor: _size,
-                  alignment: Alignment.topCenter,
-                  // Not faded as well: that draws all of it into a layer of
-                  // its own on every frame. Drawn once, then only moved.
-                  child: RepaintBoundary(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const SizedBox(height: Dimens.spacing16),
-                        ...widget.children,
-                      ],
-                    ),
+              child: AnimatedBuilder(
+                animation: _size,
+                builder: (context, child) => ClipRect(
+                  // Only on the move: open, it would cut the cards' shadows
+                  // off at the sides, and cost on every frame scrolled.
+                  clipBehavior: _open.isCompleted ? Clip.none : Clip.hardEdge,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    heightFactor: _size.value,
+                    child: child,
+                  ),
+                ),
+                // Not faded as well: that draws all of it into a layer of
+                // its own on every frame. Drawn once, then only moved.
+                child: RepaintBoundary(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: Dimens.spacing16),
+                      ...widget.children,
+                    ],
                   ),
                 ),
               ),
