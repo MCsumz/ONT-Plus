@@ -1,8 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/utils/haptics.dart';
 
-/// Lets Home move between days by swiping: the page follows the finger, and
+/// Lets Home and the Diary move between days by swiping: the page follows the finger, and
 /// a swipe far or fast enough slides it out, asks [onChangeDay] for the
 /// next (left) or previous (right) day, and slides that day in from the
 /// other side once [day] changes.
@@ -120,6 +121,7 @@ class _HomeDaySwiperState extends State<HomeDaySwiper>
           _animateTo(0);
           return;
         }
+        Haptics.tick();
         _arrivalTimeout?.cancel();
         _arrivalTimeout = Timer(const Duration(seconds: 2), () {
           if (!mounted || _leftBy == null) return;

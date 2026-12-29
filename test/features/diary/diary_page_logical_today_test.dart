@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -60,18 +62,21 @@ class _NoTrackedDays extends Fake implements GetTrackedDayUsecase {
 /// its loading state, which is all these tests need.
 class _RecordingCalendarDayBloc extends Fake implements CalendarDayBloc {
   final List<DateTime> loadedDays = [];
+  final _states = StreamController<CalendarDayState>.broadcast();
   CalendarDayState _state = CalendarDayInitial();
 
   @override
   CalendarDayState get state => _state;
 
   @override
-  Stream<CalendarDayState> get stream => const Stream.empty();
+  Stream<CalendarDayState> get stream => _states.stream;
 
   @override
   void add(CalendarDayEvent event) {
     if (event is LoadCalendarDayEvent) loadedDays.add(event.day);
+    if (_state is CalendarDayLoading) return;
     _state = CalendarDayLoading();
+    scheduleMicrotask(() => _states.add(_state));
   }
 }
 

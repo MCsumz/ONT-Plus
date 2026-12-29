@@ -154,6 +154,7 @@ class CalendarDayBloc extends Bloc<CalendarDayEvent, CalendarDayState> {
 
     emit(
       CalendarDayLoaded(
+        day,
         trackedDayEntity,
         userActivities,
         breakfastIntakeList,

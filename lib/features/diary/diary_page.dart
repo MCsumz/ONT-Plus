@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
+import 'package:opennutritracker/core/presentation/widgets/motion.dart';
+import 'package:opennutritracker/features/home/presentation/widgets/home_day_swiper.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_activity_entity.dart';
 import 'package:opennutritracker/core/presentation/widgets/edit_activity_dialog.dart';
-import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/met_calc.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
@@ -135,23 +136,31 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
           selectedDate: _selectedDate,
           focusedDate: _focusedDate,
         ),
-        if (!DateUtils.isSameDay(_selectedDate, _currentDate))
-          Align(
-            alignment: Alignment.centerRight,
-            child: Padding(
-              padding: const EdgeInsets.only(right: Dimens.spacing8),
-              child: IconButton(
-                icon: const Icon(Icons.today_rounded),
-                onPressed: () => _onDateSelected(_currentDate, trackedDaysMap),
-              ),
-            ),
-          ),
+        // Always a child of the list, if an empty one: were it added only on
+        // other days, the day below would start anew instead of sliding.
+        AnimatedSize(
+          duration: motionOff(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topRight,
+          child: DateUtils.isSameDay(_selectedDate, _currentDate)
+              ? const SizedBox(width: double.infinity)
+              : Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: Dimens.spacing8),
+                    child: IconButton(
+                      icon: const Icon(Icons.today_rounded),
+                      onPressed: () =>
+                          _onDateSelected(_currentDate, trackedDaysMap),
+                    ),
+                  ),
+                ),
+        ),
         const SizedBox(height: Dimens.spacing8),
-        // Swipe horizontally on the day's detail to step a day back / forward.
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onHorizontalDragEnd: (d) => _onDaySwipe(d, trackedDaysMap),
-          child: BlocBuilder<CalendarDayBloc, CalendarDayState>(
+        // Follows the finger to a day back / forward, as on Home.
+        BlocBuilder<CalendarDayBloc, CalendarDayState>(
             bloc: _calendarDayBloc,
             builder: (context, state) {
               if (state is CalendarDayInitial) {
@@ -159,9 +168,12 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
               } else if (state is CalendarDayLoading) {
                 return _getLoadingContent();
               } else if (state is CalendarDayLoaded) {
-                return DaySlide(day: _selectedDate, content: state, child: DayInfoWidget(
+                return HomeDaySwiper(
+                day: state.day,
+                onChangeDay: (delta) => _moveDay(delta, trackedDaysMap),
+                child: DayInfoWidget(
                 trackedDayEntity: state.trackedDayEntity,
-                selectedDay: _selectedDate,
+                selectedDay: state.day,
                 currentDay: _currentDate,
                 userActivities: state.userActivityList,
                 breakfastIntake: state.breakfastIntakeList,
@@ -192,29 +204,22 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
             return const SizedBox();
           },
           ),
-        ),
       ],
     );
   }
 
-  void _onDaySwipe(
-    DragEndDetails details,
-    Map<String, TrackedDayEntity> trackedDaysMap,
-  ) {
-    final velocity = details.primaryVelocity ?? 0;
-    if (velocity == 0) return;
-    final today =
-        DateTime(_currentDate.year, _currentDate.month, _currentDate.day);
-    // Swipe left advances a day, swipe right goes back. Clamp to the calendar's
-    // range (no further back than 5 years, no further forward than today).
-    final delta = velocity < 0 ? 1 : -1;
-    var next = DateUtils.addDaysToDate(_selectedDate, delta);
-    final first = today.subtract(_calendarDurationDays);
-    if (next.isBefore(first)) next = first;
-    if (next.isAfter(today)) next = today;
-    if (!DateUtils.isSameDay(next, _selectedDate)) {
-      _onDateSelected(next, trackedDaysMap);
+  /// Moves by [delta] days; false when that would leave the calendar's
+  /// range: no further back than 5 years, no further forward than today.
+  bool _moveDay(int delta, Map<String, TrackedDayEntity> trackedDaysMap) {
+    final today = DateUtils.dateOnly(_currentDate);
+    final next =
+        DateUtils.addDaysToDate(DateUtils.dateOnly(_selectedDate), delta);
+    if (next.isAfter(today) ||
+        next.isBefore(today.subtract(_calendarDurationDays))) {
+      return false;
     }
+    _onDateSelected(next, trackedDaysMap);
+    return true;
   }
 
   void _onDeleteIntakeItem(IntakeEntity intakeEntity, DateTime day) async {

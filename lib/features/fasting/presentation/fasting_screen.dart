@@ -295,7 +295,6 @@ class _FastingScreenState extends State<FastingScreen> {
                 strokeWidth: 12,
                 rippleValue: stage.index,
                 rippleScope: state.session.id,
-                breathing: true,
                 child: Stack(
                 alignment: Alignment.center,
                 children: [

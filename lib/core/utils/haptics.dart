@@ -8,6 +8,9 @@ abstract final class Haptics {
   /// Something was picked, such as another tab.
   static void tick() => unawaited(HapticFeedback.selectionClick());
 
+  /// Something was deleted.
+  static void removed() => unawaited(HapticFeedback.mediumImpact());
+
   /// Something was logged.
   static void saved() => unawaited(HapticFeedback.lightImpact());
 }

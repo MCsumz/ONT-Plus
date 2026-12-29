@@ -1,12 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opennutritracker/core/presentation/widgets/glow.dart';
+import 'package:opennutritracker/core/presentation/widgets/sliding_tabs.dart';
+
+Widget _bare() => const Center(
+      child: GlowRing(
+        percent: 0.5,
+        color: Colors.green,
+        track: Colors.grey,
+        radius: 82,
+        strokeWidth: 16,
+        rippleValue: 0,
+        child: SizedBox.square(dimension: 180),
+      ),
+    );
 
 Widget _ring({
   double percent = 0.5,
   num value = 0,
   Object? scope,
-  bool breathing = false,
   bool still = false,
 }) =>
     MaterialApp(
@@ -22,7 +34,6 @@ Widget _ring({
               strokeWidth: 16,
               rippleValue: value,
               rippleScope: scope,
-              breathing: breathing,
               child: const SizedBox.square(
                 dimension: 180,
                 child: Center(child: Text('1200')),
@@ -40,6 +51,33 @@ void main() {
     expect(find.text('1200').hitTestable(), findsOneWidget);
     await tester.pumpAndSettle();
     expect(find.text('1200').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('stands by with breaths and rests, only while its tab is open',
+      (tester) async {
+    Widget tab(int open) => MaterialApp(
+          home: SlidingTabs(
+            index: open,
+            children: [_bare(), const Text('other')],
+          ),
+        );
+    await tester.pumpWidget(tab(0));
+    await tester.pumpAndSettle();
+    // Resting; the next breath comes by itself.
+    expect(tester.hasRunningAnimations, isFalse);
+    await tester.pump(const Duration(milliseconds: 1300));
+    expect(tester.hasRunningAnimations, isTrue);
+
+    await tester.pumpWidget(tab(1));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.hasRunningAnimations, isFalse);
+    }
+    await tester.pumpWidget(tab(0));
+    await tester.pump();
+    expect(tester.hasRunningAnimations, isTrue);
   });
 
   testWidgets('ripples when something is logged, not on another day',
@@ -72,10 +110,10 @@ void main() {
     }
   });
 
-  testWidgets('stays still with animations off, even a running fast',
+  testWidgets('stays still with animations off, even standing by',
       (tester) async {
-    await tester.pumpWidget(_ring(breathing: true, still: true));
-    await tester.pumpWidget(_ring(breathing: true, still: true, value: 5));
+    await tester.pumpWidget(_ring(still: true));
+    await tester.pumpWidget(_ring(still: true, value: 5));
     await tester.pump();
     expect(tester.hasRunningAnimations, isFalse);
   });
@@ -86,7 +124,7 @@ void main() {
     addTearDown(
       tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
     );
-    await tester.pumpWidget(_ring(breathing: true));
+    await tester.pumpWidget(_ring());
     await tester.pump();
     expect(tester.hasRunningAnimations, isFalse);
   });

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -13,7 +14,8 @@ double _part(double t, double from, double to, [Curve curve = Curves.linear]) =>
 
 /// Brings a progress ring to life. When first seen the ring is drawn from
 /// the top with a glowing head, which then pulses twice at the ring's end;
-/// when [rippleValue] goes up, ripples run outwards.
+/// when [rippleValue] goes up, ripples run outwards. After that it stands by:
+/// a soft halo breathes around it and a light glides along it.
 ///
 /// [child] is the finished ring with whatever stands in its middle. The
 /// middle is shown from the first frame, so its figure is never a wrong one.
@@ -34,8 +36,6 @@ class GlowRing extends StatefulWidget {
   /// not something logged, and makes no ripples.
   final Object? rippleScope;
 
-  /// Keeps the ring's end glowing softly, for something still running.
-  final bool breathing;
   final RevealKey? once;
   final Widget child;
 
@@ -48,7 +48,6 @@ class GlowRing extends StatefulWidget {
     required this.strokeWidth,
     required this.rippleValue,
     this.rippleScope,
-    this.breathing = false,
     this.once,
     required this.child,
   });
@@ -59,7 +58,11 @@ class GlowRing extends StatefulWidget {
 
 class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
   late final AnimationController _ripple;
+  /// One breath of the ring standing by.
   late final AnimationController _breath;
+
+  /// The rest between two breaths, in which nothing is drawn anew.
+  Timer? _rest;
 
   /// Moves the glow along with the ring's own slide to a new value, which
   /// takes as long and has the same curve.
@@ -86,8 +89,14 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
     );
     _breath = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1700),
-    );
+      duration: const Duration(milliseconds: 4200),
+    )..addStatusListener((status) {
+        if (!status.isCompleted) return;
+        _rest = Timer(
+          const Duration(milliseconds: 1200),
+          () => _breath.forward(from: 0),
+        );
+      });
   }
 
   @override
@@ -99,7 +108,6 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
   @override
   void didUpdateWidget(covariant GlowRing old) {
     super.didUpdateWidget(old);
-    if (old.breathing != widget.breathing) _updateBreath();
     if (old.percent != widget.percent) {
       _from = old.percent;
       // A timer's small steps need no slide of their own.
@@ -117,9 +125,13 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
   }
 
   void _updateBreath() {
-    if (widget.breathing && !motionOff(context)) {
-      if (!_breath.isAnimating) _breath.repeat(reverse: true);
+    // Not on a tab that is not open; under another page it is paused.
+    if (Visibility.of(context) && !motionOff(context)) {
+      if (!_breath.isAnimating && !(_rest?.isActive ?? false)) {
+        _breath.forward(from: 0);
+      }
     } else {
+      _rest?.cancel();
       _breath
         ..stop()
         ..value = 0;
@@ -128,6 +140,7 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _rest?.cancel();
     _move.dispose();
     _ripple.dispose();
     _breath.dispose();
@@ -144,20 +157,32 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
           alignment: Alignment.center,
           clipBehavior: Clip.none,
           children: [
+            // Boundaries, so that a breath draws only the glow anew.
             Positioned.fill(
-              child: CustomPaint(painter: _TrackPainter(widget, t)),
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: _BackPainter(widget, t, _breath, _move, () => _tip),
+                ),
+              ),
             ),
-            ClipPath(clipper: _RingClipper(widget, t), child: widget.child),
+            RepaintBoundary(
+              child: ClipPath(
+                clipper: _RingClipper(widget, t),
+                child: widget.child,
+              ),
+            ),
             Positioned.fill(
               child: IgnorePointer(
-                child: CustomPaint(
-                  painter: _GlowPainter(
-                    widget,
-                    t,
-                    _ripple,
-                    _breath,
-                    _move,
-                    () => _tip,
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _GlowPainter(
+                      widget,
+                      t,
+                      _ripple,
+                      _breath,
+                      _move,
+                      () => _tip,
+                    ),
                   ),
                 ),
               ),
@@ -175,28 +200,53 @@ Offset _onRing(Offset centre, double radius, double turns) {
   return centre + Offset(math.cos(angle), math.sin(angle)) * radius;
 }
 
-/// The empty ring, while the real one is still covered.
-class _TrackPainter extends CustomPainter {
+/// How bright the ring stands by, 0 to 1: dimly between two breaths.
+double _standBy(double breath) =>
+    0.3 + 0.7 * math.pow(math.sin(breath * math.pi), 2);
+
+/// Behind the ring: its empty track while the real one is still covered,
+/// and the halo it stands by with.
+class _BackPainter extends CustomPainter {
   final GlowRing ring;
   final Animation<double> t;
+  final Animation<double> breath;
+  final double Function() tip;
 
-  _TrackPainter(this.ring, this.t) : super(repaint: t);
+  _BackPainter(this.ring, this.t, this.breath, Listenable move, this.tip)
+      : super(repaint: Listenable.merge([t, breath, move]));
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (_drawn(t.value) >= 1) return;
-    canvas.drawCircle(
-      size.center(Offset.zero),
-      ring.radius,
+    final centre = size.center(Offset.zero);
+    if (_drawn(t.value) < 1) {
+      canvas.drawCircle(
+        centre,
+        ring.radius,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = ring.strokeWidth
+          ..color = ring.track,
+      );
+    }
+    final settled = _part(t.value, 0.6, 1);
+    if (settled <= 0 || ring.percent <= 0) return;
+    canvas.drawArc(
+      Rect.fromCircle(center: centre, radius: ring.radius),
+      -math.pi / 2,
+      2 * math.pi * tip(),
+      false,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = ring.strokeWidth
-        ..color = ring.track,
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = ring.strokeWidth * 1.25
+        ..color = ring.color
+            .withValues(alpha: 0.6 * settled * _standBy(breath.value))
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, ring.strokeWidth * 0.6),
     );
   }
 
   @override
-  bool shouldRepaint(_TrackPainter old) => true;
+  bool shouldRepaint(_BackPainter old) => true;
 }
 
 /// Uncovers the ring from the top, clockwise, and its middle at once.
@@ -262,28 +312,28 @@ class _GlowPainter extends CustomPainter {
     final centre = size.center(Offset.zero);
     final drawn = _drawn(t.value);
     _paintRipples(canvas, centre);
+    final settled = _part(t.value, 0.6, 1);
+    if (settled > 0) _paintGlide(canvas, centre, settled);
     if (ring.percent <= 0 || t.value <= 0) return;
 
     final width = ring.strokeWidth;
     final turns = drawn < 1 ? ring.percent * drawn : tip();
     final head = _onRing(centre, ring.radius, turns);
     if (drawn < 1) {
-      _paintTrail(canvas, centre, turns);
+      _paintTrail(canvas, centre, turns, Colors.white, 0.65);
       // Stands in for the line's round end, which is still covered.
       canvas.drawCircle(head, width / 2, Paint()..color = ring.color);
     }
 
-    // Bright while drawing, then two fading pulses; a logged food and a
-    // running fast light it up again.
+    // Bright while drawing, then two fading pulses; a logged food lights
+    // it up again, and standing by it breathes.
     final after = _part(t.value, 0.46, 1);
     final pulse = drawn < 1
         ? 1.0
         : math.pow(math.cos(after * math.pi * 2), 2) * (1 - after);
     final logged = ripple.value < 1 ? math.sin(ripple.value * math.pi) : 0.0;
-    final running = ring.breathing
-        ? 0.35 + 0.5 * Curves.easeInOut.transform(breath.value)
-        : 0.0;
-    final glow = math.max(math.max(pulse.toDouble(), logged), running);
+    final standing = 0.75 * settled * _standBy(breath.value);
+    final glow = math.max(math.max(pulse.toDouble(), logged), standing);
     if (glow < 0.01) return;
     canvas
       ..drawCircle(
@@ -302,8 +352,32 @@ class _GlowPainter extends CustomPainter {
       );
   }
 
-  /// Light trailing the head, brightest right behind it.
-  void _paintTrail(Canvas canvas, Offset centre, double turns) {
+  /// The light that glides along the ring with every breath; around the
+  /// whole of it while it is still empty.
+  void _paintGlide(Canvas canvas, Offset centre, double settled) {
+    final v = _part(breath.value, 0.12, 0.72);
+    if (v <= 0 || v >= 1) return;
+    final empty = ring.percent <= 0;
+    _paintTrail(
+      canvas,
+      centre,
+      (empty ? 1 : tip()) * Curves.easeInOutSine.transform(v),
+      empty ? ring.color : Colors.white,
+      0.75 * settled * math.sin(v * math.pi),
+      soft: true,
+    );
+  }
+
+  /// Light up to [turns] on the ring, brightest at its front, which
+  /// [soft] fades out too.
+  void _paintTrail(
+    Canvas canvas,
+    Offset centre,
+    double turns,
+    Color color,
+    double alpha, {
+    bool soft = false,
+  }) {
     final sweep = 2 * math.pi * turns;
     final length = math.min(sweep, 1.1);
     if (length <= 0.01) return;
@@ -320,9 +394,11 @@ class _GlowPainter extends CustomPainter {
         ..shader = SweepGradient(
           endAngle: length,
           colors: [
-            Colors.white.withValues(alpha: 0),
-            Colors.white.withValues(alpha: 0.65),
+            color.withValues(alpha: 0),
+            color.withValues(alpha: alpha),
+            color.withValues(alpha: soft ? 0 : alpha),
           ],
+          stops: const [0, 0.7, 1],
           transform: GradientRotation(from),
         ).createShader(box),
     );

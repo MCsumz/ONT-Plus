@@ -15,6 +15,9 @@ class CalendarDayLoading extends CalendarDayState {
 }
 
 class CalendarDayLoaded extends CalendarDayState {
+  /// The day all of this belongs to. Two days with the same content are
+  /// still two states, so moving between them shows.
+  final DateTime day;
   final TrackedDayEntity? trackedDayEntity;
   final List<UserActivityEntity> userActivityList;
   final List<IntakeEntity> breakfastIntakeList;
@@ -42,6 +45,7 @@ class CalendarDayLoaded extends CalendarDayState {
   final Map<String, int>? diarySortPreferences;
 
   const CalendarDayLoaded(
+    this.day,
     this.trackedDayEntity,
     this.userActivityList,
     this.breakfastIntakeList,
@@ -63,6 +67,7 @@ class CalendarDayLoaded extends CalendarDayState {
   // for any change (a meal moved, a goal changed).
   @override
   List<Object?> get props => [
+    day,
     trackedDayEntity,
     userActivityList,
     breakfastIntakeList,

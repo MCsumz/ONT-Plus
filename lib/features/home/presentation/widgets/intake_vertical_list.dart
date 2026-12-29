@@ -1,3 +1,4 @@
+import 'package:opennutritracker/core/presentation/widgets/animated_rows.dart';
 import 'package:opennutritracker/core/utils/haptics.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
@@ -15,7 +16,6 @@ import 'package:opennutritracker/core/presentation/widgets/delete_all_dialog.dar
 import 'package:opennutritracker/core/presentation/widgets/delete_dialog.dart';
 import 'package:opennutritracker/core/presentation/widgets/drag_auto_scroller.dart';
 import 'package:opennutritracker/core/presentation/widgets/intake_card.dart';
-import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/presentation/widgets/placeholder_card.dart';
 import 'package:opennutritracker/core/presentation/widgets/share_qr_dialog.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
@@ -112,27 +112,11 @@ class IntakeVerticalList extends StatefulWidget {
 }
 
 class _IntakeVerticalListState extends State<IntakeVerticalList> {
-  /// Rows swiped away and confirmed, hidden until the reload drops them.
-  final Set<String> _swipedIds = {};
+  /// Entries on their way to another meal: they are not deleted, whichever
+  /// section they leave.
+  static final Set<String> _movedIds = {};
 
-  /// Rows that joined the meal with the last update, to be slid open.
-  Set<String> _joinedIds = const {};
-
-  /// The day changed and its entries are still to come: they are another
-  /// day's, not newly logged ones.
-  bool _awaitsDay = false;
-
-  @override
-  void didUpdateWidget(covariant IntakeVerticalList oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final listed = widget.intakeList.map((intake) => intake.id).toSet();
-    _swipedIds.removeWhere((id) => !listed.contains(id));
-    final before = oldWidget.intakeList.map((intake) => intake.id).toSet();
-    if (!DateUtils.isSameDay(widget.day, oldWidget.day)) _awaitsDay = true;
-    final joined = listed.difference(before);
-    _joinedIds = _awaitsDay ? const {} : joined;
-    if (joined.isNotEmpty || listed.length != before.length) _awaitsDay = false;
-  }
+  final _rowsKey = GlobalKey<AnimatedRowsState<IntakeEntity>>();
 
   double get totalKcal {
     return widget.intakeList.fold(
@@ -403,18 +387,19 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
               ),
               child: Column(
                 children: [
-                  for (final intakeEntity in widget.intakeList)
-                    if (!_swipedIds.contains(intakeEntity.id))
-                      RowEntrance(
-                        key: ValueKey('row-${intakeEntity.id}'),
-                        animate: _joinedIds.contains(intakeEntity.id),
-                        child: _buildSwipeToDelete(
-                          context,
-                          palette,
-                          intakeEntity,
-                          _buildDraggableIntake(context, palette, intakeEntity),
-                        ),
-                      ),
+                  AnimatedRows<IntakeEntity>(
+                    key: _rowsKey,
+                    items: widget.intakeList,
+                    idOf: (intake) => intake.id,
+                    day: widget.day,
+                    wasMoved: _movedIds.remove,
+                    builder: (context, intakeEntity) => _buildSwipeToDelete(
+                      context,
+                      palette,
+                      intakeEntity,
+                      _buildDraggableIntake(context, palette, intakeEntity),
+                    ),
+                  ),
                   PlaceholderCard(
                     day: widget.day,
                     onTap: () => _onPlaceholderCardTapped(context),
@@ -481,13 +466,12 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
           builder: (context) => const DeleteDialog(),
         );
         if (confirmed != true) return false;
+        Haptics.removed();
         onDeleteIntake(intakeEntity, trackedDay);
+        // Slides out right away: the list itself only drops the entry once
+        // the delete is stored and the page reloads.
+        await _rowsKey.currentState?.leave(intakeEntity.id);
         return true;
-      },
-      onDismissed: (_) {
-        // Out of the tree right away: the list itself only drops the entry
-        // once the delete is stored and the page reloads.
-        if (mounted) setState(() => _swipedIds.add(intakeEntity.id));
       },
       child: child,
     );
@@ -719,10 +703,13 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
     // Only the entry's meal changes, in place: its day and that day's totals
     // stay as they are. The old add-then-delete debited the delete from
     // today's totals even for an entry on a past Diary day.
+    _movedIds.add(entity.id);
     final moved = await locator<MoveIntakeUsecase>().moveIntake(
       entity,
       target.getIntakeType(),
     );
+
+    if (moved == null) _movedIds.remove(entity.id);
 
     locator<HomeBloc>().add(const LoadItemsEvent());
     locator<CalendarDayBloc>().add(RefreshCalendarDayEvent());

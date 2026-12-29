@@ -1,5 +1,7 @@
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/presentation/widgets/animated_rows.dart';
+import 'package:opennutritracker/core/utils/haptics.dart';
 import 'package:opennutritracker/core/presentation/widgets/delete_dialog.dart';
 import 'package:opennutritracker/core/domain/entity/user_activity_entity.dart';
 import 'package:opennutritracker/core/presentation/widgets/activity_card.dart';
@@ -42,15 +44,7 @@ class ActivityVerticalList extends StatefulWidget {
 }
 
 class _ActivityVerticalListState extends State<ActivityVerticalList> {
-  /// Rows swiped away and confirmed, hidden until the reload drops them.
-  final Set<String> _swipedIds = {};
-
-  @override
-  void didUpdateWidget(covariant ActivityVerticalList oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final listed = widget.userActivityList.map((a) => a.id).toSet();
-    _swipedIds.removeWhere((id) => !listed.contains(id));
-  }
+  final _rowsKey = GlobalKey<AnimatedRowsState<UserActivityEntity>>();
 
   /// Swiping an activity left asks to delete it, as for foods; the row
   /// only goes once confirmed.
@@ -97,11 +91,10 @@ class _ActivityVerticalListState extends State<ActivityVerticalList> {
           builder: (context) => const DeleteDialog(),
         );
         if (confirmed != true) return false;
+        Haptics.removed();
         await onDelete(activity);
+        await _rowsKey.currentState?.leave(activity.id);
         return true;
-      },
-      onDismissed: (_) {
-        if (mounted) setState(() => _swipedIds.add(activity.id));
       },
       child: child,
     );
@@ -186,18 +179,22 @@ class _ActivityVerticalListState extends State<ActivityVerticalList> {
         ),
         Column(
           children: [
-            for (final userActivity in widget.userActivityList)
-              if (!_swipedIds.contains(userActivity.id))
-                _swipeToDelete(
-                  userActivity,
-                  ActivityCard(
-                    activityEntity: userActivity,
-                    onItemLongPressed: widget.onItemLongPressedCallback,
-                    onItemTapped: widget.onItemTappedCallback,
-                    onItemDragCallback: widget.onItemDragCallback,
-                    firstListElement: false,
-                  ),
+            AnimatedRows<UserActivityEntity>(
+              key: _rowsKey,
+              items: widget.userActivityList,
+              idOf: (activity) => activity.id,
+              day: widget.day,
+              builder: (context, userActivity) => _swipeToDelete(
+                userActivity,
+                ActivityCard(
+                  activityEntity: userActivity,
+                  onItemLongPressed: widget.onItemLongPressedCallback,
+                  onItemTapped: widget.onItemTappedCallback,
+                  onItemDragCallback: widget.onItemDragCallback,
+                  firstListElement: false,
                 ),
+              ),
+            ),
             PlaceholderCard(
               day: widget.day,
               onTap: () => _onPlaceholderCardTapped(context),

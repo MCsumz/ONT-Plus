@@ -81,20 +81,6 @@ void main() {
     });
   });
 
-  testWidgets('a new row opens; the others are simply there', (tester) async {
-    Widget row(bool animate) => _host(Column(children: [
-          RowEntrance(animate: animate, child: const SizedBox(height: 80)),
-        ]));
-    await tester.pumpWidget(row(false));
-    expect(tester.getSize(find.byType(RowEntrance)).height, 80);
-
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(row(true));
-    expect(tester.getSize(find.byType(RowEntrance)).height, 0);
-    await tester.pumpAndSettle();
-    expect(tester.getSize(find.byType(RowEntrance)).height, 80);
-  });
-
   testWidgets('a pressed card gives, still taps, and lets go on a drag',
       (tester) async {
     var taps = 0;
@@ -138,32 +124,5 @@ void main() {
     await tester.pumpWidget(drop(250));
     await tester.pump(const Duration(milliseconds: 120));
     expect(_scaleOf(tester), 1);
-  });
-
-  testWidgets('a day slides in from its side once its content is there',
-      (tester) async {
-    Widget day(int d, String content) => _host(DaySlide(
-          day: DateTime(2026, 12, d),
-          content: content,
-          child: Text(content),
-        ));
-    double x() => tester.getTopLeft(find.byType(Text)).dx;
-
-    await tester.pumpWidget(day(10, 'ten'));
-    expect(x(), 0);
-    // Picked, not loaded yet: still the old day's content, so no slide.
-    await tester.pumpWidget(day(11, 'ten'));
-    expect(x(), 0);
-    await tester.pumpWidget(day(11, 'eleven'));
-    expect(x(), greaterThan(0));
-    await tester.pumpAndSettle();
-    expect(x(), 0);
-    // The same day loaded again.
-    await tester.pumpWidget(day(11, 'eleven, edited'));
-    expect(x(), 0);
-    // An earlier day comes from the left.
-    await tester.pumpWidget(day(9, 'nine'));
-    expect(x(), lessThan(0));
-    await tester.pumpAndSettle();
   });
 }

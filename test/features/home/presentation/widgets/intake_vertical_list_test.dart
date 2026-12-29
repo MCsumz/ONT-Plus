@@ -17,7 +17,7 @@ import 'package:opennutritracker/features/home/domain/entity/shared_meal_payload
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/presentation/widgets/intake_card.dart';
-import 'package:opennutritracker/core/presentation/widgets/motion.dart';
+import 'package:opennutritracker/core/presentation/widgets/animated_rows.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/diary_sort_type.dart';
 import 'package:opennutritracker/core/domain/entity/profile_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
@@ -491,7 +491,7 @@ void main() {
           showMealMacros: false,
           onDeleteIntakeCallback: (_, _) {},
         ));
-    double height() => tester.getSize(find.byType(RowEntrance).first).height;
+    double height() => tester.getSize(find.byType(AnimatedRow).first).height;
     final first = DateTime(2026, 1, 1);
     final second = DateTime(2026, 1, 2);
 
@@ -502,10 +502,9 @@ void main() {
     final open = height();
     expect(open, greaterThan(0));
 
-    // The day is picked first and its food follows a moment later.
-    await tester.pumpWidget(list(first, const []));
     await tester.pumpWidget(list(second, const []));
-    await tester.pumpWidget(list(second, intakes));
+    expect(find.byType(AnimatedRow), findsNothing);
+    await tester.pumpWidget(list(first, intakes));
     expect(height(), open);
   });
 
