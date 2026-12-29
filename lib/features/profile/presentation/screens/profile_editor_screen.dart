@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -10,9 +10,10 @@ import 'package:opennutritracker/core/presentation/widgets/user_image_picker_til
 import 'package:opennutritracker/core/utils/demo/unsplash_attribution.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
-/// Edits a single profile's name and picture. The picture is imported the
-/// moment it's picked (the profile already has an id to key the file by),
-/// mirroring the recipe builder's image flow.
+/// Edits a single profile's name and picture. A picture is imported the
+/// moment it's picked, under a name of its own: the one the profile has
+/// stays until the new one is saved, and the screens, which keep pictures
+/// by their file, show the new one at once.
 class ProfileEditorScreen extends StatefulWidget {
   final ProfileEntity profile;
 
@@ -27,6 +28,9 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
   late String? _imagePath;
   Future<({String name, String profileUrl})?>? _imageCredit;
 
+  /// Picked here and not saved yet.
+  final _picked = <String>{};
+
   @override
   void initState() {
     super.initState();
@@ -38,6 +42,8 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    // Left without saving, or replaced by a later one.
+    unawaited(_picked.map(UserImageStorage.delete).wait);
     super.dispose();
   }
 
@@ -103,10 +109,14 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
     if (picked == null) return;
     final relative = await UserImageStorage.importFrom(
       kind: UserImageKind.profile,
-      ownerId: widget.profile.id,
+      ownerId: UserImageStorage.newOwnerId(widget.profile.id),
       sourcePath: picked.path,
     );
-    FileImage(File(await UserImageStorage.absolutePath(relative))).evict();
+    if (!mounted) {
+      await UserImageStorage.delete(relative);
+      return;
+    }
+    _picked.add(relative);
     setState(() {
       _imagePath = relative;
       // importFrom deletes any stale credit sidecar, so re-read once.
@@ -115,9 +125,6 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
   }
 
   Future<void> _onRemoveImage() async {
-    final current = _imagePath;
-    if (current == null) return;
-    await UserImageStorage.delete(current);
     setState(() {
       _imagePath = null;
       _imageCredit = null;
@@ -133,6 +140,11 @@ class _ProfileEditorScreenState extends State<ProfileEditorScreen> {
       imagePath: _imagePath,
     );
     await locator<UpdateProfileUsecase>().updateProfile(toSave);
+    _picked.remove(toSave.imagePath);
+    final before = widget.profile.imagePath;
+    if (before != null && before != toSave.imagePath) {
+      await UserImageStorage.delete(before);
+    }
     if (!mounted) return;
     Navigator.of(context).pop(true);
   }

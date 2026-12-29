@@ -20,6 +20,10 @@ class ActiveProfileBuilder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Without a database (a test) there is nothing to follow.
+    if (!locator.isRegistered<HiveDBProvider>()) {
+      return builder(context, locator<GetProfilesUsecase>().getActiveProfile());
+    }
     return ValueListenableBuilder(
       valueListenable: locator<HiveDBProvider>().profileBox.listenable(),
       builder: (context, _, _) =>
