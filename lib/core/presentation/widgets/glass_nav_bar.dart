@@ -77,6 +77,13 @@ class _GlassNavBarState extends State<GlassNavBar>
   double _grab = 0;
   int _over = 0;
 
+  /// The pages follow the lens to another tab, past the ones in between, as
+  /// they do when it is slid.
+  bool _leads = false;
+
+  /// Where the pages were when they started to follow.
+  double _leadFrom = 0;
+
   int get _end => widget.items.length - 1;
 
   @override
@@ -84,7 +91,15 @@ class _GlassNavBarState extends State<GlassNavBar>
     super.initState();
     _ticker = createTicker(_tick);
     _lens.addListener(() {
-      if (_lens.held) widget.drag?.move(_lens.centre);
+      if (_lens.held) {
+        widget.drag?.move(_lens.centre);
+      } else if (_leads) {
+        // The lens may swing a hair past its tab, the pages stop there.
+        final to = _lens.target;
+        widget.drag?.move(
+          _lens.centre.clamp(math.min(_leadFrom, to), math.max(_leadFrom, to)),
+        );
+      }
     });
   }
 
@@ -93,6 +108,8 @@ class _GlassNavBarState extends State<GlassNavBar>
     super.didUpdateWidget(old);
     if (old.selectedIndex != widget.selectedIndex && !_lens.held) {
       _lens.target = widget.selectedIndex.toDouble();
+      _leadFrom = widget.drag?.at ?? _lens.centre;
+      _leads = widget.drag != null && !motionOff(context);
       _move();
     }
   }
@@ -116,7 +133,12 @@ class _GlassNavBarState extends State<GlassNavBar>
   void _tick(Duration now) {
     final dt = (now - _last).inMicroseconds / 1e6;
     _last = now;
-    if (_lens.advance(math.min(dt, 0.05))) _ticker.stop();
+    if (!_lens.advance(math.min(dt, 0.05))) return;
+    _ticker.stop();
+    if (_leads) {
+      _leads = false;
+      widget.drag?.release(_lens.target.round());
+    }
   }
 
   void _press(bool down) {
@@ -129,6 +151,7 @@ class _GlassNavBarState extends State<GlassNavBar>
   }
 
   void _onSlideStart(DragStartDetails details) {
+    _leads = false;
     _lens.held = true;
     _grab = _lens.centre - _track.tabAt(details.localPosition.dx);
     _over = _lens.centre.round().clamp(0, _end);

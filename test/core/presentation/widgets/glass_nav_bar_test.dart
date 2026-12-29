@@ -149,6 +149,50 @@ void main() {
     expect(find.byKey(const ValueKey('page-Home')), findsNothing);
   });
 
+  testWidgets('a tab further off brings the pages between along, in order',
+      (tester) async {
+    final picked = await _pump(tester);
+    await tester.tap(_tab('You'));
+    final seen = <String>{};
+    final places = <double>[];
+    for (var frame = 0; frame < 90; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      for (final (i, label) in _labels.indexed) {
+        if (find.byKey(ValueKey('page-$label')).evaluate().isEmpty) continue;
+        final x = _page(tester, label);
+        if (x.abs() >= 800) continue;
+        seen.add(label);
+        // Where the pages are, in pages: never back again on the way.
+        if (x <= 0) places.add(i - x / 800);
+      }
+    }
+    expect(seen, ['Home', 'Diary', 'Trends', 'You']);
+    for (var i = 1; i < places.length; i++) {
+      expect(places[i], greaterThanOrEqualTo(places[i - 1] - 0.05));
+    }
+    await tester.pumpAndSettle();
+    expect(picked, [3]);
+    expect(_page(tester, 'You'), 0);
+    expect(find.byKey(const ValueKey('page-Trends')), findsNothing);
+
+    // And back, over the same pages.
+    seen.clear();
+    await tester.tap(_tab('Diary'));
+    for (var frame = 0; frame < 90; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      for (final label in _labels) {
+        if (find.byKey(ValueKey('page-$label')).evaluate().isNotEmpty &&
+            _page(tester, label).abs() < 800) {
+          seen.add(label);
+        }
+      }
+    }
+    expect(seen, containsAll(['You', 'Trends', 'Diary']));
+    expect(seen, isNot(contains('Home')));
+    await tester.pumpAndSettle();
+    expect(_page(tester, 'Diary'), 0);
+  });
+
   testWidgets('let go where it was, it goes back and opens nothing',
       (tester) async {
     final picked = await _pump(tester);
@@ -212,6 +256,8 @@ void main() {
     await tester.tap(_tab('You'));
     await tester.pump();
     expect(_lens(tester).center.dx, _near(tester.getCenter(_tab('You')).dx));
+    expect(_page(tester, 'You'), 0);
+    expect(find.byKey(const ValueKey('page-Diary')), findsNothing);
     await tester.dragFrom(
       tester.getCenter(_tab('You')),
       const Offset(-450, 0),
