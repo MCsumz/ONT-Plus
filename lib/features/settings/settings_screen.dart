@@ -41,6 +41,8 @@ import 'package:opennutritracker/features/settings/presentation/widgets/nutrient
 import 'package:opennutritracker/core/utils/ai_credential_storage.dart';
 import 'package:opennutritracker/features/add_meal/domain/usecase/run_ai_endpoint_probe_usecase.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/ai_assist_dialog.dart';
+import 'package:opennutritracker/features/updates/domain/app_updater.dart';
+import 'package:opennutritracker/features/updates/presentation/app_update_tile.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
@@ -652,6 +654,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             SettingsGroup(
               palette: palette,
               tiles: [
+                if (locator.isRegistered<AppUpdater>())
+                  AppUpdateTile(
+                    palette: palette,
+                    updater: locator<AppUpdater>(),
+                  ),
                 SettingsTile(
                   identifier: 'settings-support',
                   palette: palette,

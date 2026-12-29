@@ -1,0 +1,117 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:opennutritracker/features/updates/domain/app_update.dart';
+import 'package:path_provider/path_provider.dart';
+
+/// What the updater remembers on this phone.
+class AppUpdateState {
+  /// Look for a new version by itself.
+  final bool automatic;
+  final DateTime? lastCheck;
+
+  /// Not to be brought up again before this.
+  final DateTime? postponedUntil;
+
+  /// Not to be brought up at all; a later one is.
+  final String? skippedVersion;
+
+  /// The newest release as of [lastCheck].
+  final AppUpdate? latest;
+
+  const AppUpdateState({
+    this.automatic = true,
+    this.lastCheck,
+    this.postponedUntil,
+    this.skippedVersion,
+    this.latest,
+  });
+
+  AppUpdateState copyWith({
+    bool? automatic,
+    DateTime? lastCheck,
+    DateTime? postponedUntil,
+    String? skippedVersion,
+    AppUpdate? latest,
+  }) => AppUpdateState(
+    automatic: automatic ?? this.automatic,
+    lastCheck: lastCheck ?? this.lastCheck,
+    postponedUntil: postponedUntil ?? this.postponedUntil,
+    skippedVersion: skippedVersion ?? this.skippedVersion,
+    latest: latest ?? this.latest,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'automatic': automatic,
+    'lastCheck': lastCheck?.toIso8601String(),
+    'postponedUntil': postponedUntil?.toIso8601String(),
+    'skippedVersion': skippedVersion,
+    'latest': latest?.toJson(),
+  };
+
+  factory AppUpdateState.fromJson(Map<String, dynamic> json) {
+    DateTime? date(String key) => DateTime.tryParse(json[key] as String? ?? '');
+    return AppUpdateState(
+      automatic: json['automatic'] as bool? ?? true,
+      lastCheck: date('lastCheck'),
+      postponedUntil: date('postponedUntil'),
+      skippedVersion: json['skippedVersion'] as String?,
+      latest: AppUpdate.fromJson(json['latest']),
+    );
+  }
+}
+
+/// Keeps [AppUpdateState] in the app's support folder, and downloads in its
+/// cache, where the system may clear them.
+class AppUpdateStore {
+  final Future<Directory> Function() _supportDir;
+  final Future<Directory> Function() _cacheDir;
+
+  AppUpdateStore({
+    Future<Directory> Function()? supportDir,
+    Future<Directory> Function()? cacheDir,
+  }) : _supportDir = supportDir ?? getApplicationSupportDirectory,
+       _cacheDir = cacheDir ?? getTemporaryDirectory;
+
+  Future<File> get _file async =>
+      File('${(await _supportDir()).path}/ont_updates.json');
+
+  Future<AppUpdateState> read() async {
+    try {
+      return AppUpdateState.fromJson(
+        jsonDecode(await (await _file).readAsString()) as Map<String, dynamic>,
+      );
+    } catch (_) {
+      return const AppUpdateState();
+    }
+  }
+
+  Future<void> write(AppUpdateState state) async {
+    final file = await _file;
+    await file.parent.create(recursive: true);
+    final tmp = File('${file.path}.tmp');
+    await tmp.writeAsString(jsonEncode(state.toJson()), flush: true);
+    await tmp.rename(file.path);
+  }
+
+  Future<Directory> get _downloads async =>
+      Directory('${(await _cacheDir()).path}/updates');
+
+  /// Where the APK of [version] is kept. The folder is the one
+  /// `update_file_paths.xml` lets the system installer read.
+  Future<File> apkOf(String version) async {
+    final dir = await _downloads;
+    await dir.create(recursive: true);
+    return File('${dir.path}/ONT-Plus-$version.apk');
+  }
+
+  /// Drops every download but the one of [keep].
+  Future<void> clearDownloads({String? keep}) async {
+    final dir = await _downloads;
+    if (!await dir.exists()) return;
+    await for (final file in dir.list()) {
+      if (keep != null && file.path.endsWith('ONT-Plus-$keep.apk')) continue;
+      await file.delete(recursive: true);
+    }
+  }
+}

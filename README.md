@@ -89,6 +89,12 @@ Everything from OpenNutriTracker 2.7.0, plus:
 - **Fasting stages** — the fasting timer shows what typically happens while you fast: digesting, running on
   stored sugar, switching to fat, fat burning and beyond, as coloured dots on the ring and a timeline with
   what is next and when. The start screen shows which stage your chosen fast reaches.
+- **Copy a day** — the copy button beside the date (Home and Diary) copies a whole day, or the foods you
+  leave ticked, from any day to any other: yesterday to today, an earlier day to today, or today to
+  another day. Every food goes into the meal it was in.
+- **App update** (Android) — ONT+ looks for a new release here on GitHub now and then, shows what is new and
+  installs it with one tap. *Later* and *Skip this version* are always there, and Settings → App update has
+  a switch to turn the looking off. On iPhone the same row opens the latest release.
 - **Glass menu** — a magnifying glass lens sits on the open tab. Slide it along the bar with a finger and let
   go over the tab you want, or just tap.
 - **Alive and glowing** — the calorie ring draws itself, glows softly while it stands by and sends out ripples
@@ -136,7 +142,8 @@ activities and daily totals.
 
 ### Updating ONT+
 
-Install a newer ONT+ APK over the one you have; your data stays. Make a JSON backup first if you
+On Android, use Settings → App update, or install a newer ONT+ APK over the one you have; your data
+stays. Make a JSON backup first if you
 like (Settings → Export).
 
 ## Known limitations

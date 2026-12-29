@@ -1940,5 +1940,28 @@
   "copyDayDone": "{count, plural, =1{1 entry copied to {day}} other{{count} entries copied to {day}}}",
   "@copyDayDone": {
     "placeholders": { "count": { "type": "int" }, "day": { "type": "String" } }
-  }
+  },
+  "appUpdateLabel": "App update",
+  "appUpdateNewBadge": "New",
+  "appUpdateAvailable": "ONT+ {version} is here",
+  "@appUpdateAvailable": { "placeholders": { "version": { "type": "String" } } },
+  "appUpdateYouHave": "You have {version}",
+  "@appUpdateYouHave": { "placeholders": { "version": { "type": "String" } } },
+  "appUpdateUpToDate": "{version} is the newest version",
+  "@appUpdateUpToDate": { "placeholders": { "version": { "type": "String" } } },
+  "appUpdateCheckNow": "Check now",
+  "appUpdateChecking": "Checking…",
+  "appUpdateInstall": "Download and install ({megabytes} MB)",
+  "@appUpdateInstall": { "placeholders": { "megabytes": { "type": "int" } } },
+  "appUpdateDownloading": "Downloading {percent}%",
+  "@appUpdateDownloading": { "placeholders": { "percent": { "type": "int" } } },
+  "appUpdateLater": "Later",
+  "appUpdateSkip": "Skip this version",
+  "appUpdateAutomatic": "Check automatically",
+  "appUpdateAutomaticHint": "Asks GitHub now and then. Nothing is downloaded or installed until you say so.",
+  "appUpdateOffline": "GitHub can’t be reached right now. Check your connection and try again.",
+  "appUpdateDamaged": "The download was damaged, so it was not installed. Please try again.",
+  "appUpdateNoInstaller": "The installer could not be opened. Please try again.",
+  "appUpdateIosHint": "Opens the latest release on GitHub",
+  "appUpdateOpenGitHub": "Open on GitHub"
 }

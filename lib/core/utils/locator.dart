@@ -147,6 +147,7 @@ import 'package:opennutritracker/features/settings/presentation/bloc/settings_bl
 import 'package:opennutritracker/features/settings/data/tip_store.dart';
 import 'package:opennutritracker/features/settings/presentation/bloc/tip_jar_cubit.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync.dart';
+import 'package:opennutritracker/features/updates/domain/app_updater.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 final locator = GetIt.instance;
@@ -456,6 +457,7 @@ Future<void> initLocator() async {
     () => SendIntakeToProfilesUsecase(locator()),
   );
   locator.registerLazySingleton<HomeSync>(HomeSync.new);
+  locator.registerLazySingleton<AppUpdater>(AppUpdater.new);
   locator.registerLazySingleton<ProfileSwitchCoordinator>(
     () => ProfileSwitchCoordinator(
       locator(),

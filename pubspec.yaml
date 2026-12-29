@@ -55,6 +55,7 @@ dependencies:
   # AES-256-GCM for the phone-to-phone transfer (already in the tree via
   # other packages; listed so the app can use it directly).
   pointycastle: ^4.0.0
+  crypto: ^3.0.7
   file_picker: ^13.1.0
 
   flutter_bloc: ^9.1.1

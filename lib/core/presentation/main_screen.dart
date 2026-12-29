@@ -21,6 +21,8 @@ import 'package:opennutritracker/core/presentation/widgets/sliding_tabs.dart';
 import 'package:opennutritracker/features/profile/profile_page.dart';
 import 'package:opennutritracker/features/sync/presentation/home_sync_pull_to_sync.dart';
 import 'package:opennutritracker/features/trends/presentation/trends_page.dart';
+import 'package:opennutritracker/features/updates/domain/app_updater.dart';
+import 'package:opennutritracker/features/updates/presentation/app_update_sheet.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
 class MainScreen extends StatefulWidget {
@@ -41,6 +43,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   /// platform side clears the flag on read, so a race would not open the
   /// screen twice — but it would spend two channel round trips finding out.
   bool _checkingHealthRationale = false;
+  bool _checkingForUpdate = false;
 
   late List<Widget> _bodyPages;
   late List<PreferredSizeWidget> _appbarPages;
@@ -66,6 +69,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     // that an intent arrived.
     if (state == AppLifecycleState.resumed) {
       _maybeOpenHealthRationale();
+      _maybeOfferUpdate();
     }
   }
 
@@ -88,6 +92,27 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() => _isDemoData = config.isDemoData);
     await _maybeOpenHealthRationale();
+    await _maybeOfferUpdate();
+  }
+
+  /// Brings up a new ONT+ version, unless it was put off or skipped or
+  /// something else is open.
+  Future<void> _maybeOfferUpdate() async {
+    if (_checkingForUpdate || !locator.isRegistered<AppUpdater>()) return;
+    // iPhones are updated by hand, from Settings.
+    if (Theme.of(context).platform != TargetPlatform.android) return;
+    _checkingForUpdate = true;
+    try {
+      final updater = locator<AppUpdater>();
+      final offer = await updater.checkIfDue();
+      if (!offer || !mounted) return;
+      if (ModalRoute.of(context)?.isCurrent != true) return;
+      await AppUpdateSheet.show(context, updater);
+      // Swiped away counts as Later.
+      if (updater.progress == null) await updater.postpone();
+    } finally {
+      _checkingForUpdate = false;
+    }
   }
 
   /// Opens the health-sync screen when Health Connect asked the app to explain

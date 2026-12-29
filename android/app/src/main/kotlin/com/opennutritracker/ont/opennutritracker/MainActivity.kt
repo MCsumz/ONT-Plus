@@ -21,6 +21,7 @@ class MainActivity : FlutterFragmentActivity() {
     private val localeChannelName = "com.opennutritracker/locale"
     private val healthRationaleChannelName = "com.opennutritracker/health_rationale"
     private val healthConnectChannelName = "com.opennutritracker/health_connect"
+    private val updatesChannelName = "com.opennutritracker/updates"
 
     /**
      * Scope for the Health Connect reads, which are suspend functions.
@@ -106,6 +107,23 @@ class MainActivity : FlutterFragmentActivity() {
                         )
                     }
                     else -> result.notImplemented()
+                }
+            }
+
+        // Opens the system installer for a downloaded ONT+ release.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, updatesChannelName)
+            .setMethodCallHandler { call, result ->
+                val path = call.argument<String>("path")
+                when {
+                    call.method != "install" -> result.notImplemented()
+                    path == null -> result.error("invalid_arguments", "install needs path", null)
+                    else -> try {
+                        result.success(UpdateInstaller.install(this, path))
+                    } catch (e: Exception) {
+                        // A file outside the shared folder, or an installer
+                        // that refuses to start.
+                        result.error("install_failed", e.message, null)
+                    }
                 }
             }
 
