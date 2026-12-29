@@ -9,8 +9,9 @@ import 'package:opennutritracker/features/profile/presentation/widgets/profile_a
 import 'package:opennutritracker/features/profile/presentation/widgets/profile_switcher_sheet.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
-/// "Who's using ONT+?", when the app starts on a phone with more than one
-/// profile (see AskProfileSetting).
+/// "Who's using ONT+?", when the app starts in a profile that was left half
+/// set up on a phone with others. Otherwise profiles are only changed in the
+/// switcher.
 class ProfilePickerScreen extends StatefulWidget {
   const ProfilePickerScreen({super.key});
 

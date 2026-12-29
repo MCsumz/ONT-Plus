@@ -53,12 +53,3 @@ class GlassMenuSetting extends PhoneSetting {
 
   static final instance = GlassMenuSetting();
 }
-
-/// Whether ONT+ asks who is using it at the start, on a phone with more
-/// than one profile.
-class AskProfileSetting extends PhoneSetting {
-  AskProfileSetting({super.folder})
-    : super(fileName: 'ont_profiles.json', key: 'askAtStart');
-
-  static final instance = AskProfileSetting();
-}

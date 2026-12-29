@@ -122,7 +122,6 @@ Future<void> _bootstrapApp() async {
   );
   unawaited(GlassMenuSetting.instance.load());
   // Decides the first screen.
-  await AskProfileSetting.instance.load();
 
   // Drop cached remote-search results that haven't been touched in 90
   // days. Done once per app start; no need to schedule a recurring task.
@@ -414,11 +413,11 @@ class _OpenNutriTrackerAppState extends State<OpenNutriTrackerApp>
         NavigationOptions.splashRoute: (context) =>
             SplashScreen(
               userInitialized: widget.userInitialized,
-              // Also when a profile was left half set up: the others must
-              // stay in reach.
+              // Only when the profile in use was left half set up: the
+              // others must stay in reach.
               asksProfile:
-                  locator<GetProfilesUsecase>().getProfiles().length > 1 &&
-                  (AskProfileSetting.instance.value || !widget.userInitialized),
+                  !widget.userInitialized &&
+                  locator<GetProfilesUsecase>().getProfiles().length > 1,
             ),
         NavigationOptions.mainRoute: (context) => const MainScreen(),
         NavigationOptions.onboardingRoute: (context) =>

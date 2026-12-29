@@ -85,7 +85,11 @@ outright:
   including your profile and settings.
 
 Both touch only the profile in use. Deleting or resetting a profile on a phone
-leaves its diary on the server; remove it there with `remove-profile`, below.
+leaves its diary on the server, unless you tick **Also delete it from the home
+server**. **Manage profiles** also lists the profiles that are only on the
+server and can delete them there. That is final, but only for the server: a
+phone that still has the profile keeps its diary and sends it again at its next
+sync. The very first diary on the server can only be replaced, not deleted.
 
 ## Maintenance
 

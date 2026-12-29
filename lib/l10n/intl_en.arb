@@ -2040,6 +2040,18 @@
   "homeServerConnectAction": "Connect",
   "homeServerConnectedNew": "Connected. Now set up your profile.",
   "profilePickerTitle": "Who's using ONT+?",
-  "askProfileTitle": "Ask at the start",
-  "askProfileSubtitle": "Show who's using ONT+ each time it opens"
+  "deleteProfileOnServerLabel": "Also delete it from the home server",
+  "deleteProfileEverywhereContent": "This permanently deletes the profile and all of its data from this phone and from your home server, with its photos and older versions. It cannot be undone. Another phone that has this profile keeps its diary and sends it to the server again.",
+  "deleteFromServerTitle": "Delete {name} from the server?",
+  "@deleteFromServerTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteFromServerContent": "This permanently deletes the diary, its photos and its older versions from your home server and cannot be undone. A phone that has this profile keeps its diary and sends it to the server again.",
+  "deleteFromServerDone": "Deleted from your home server",
+  "deleteFromServerFailed": "Could not delete it from your home server. It is still there.",
+  "deleteFromServerTooOld": "Still on your home server: it needs an update before it can delete profiles. Run install.sh there again."
 }

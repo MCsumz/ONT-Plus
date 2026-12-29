@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/domain/usecase/create_profile_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
@@ -9,8 +7,8 @@ import 'package:opennutritracker/features/profile/presentation/utils/profile_dis
 import 'package:opennutritracker/features/profile/presentation/utils/profile_switch_coordinator.dart';
 import 'package:opennutritracker/features/profile/presentation/widgets/profile_avatar.dart';
 import 'package:opennutritracker/features/profile/presentation/widgets/profile_name_dialog.dart';
-import 'package:opennutritracker/features/sync/data/home_sync_client.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync.dart';
+import 'package:opennutritracker/features/sync/presentation/on_server_profiles.dart';
 import 'package:opennutritracker/features/sync/presentation/server_profiles_screen.dart';
 import 'package:opennutritracker/features/sync/presentation/take_server_profile_screen.dart';
 import 'package:opennutritracker/generated/l10n.dart';
@@ -61,7 +59,11 @@ Future<void> showProfileSwitcherSheet(BuildContext pageContext) async {
                         },
                       ),
                     ),
-                  _OnServer(
+                  // A tap brings the profile here and switches to it; from then
+                  // on it is one of those above.
+                  OnServerProfiles(
+                    trailing: (_, _) =>
+                        const Icon(Icons.cloud_download_outlined),
                     onTap: (homeSync, profile) {
                       Navigator.of(sheetContext).pop();
                       _takeFromServer(pageContext, homeSync, profile);
@@ -99,69 +101,6 @@ Future<void> showProfileSwitcherSheet(BuildContext pageContext) async {
       );
     },
   );
-}
-
-/// Who else is on the home server: a tap brings that profile to this phone
-/// and switches to it, from then on it is one of those above. Takes no
-/// place without a home server, or while it cannot be reached.
-class _OnServer extends StatefulWidget {
-  final void Function(HomeSync homeSync, HomeServerProfile profile) onTap;
-
-  const _OnServer({required this.onTap});
-
-  @override
-  State<_OnServer> createState() => _OnServerState();
-}
-
-class _OnServerState extends State<_OnServer> {
-  final _sync = locator.isRegistered<HomeSync>() ? locator<HomeSync>() : null;
-  late var _profiles = _sync?.profilesNotHere ?? const <HomeServerProfile>[];
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_ask());
-  }
-
-  Future<void> _ask() async {
-    final sync = _sync;
-    if (sync == null) return;
-    await sync.load();
-    if (!sync.isConfigured) return;
-    try {
-      final found = sync.notHere(await sync.serverProfiles());
-      if (mounted) setState(() => _profiles = found);
-    } on HomeSyncClientException {
-      // Away from home: those seen last stay, and a tap says what is wrong.
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = S.of(context);
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-      alignment: Alignment.topCenter,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final profile in _profiles)
-            Semantics(
-              identifier: 'profile-switcher-server-item',
-              child: ListTile(
-                key: ValueKey('switcher-server-${profile.id}'),
-                leading: ServerProfileFace(profile),
-                title: Text(serverProfileName(context, profile)),
-                subtitle: Text(s.serverProfileOnServerLabel),
-                trailing: const Icon(Icons.cloud_download_outlined),
-                onTap: () => widget.onTap(_sync!, profile),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
 }
 
 /// Adds a profile and switches to it. With a home server set up, one of its

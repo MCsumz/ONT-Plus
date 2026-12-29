@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opennutritracker/features/profile/presentation/screens/manage_profiles_screen.dart';
+import 'package:opennutritracker/core/domain/usecase/delete_profile_usecase.dart';
 import 'package:opennutritracker/core/domain/entity/profile_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
 import 'package:opennutritracker/core/presentation/splash_screen.dart';
@@ -41,6 +43,22 @@ class _Sync extends HomeSync {
   final linked = <String>[];
   String? own;
   var configured = false;
+  var places = <String, String>{};
+  final deleted = <String>[];
+  HomeSyncError? deleteError;
+
+  @override
+  String? serverProfileOf(String profileId) => places[profileId];
+
+  @override
+  Future<void> deleteFromServer(String serverId) async {
+    if (deleteError case final error?) throw HomeSyncClientException(error);
+    deleted.add(serverId);
+    found = (
+      profiles: [...found!.profiles.where((p) => p.id != serverId)],
+      canAdd: true,
+    );
+  }
   var cleared = 0;
 
   _Sync()
@@ -81,6 +99,14 @@ class _Sync extends HomeSync {
   @override
   Future<void> linkTo(String serverId, [String? profileId]) async =>
       linked.add(serverId);
+}
+
+class _Deletes implements DeleteProfileUsecase {
+  final gone = <String>[];
+
+  @override
+  Future<void> deleteProfile(ProfileEntity profile) async =>
+      gone.add(profile.name);
 }
 
 class _Profiles implements GetProfilesUsecase {
@@ -292,7 +318,7 @@ void main() {
         )
         ..taken.add('a');
       await openSwitcher(tester);
-      expect(find.byKey(const ValueKey('switcher-server-s')), findsOneWidget);
+      expect(find.byKey(const ValueKey('on-server-s')), findsOneWidget);
       expect(find.text('On your home server'), findsOneWidget);
       expect(find.text('Me there'), findsNothing);
       expect(find.text('Anna there'), findsNothing);
@@ -311,6 +337,92 @@ void main() {
       await openSwitcher(tester);
       expect(find.text('Anna'), findsOneWidget);
       expect(find.text('On your home server'), findsNothing);
+    });
+  });
+
+  group('managing profiles', () {
+    late _Deletes deletes;
+
+    setUp(() {
+      locator
+        ..registerSingleton<GetProfilesUsecase>(_Profiles())
+        ..registerSingleton<DeleteProfileUsecase>(deletes = _Deletes());
+      sync
+        ..configured = true
+        ..own = ''
+        ..places = {'Marcell': '', 'Anna': 'a'}
+        ..taken.add('a')
+        ..found = (
+          profiles: [
+            _profile('', 'Me there'),
+            _profile('a', 'Anna there'),
+            _profile('t', 'Test'),
+          ],
+          canAdd: true,
+        );
+    });
+
+    Future<void> openDelete(WidgetTester tester, int row) async {
+      await pump(tester, const ManageProfilesScreen());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.delete_outline).at(row));
+      await tester.pumpAndSettle();
+    }
+
+    final box = find.byKey(const ValueKey('delete-profile-on-server'));
+    final confirm = find.byKey(const ValueKey('delete-profile-confirm'));
+
+    testWidgets('a profile goes from this phone only, unless asked', (
+      tester,
+    ) async {
+      await openDelete(tester, 1);
+      expect(tester.widget<CheckboxListTile>(box).value, isFalse);
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(deletes.gone, ['Anna']);
+      expect(sync.deleted, isEmpty);
+    });
+
+    testWidgets('or from the server too', (tester) async {
+      await openDelete(tester, 1);
+      await tester.tap(box);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('and from your home server'), findsOneWidget);
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(deletes.gone, ['Anna']);
+      expect(sync.deleted, ['a']);
+      expect(find.text('Deleted from your home server'), findsOneWidget);
+    });
+
+    testWidgets('the first diary is not offered for it', (tester) async {
+      await openDelete(tester, 0);
+      expect(confirm, findsOneWidget);
+      expect(box, findsNothing);
+    });
+
+    testWidgets('one that is only on the server can go there', (tester) async {
+      await openDelete(tester, 2);
+      expect(find.text('Delete Test from the server?'), findsOneWidget);
+      await tester.tap(find.text('CANCEL'));
+      await tester.pumpAndSettle();
+      expect(sync.deleted, isEmpty);
+      await tester.tap(find.byIcon(Icons.delete_outline).at(2));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('delete-from-server-confirm')));
+      await tester.pumpAndSettle();
+      expect(sync.deleted, ['t']);
+      expect(deletes.gone, isEmpty);
+      expect(find.text('Test'), findsNothing);
+    });
+
+    testWidgets('an older server says what it needs', (tester) async {
+      sync.deleteError = HomeSyncError.serverTooOld;
+      await openDelete(tester, 2);
+      await tester.tap(find.byKey(const ValueKey('delete-from-server-confirm')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('it needs an update'), findsOneWidget);
+      expect(find.text('Test'), findsOneWidget);
     });
   });
 

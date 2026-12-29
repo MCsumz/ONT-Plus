@@ -65,7 +65,7 @@ MAX_PHOTO = 32 * 1024 * 1024
 IDLE_TIMEOUT = 60
 # What this server can do beyond pull and push; phones without it in the
 # hello keep the photos inside the diary, as before.
-FEATURES = ["photos", "profiles"]
+FEATURES = ["photos", "profiles", "delete"]
 # A photo sent for a push that has not arrived yet must not be taken for
 # an unused one.
 PHOTO_GRACE_SECONDS = int(os.environ.get("ONT_PLUS_PHOTO_GRACE_SECONDS", "3600"))
@@ -327,6 +327,22 @@ class Profiles:
             )
         return ids
 
+    def delete(self, profile):
+        """Deletes a profile with its history and photos; false when there
+        is none. Never the one from before profiles: its folder holds the
+        passphrase and all the others too."""
+        if not PROFILE_ID.fullmatch(profile):
+            raise ValueError("bad profile id")
+        path = self.path(profile)
+        if not os.path.isdir(path):
+            return False
+        # Out of the way in one step, so that none is ever half deleted.
+        # The dot keeps it out of ids().
+        doomed = os.path.join(self.dir, ".deleted-" + secrets.token_hex(8))
+        os.rename(path, doomed)
+        shutil.rmtree(doomed)
+        return True
+
     def list(self):
         """The profiles that hold a diary, with their state."""
         found = []
@@ -397,6 +413,8 @@ class Server:
                 await self.photos_put(store, request, reader, writer)
             elif op == "photos_get":
                 await self.photos_get(store, request, writer)
+            elif op == "delete":
+                await self.delete(profile, store, request, writer, peer)
             else:
                 await write_json(writer, {"ok": False, "error": "bad_request"})
         except (asyncio.IncompleteReadError, asyncio.TimeoutError):
@@ -423,6 +441,17 @@ class Server:
         await write_json(writer, {"ok": True, **state})
         if bundle is not None:
             await write_frame(writer, bundle)
+
+    async def delete(self, profile, store, request, writer, peer):
+        device = str(request.get("device") or "a phone")[:80]
+        if not profile:
+            await write_json(writer, {"ok": False, "error": "bad_request"})
+            return
+        async with self.lock(store):
+            deleted = self.profiles.delete(profile)
+        if deleted:
+            log("%s: profile %s deleted by %s" % (peer, profile, device))
+        await write_json(writer, {"ok": True, "deleted": deleted})
 
     async def push(self, store, request, reader, writer, peer):
         replace = bool(request.get("replace"))
@@ -530,7 +559,7 @@ def cmd_remove_profile(args):
             args.id, state["version"], state["updatedBy"], state["updatedAt"]))
         if input("Delete it with its history and photos? Type yes: ") != "yes":
             sys.exit("Nothing deleted.")
-    shutil.rmtree(path)
+    Profiles(args.data).delete(args.id)
     print("Deleted.")
 
 

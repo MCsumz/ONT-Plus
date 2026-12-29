@@ -120,6 +120,9 @@ class HomeSyncClient {
   /// The server keeps a diary for each of several profiles.
   static const profilesFeature = 'profiles';
 
+  /// The server can delete a profile when asked to.
+  static const deleteFeature = 'delete';
+
   static const defaultPort = 47474;
   static const _service = 'ont-plus-home-sync';
 
@@ -237,6 +240,11 @@ class HomeSyncClient {
     },
   );
 
+  /// Deletes [profile] from the server, with its older versions and photos.
+  /// Nothing is wrong when it is not there any more.
+  Future<void> deleteProfile({required String device}) =>
+      _session('delete', {'device': device}, (channel, response) async {});
+
   /// Which of [ids] the server does not have yet.
   Future<List<String>> photosMissing(Iterable<String> ids) => _session(
     'photos_missing',
@@ -308,6 +316,9 @@ class HomeSyncClient {
       // ignore the name and use its one diary, somebody else's.
       if ((wanted.isNotEmpty || op == 'profiles') &&
           !features.contains(profilesFeature)) {
+        throw const HomeSyncClientException(HomeSyncError.serverTooOld);
+      }
+      if (op == 'delete' && !features.contains(deleteFeature)) {
         throw const HomeSyncClientException(HomeSyncError.serverTooOld);
       }
       final proof = HomeSyncKeys.proof(authKey, _fromHex(nonceHex), op);

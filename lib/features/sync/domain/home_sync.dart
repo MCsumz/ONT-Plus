@@ -268,17 +268,7 @@ class HomeSync extends ChangeNotifier {
   /// [HomeSyncClientException] when it cannot be asked.
   Future<HomeServerProfiles> serverProfiles() async {
     await load();
-    final keys = _keys;
-    final address = HomeSyncClient.parseAddress(_config.address);
-    if (keys == null || address == null) {
-      throw const HomeSyncClientException(HomeSyncError.unreachable);
-    }
-    final client = HomeSyncClient(
-      host: address.host,
-      port: address.port,
-      authKey: keys.auth,
-      connectTimeout: _connectTimeout,
-    );
+    final (client, keys) = _clientFor('');
     final found = await client.profiles();
     final cipher = SyncCipher(keys.encryption);
     return _lastFound = (
@@ -288,6 +278,51 @@ class HomeSync extends ChangeNotifier {
       ],
       canAdd: client.features.contains(HomeSyncClient.profilesFeature),
     );
+  }
+
+  (HomeSyncClient, HomeSyncKeys) _clientFor(String serverId) {
+    final keys = _keys;
+    final address = HomeSyncClient.parseAddress(_config.address);
+    if (keys == null || address == null) {
+      throw const HomeSyncClientException(HomeSyncError.unreachable);
+    }
+    final client = HomeSyncClient(
+      host: address.host,
+      port: address.port,
+      authKey: keys.auth,
+      profile: serverId,
+      connectTimeout: _connectTimeout,
+    );
+    return (client, keys);
+  }
+
+  /// The server profile that [profileId], a profile on this phone, syncs
+  /// with; null while there is none.
+  String? serverProfileOf(String profileId) => _config.profiles[profileId];
+
+  /// Whether [serverId] can be deleted there. Not the diary from before
+  /// there were profiles: all else lies in its folder.
+  static bool canDeleteFromServer(String? serverId) =>
+      serverId != null && serverId.isNotEmpty;
+
+  /// Deletes [serverId] from the server, for good. A phone that still syncs
+  /// with it keeps its diary and sends it again. Throws a
+  /// [HomeSyncClientException] when that did not work.
+  Future<void> deleteFromServer(String serverId) async {
+    await load();
+    await _current?.future;
+    final (client, _) = _clientFor(serverId);
+    await client.deleteProfile(device: await _deviceName());
+    if (_lastFound case (:final profiles, :final canAdd)?) {
+      _lastFound = (
+        profiles: [
+          for (final profile in profiles)
+            if (profile.id != serverId) profile,
+        ],
+        canAdd: canAdd,
+      );
+    }
+    notifyListeners();
   }
 
   /// Whether another profile on this phone already syncs with [serverId].

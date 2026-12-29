@@ -24,7 +24,7 @@
 <p align="center">
   <img src="docs/screens/trends-dark.png" width="250" alt="Trends charts in dark mode" />
   <img src="docs/screens/settings-dark.png" width="250" alt="Settings in groups, dark mode" />
-  <img src="docs/screens/profiles.png" width="250" alt="Choosing who is using ONT+" />
+  <img src="docs/screens/profiles.png" width="250" alt="Switching between profiles" />
 </p>
 
 ## What it does

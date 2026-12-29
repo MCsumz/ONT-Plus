@@ -313,13 +313,13 @@ void main() {
         addTearDown(() => dir.delete(recursive: true));
         final source = homeSyncServerScript.readAsStringSync();
         final script = source
-            .replaceFirst('"photos", "profiles"]', '"photos"]')
+            .replaceFirst('"photos", "profiles", "delete"]', '"photos"]')
             .replaceFirst(
               'profile = profile_id(request.get("profile"))',
               'profile = ""',
             )
             .replaceFirst('if op == "profiles":', 'if op == "never":');
-        expect(script, isNot(source));
+        expect(script, contains('FEATURES = ["photos"]'));
         old = await HomeSyncTestServer.start(
           _passphrase,
           script: File('${dir.path}/server.py')..writeAsStringSync(script),
@@ -333,6 +333,21 @@ void main() {
         authKey: keys.auth,
         profile: profile,
       );
+
+      test('it is not asked to delete anything', () async {
+        for (final profile in ['', 'anna']) {
+          await expectLater(
+            client(profile).deleteProfile(device: 'a phone'),
+            throwsA(
+              isA<HomeSyncClientException>().having(
+                (e) => e.error,
+                'error',
+                HomeSyncError.serverTooOld,
+              ),
+            ),
+          );
+        }
+      });
 
       test('a second profile never reaches the one diary', () async {
         await client().push(

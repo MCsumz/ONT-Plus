@@ -421,6 +421,42 @@ void main() {
       expect(await first.weights(), [62]);
     });
 
+    test('deleted from the server, it is gone there and only there', () async {
+      const id = 'anna';
+      for (final phone in [first, second]) {
+        phone.phone.use();
+        await phone.service.linkTo(id);
+      }
+      await first.weighIn(DateTime(2026, 12, 18), 62);
+      await first.sync();
+      await second.sync();
+      first.phone.use();
+      expect(HomeSync.canDeleteFromServer(id), isTrue);
+      await first.service.deleteFromServer(id);
+      expect((await first.service.serverProfiles()).profiles, isEmpty);
+      expect(await first.weights(), [62]);
+      // Once more does no harm.
+      await first.service.deleteFromServer(id);
+
+      // The other phone keeps its diary and brings it back.
+      await second.weighIn(DateTime(2026, 12, 19), 63);
+      expect(await second.sync(), HomeSyncOutcome.uploaded);
+      expect((await second.weights()).toSet(), {62, 63});
+      expect((await second.service.serverProfiles()).profiles.single.id, id);
+      await first.sync();
+      expect((await first.weights()).toSet(), {62, 63});
+    });
+
+    test('the diary from before profiles cannot be deleted', () async {
+      await first.sync();
+      expect(HomeSync.canDeleteFromServer(''), isFalse);
+      await expectLater(
+        first.service.deleteFromServer(''),
+        throwsA(isA<HomeSyncClientException>()),
+      );
+      expect((await first.service.serverProfiles()).profiles, hasLength(1));
+    });
+
     // 2.8.3: the phone that first put its settings on the server did not
     // record them as synced, so at its next sync it took its own, unchanged
     // settings for the newer ones and overwrote everybody else's.
