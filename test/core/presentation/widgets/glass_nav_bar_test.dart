@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opennutritracker/core/presentation/widgets/glass_nav_bar.dart';
+import 'package:opennutritracker/core/presentation/widgets/liquid_glass.dart';
 import 'package:opennutritracker/core/presentation/widgets/sliding_tabs.dart';
 
 const _labels = ['Home', 'Diary', 'Trends', 'You'];
@@ -98,20 +99,35 @@ void main() {
     expect(_lens(tester).center.dx, _near(tester.getCenter(_tab('Home')).dx));
     final width = _lens(tester).width;
 
-    await tester.tap(_tab('Trends'));
+    await tester.tap(_tab('Diary'));
     await tester.pump();
     var widest = 0.0;
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 16));
       if (_lens(tester).width > widest) widest = _lens(tester).width;
     }
-    // Stretched like a drop on the way.
-    expect(widest, greaterThan(width * 1.3));
+    // Stretched like a drop on the way, a little even to the next tab.
+    expect(widest, greaterThan(width * 1.15));
     await tester.pumpAndSettle();
-    expect(_lens(tester).center.dx, _near(tester.getCenter(_tab('Trends')).dx));
+    expect(_lens(tester).center.dx, _near(tester.getCenter(_tab('Diary')).dx));
     expect(_lens(tester).width, _near(width));
-    expect(picked, [2]);
-    expect(_page(tester, 'Trends'), 0);
+
+    // Further, it keeps to the pages passing by.
+    await tester.tap(_tab('You'));
+    await tester.pump();
+    // Halfway through the 510 ms over two pages.
+    for (var i = 0; i < 16; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final lensAt = (_lens(tester).center.dx - tester.getCenter(_tab('Diary')).dx) /
+        (tester.getCenter(_tab('You')).dx - tester.getCenter(_tab('Diary')).dx);
+    final pagesAt = -_page(tester, 'Trends') / 800;
+    expect(lensAt, inExclusiveRange(0.2, 0.8));
+    expect(pagesAt, inExclusiveRange(-0.25, 0.25));
+    await tester.pumpAndSettle();
+    expect(_lens(tester).center.dx, _near(tester.getCenter(_tab('You')).dx));
+    expect(picked, [1, 3]);
+    expect(_page(tester, 'You'), 0);
   });
 
   testWidgets('the pages follow the lens, and one opens on letting go',
@@ -281,6 +297,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(picked, [1]);
     handle.dispose();
+  });
+
+  testWidgets('without Impeller the bar stays solid', (tester) async {
+    // Tests run without it, as older Android phones do.
+    expect(GlassShader.supported, isFalse);
+    await _pump(tester);
+    expect(find.byType(GlassBackdrop), findsNothing);
   });
 
   testWidgets('only the iPhone blurs the page behind it', (tester) async {

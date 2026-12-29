@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/utils/frame_watch.dart';
+import 'package:opennutritracker/core/utils/glass_menu_setting.dart';
 import 'package:opennutritracker/core/utils/haptics.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/presentation/widgets/add_item_bottom_sheet.dart';
@@ -179,9 +180,12 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         preferredSize: const Size.fromHeight(kToolbarHeight),
         // Changes as soon as more of the next page is in view.
         child: ListenableBuilder(
-          listenable: _drag,
+          listenable: Listenable.merge([_drag, _drag.passing]),
           builder: (context, _) =>
-              _appbarPages[_drag.at?.round().clamp(0, 3) ??
+              _appbarPages[(_drag.at ?? _drag.passing.value)?.round().clamp(
+                    0,
+                    3,
+                  ) ??
                   _selectedPageIndex],
         ),
       ),
@@ -202,7 +206,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       // The profile's own name and picture once set; "You" and the generic
       // icon for the unnamed default profile.
       bottomNavigationBar: ActiveProfileBuilder(
-        builder: (context, profile) => GlassNavBar(
+        builder: (context, profile) => ValueListenableBuilder(
+          valueListenable: GlassMenuSetting.instance,
+          builder: (context, glass, _) => GlassNavBar(
+          glass: glass,
           selectedIndex: _selectedPageIndex,
           onSelected: _setPage,
           drag: _drag,
@@ -249,6 +256,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
           ],
         ),
       ),
+  ),
     );
   }
 

@@ -259,15 +259,18 @@ void main() {
     }
   });
 
-  test('the README names the destination it cannot name a party for', () {
+  test('the privacy notes name the destination they cannot name a party for', () {
     // #759. The privacy section is the falsifiable promise the project is
     // built on, and a fourth provider whose address the user supplies is the
     // one destination it cannot list as a company. Burying it in prose would
     // read as evasive, so it is a row — set apart from the contracted
     // parties, stating the rule rather than a host.
-    final readme = File('README.md').readAsStringSync();
-    final privacy = readme.substring(
-      readme.indexOf('**What leaves your device.**'),
+    // The full notes moved from the README to docs/privacy.md, which the
+    // README's privacy summary links to.
+    expect(File('README.md').readAsStringSync(), contains('docs/privacy.md'));
+    final notes = File('docs/privacy.md').readAsStringSync();
+    final privacy = notes.substring(
+      notes.indexOf('**What leaves your device.**'),
     );
 
     expect(
@@ -286,12 +289,15 @@ void main() {
     );
   });
 
-  test('the README never labels a destination "local"', () {
+  test('the privacy tables never label a destination "local"', () {
     // #736 settled that "local" is the word this feature must not use as a
     // label: it reads as *on the phone*, and the data does leave — to a
     // machine the user happens to own. Descriptive prose elsewhere is fine,
     // which is why this looks only at the destination cells.
-    final readme = File('README.md').readAsStringSync().split('\n');
+    final readme = [
+      for (final page in ['README.md', 'docs/privacy.md'])
+        ...File(page).readAsStringSync().split('\n'),
+    ];
     final rows = readme.where(
       (line) => line.startsWith('| ') && line.split('|').length > 3,
     );

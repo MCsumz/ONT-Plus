@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/presentation/widgets/liquid_glass.dart';
+import 'package:opennutritracker/core/utils/glass_menu_setting.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:logging/logging.dart';
 import 'package:opennutritracker/core/utils/keyboard_resume_restorer.dart';
@@ -104,6 +106,19 @@ Future<void> _bootstrapApp() async {
   // while the app was in the background.
   unawaited(locator<TipJarCubit>().start());
   locator<TipJarCubit>().watchAppResumes();
+
+  // Loads alongside; until then the menu is solid.
+  unawaited(
+    GlassShader.load(
+      onError: (e) => log.warning('Liquid glass not loaded: $e'),
+    ).then(
+      (_) => log.info(
+        'Liquid glass: '
+        '${GlassShader.program.value != null ? 'ready' : 'not supported'}',
+      ),
+    ),
+  );
+  unawaited(GlassMenuSetting.instance.load());
 
   // Drop cached remote-search results that haven't been touched in 90
   // days. Done once per app start; no need to schedule a recurring task.

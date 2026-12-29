@@ -1976,5 +1976,7 @@
   "appUpdateInstallNow": "Install",
   "appUpdateGoesOn": "You can close this. It goes on by itself, and the installer opens when it is ready.",
   "supportDonateTitle": "Donate",
-  "supportDonateSubtitle": "Opens PayPal. Only if you like. ONT+ stays free, and it unlocks nothing."
+  "supportDonateSubtitle": "Opens PayPal. Only if you like. ONT+ stays free, and it unlocks nothing.",
+  "glassMenuTitle": "Glass menu",
+  "glassMenuSubtitle": "See-through like glass. Turn it off if the app feels slow."
 }

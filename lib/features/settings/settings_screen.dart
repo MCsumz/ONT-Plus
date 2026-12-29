@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:opennutritracker/core/presentation/widgets/liquid_glass.dart';
+import 'package:opennutritracker/core/utils/glass_menu_setting.dart';
 import 'package:opennutritracker/features/settings/presentation/log/log_screen.dart';
 import 'package:opennutritracker/core/utils/sentry_config.dart';
 import 'package:opennutritracker/core/utils/env.dart';
@@ -512,6 +514,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onTap: () =>
                       _showLanguageDialog(context, state.selectedLocale),
                 ),
+                // Only where the phone can show it; this phone only.
+                if (GlassShader.supported)
+                  ValueListenableBuilder(
+                    valueListenable: GlassMenuSetting.instance,
+                    builder: (context, on, _) => _SettingsSwitchTile(
+                      identifier: 'settings-glass-menu',
+                      palette: palette,
+                      icon: Icons.blur_on_rounded,
+                      title: S.of(context).glassMenuTitle,
+                      subtitle: S.of(context).glassMenuSubtitle,
+                      value: on,
+                      onChanged: GlassMenuSetting.instance.set,
+                    ),
+                  ),
               ],
             ),
             const SizedBox(height: Dimens.spacing20),

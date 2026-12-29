@@ -3,8 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 
-/// Lets the pages of [SlidingTabs] follow the finger that slides the lens of
-/// the bar below them.
+/// Lets the pages of [SlidingTabs] and the lens of the bar below them move
+/// together: the pages follow a finger on the lens, and the lens follows the
+/// pages when they travel to a tapped tab.
 class TabDrag extends ChangeNotifier {
   /// Where the finger is, in pages; null when there is none.
   double? get at => _at;
@@ -13,6 +14,10 @@ class TabDrag extends ChangeNotifier {
   /// The page it was let go over.
   int get to => _to;
   int _to = 0;
+
+  /// Where the pages are while they travel to a tapped tab past others, in
+  /// pages; null otherwise. The lens moves at the same pace.
+  final passing = ValueNotifier<double?>(null);
 
   void move(double at) {
     _at = at;
@@ -25,12 +30,18 @@ class TabDrag extends ChangeNotifier {
     _to = to;
     notifyListeners();
   }
+
+  @override
+  void dispose() {
+    passing.dispose();
+    super.dispose();
+  }
 }
 
 /// Shows one of [children] and keeps the others alive, like an
 /// [IndexedStack]. When [index] changes the old page slides out as the new
-/// one slides in, from the side its tab lies on; with [drag] they also
-/// follow a finger.
+/// one slides in, from the side its tab lies on, and the pages in between
+/// pass by on the way. With [drag] they also follow a finger.
 class SlidingTabs extends StatefulWidget {
   final int index;
   final TabDrag? drag;
@@ -49,12 +60,23 @@ class SlidingTabs extends StatefulWidget {
 
 class _SlidingTabsState extends State<SlidingTabs>
     with SingleTickerProviderStateMixin {
-  /// Between the two pages in view: 0 shows all of [_first], 1 all of
-  /// [_second]. At rest both are the same page.
-  late final AnimationController _part = AnimationController(vsync: this);
-  late int _first = widget.index;
-  late int _second = widget.index;
+  /// Where the pages are, in pages. In between, two are in view.
+  late final AnimationController _pos = AnimationController.unbounded(
+    vsync: this,
+    value: widget.index.toDouble(),
+  )..addListener(_onMove);
   late int _target = widget.index;
+
+  /// Pages that only pass by on the way. They show their content at once,
+  /// without playing their own animations.
+  final _passed = <int>{};
+
+  /// With animations off the target holds at once; see [_settle].
+  bool _jump = false;
+
+  double get _at => _jump ? _target.toDouble() : _pos.value;
+
+  int get _last => widget.children.length - 1;
 
   @override
   void initState() {
@@ -70,71 +92,114 @@ class _SlidingTabsState extends State<SlidingTabs>
       widget.drag?.addListener(_onDrag);
     }
     if (widget.index == _target || widget.drag?.at != null) return;
-    // Straight there, past the pages in between.
-    final from = _part.value < 0.5 ? _first : _second;
     _target = widget.index;
-    if (_target != _first && _target != _second) {
-      _first = math.min(from, _target);
-      _second = math.max(from, _target);
-      _part.value = from == _first ? 0 : 1;
-    }
-    _settle(const Duration(milliseconds: 340), Curves.easeInOutCubic);
+    _settle(tapped: true);
   }
 
   @override
   void dispose() {
     widget.drag?.removeListener(_onDrag);
-    _part.dispose();
+    _pos.dispose();
     super.dispose();
   }
 
+  void _onMove() {
+    final drag = widget.drag;
+    if (_passed.isNotEmpty && drag?.at == null) {
+      drag?.passing.value = _pos.value;
+    }
+  }
+
   void _onDrag() {
-    final at = widget.drag!.at;
+    final drag = widget.drag!;
+    final at = drag.at;
     if (at == null) {
       setState(() {
-        _target = widget.drag!.to;
-        // Flung past the page beside it, which makes room for the target.
-        if (_target > _second) _second = _target;
-        if (_target < _first) _first = _target;
-        _settle(const Duration(milliseconds: 300), Curves.easeOutCubic);
+        _target = drag.to;
+        _settle(tapped: false);
       });
       return;
     }
-    final last = widget.children.length - 1;
-    final place = at.clamp(0.0, last.toDouble());
-    if (_first == _second && place == _first) return;
-    // Right on a page the two in view stay as they are.
-    final first = _second - _first == 1 && place == _second
-        ? _first
-        : math.min(place.floor(), last - 1);
-    if (first != _first || first + 1 != _second) {
-      setState(() {
-        _first = first;
-        _second = first + 1;
-      });
+    if (_passed.isNotEmpty) {
+      setState(_passed.clear);
+      drag.passing.value = null;
     }
-    _part.value = place - _first;
+    _jump = false;
+    _pos.value = at.clamp(0.0, _last.toDouble());
   }
 
-  /// Call only from [setState] or before building.
-  void _settle(Duration duration, Curve curve) {
-    void rest() => _first = _second = _target;
-
-    final end = _target == _first ? 0.0 : 1.0;
-    if (motionOff(context) || _first == _second || _part.value == end) {
-      _part.stop();
-      rest();
+  /// On to [_target]. Call only from [setState] or before building.
+  void _settle({required bool tapped}) {
+    final from = _pos.value;
+    final way = (_target - from).abs();
+    if (motionOff(context) || way == 0) {
+      _pos.stop();
+      _passed.clear();
+      // Set now, the value would report itself in the middle of a build.
+      _jump = way != 0;
       return;
     }
-    _part.animateTo(end, duration: duration, curve: curve).then((_) {
-      if (mounted) setState(rest);
-    });
+    _jump = false;
+    _passed.clear();
+    for (var i = math.min(from, _target).floor();
+        i <= math.max(from, _target).ceil();
+        i++) {
+      // What is already in view and the target itself do not just pass.
+      if (i != _target && (i - from).abs() >= 1) _passed.add(i);
+    }
+    // Each page further gets a little more time.
+    final more = Duration(milliseconds: (170 * math.max(0, way - 1)).round());
+    _pos
+        .animateTo(
+          _target.toDouble(),
+          duration: Duration(milliseconds: tapped ? 340 : 300) + more,
+          curve: !tapped
+              ? Curves.easeOutCubic
+              : way > 1
+              ? Curves.easeInOutSine
+              : Curves.easeInOutCubic,
+        )
+        .then((_) {
+          if (!mounted) return;
+          setState(_passed.clear);
+          widget.drag?.passing.value = null;
+        });
   }
 
-  /// Where page [i] is, in page widths from its place.
-  double _offsetOf(int i) {
-    if (_first == _second) return 0;
-    return i == _first ? -_part.value : 1 - _part.value;
+  Widget _page(BuildContext context, int i, Widget page) {
+    final noMotion = motionOff(context);
+    return AnimatedBuilder(
+      animation: _pos,
+      builder: (context, child) {
+        final off = i - _at;
+        return Visibility(
+          visible: off.abs() < 1,
+          maintainState: true,
+          maintainAnimation: true,
+          child: FractionalTranslation(
+            // Mirrored with the tabs for right-to-left scripts.
+            translation: Offset(
+              Directionality.of(context) == TextDirection.rtl ? -off : off,
+              0,
+            ),
+            child: child,
+          ),
+        );
+      },
+      child: IgnorePointer(
+        ignoring: i != _target,
+        child: ExcludeSemantics(
+          excluding: i != _target,
+          child: MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(disableAnimations: noMotion || _passed.contains(i)),
+            // Keeps the page's own paint while it moves.
+            child: RepaintBoundary(child: page),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -143,32 +208,7 @@ class _SlidingTabsState extends State<SlidingTabs>
           fit: StackFit.expand,
           children: [
             for (final (i, page) in widget.children.indexed)
-              Visibility(
-                visible: i == _first || i == _second,
-                maintainState: true,
-                maintainAnimation: true,
-                child: IgnorePointer(
-                  ignoring: i != _target,
-                  child: ExcludeSemantics(
-                    excluding: i != _target,
-                    child: AnimatedBuilder(
-                      animation: _part,
-                      builder: (context, child) => FractionalTranslation(
-                        // Mirrored with the tabs for right-to-left scripts.
-                        translation: Offset(
-                          Directionality.of(context) == TextDirection.rtl
-                              ? -_offsetOf(i)
-                              : _offsetOf(i),
-                          0,
-                        ),
-                        child: child,
-                      ),
-                      // Keeps the page's own paint while it moves.
-                      child: RepaintBoundary(child: page),
-                    ),
-                  ),
-                ),
-              ),
+              KeyedSubtree(key: ValueKey(i), child: _page(context, i, page)),
           ],
         ),
       );

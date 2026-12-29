@@ -42,9 +42,12 @@ void main() {
     expect(find.text('b0'), findsNothing);
 
     await tester.pumpWidget(_host(2));
-    await tester.pump(const Duration(milliseconds: 170));
+    // Past the page in between, calmly.
+    await tester.pump(const Duration(milliseconds: 255));
+    expect(_x(tester, 'b0'), inExclusiveRange(-200, 200));
+    await tester.pump(const Duration(milliseconds: 150));
     expect(_x(tester, 'c0'), greaterThan(0));
-    expect(_x(tester, 'a0'), lessThan(0));
+    expect(_x(tester, 'b0'), lessThan(0));
     await tester.pumpAndSettle();
     expect(_x(tester, 'c0'), 0);
     expect(find.text('a0'), findsNothing);
@@ -85,6 +88,26 @@ void main() {
     expect(_x(tester, 'a0'), 0);
     expect(find.text('b0'), findsNothing);
     expect(find.text('c0'), findsNothing);
+  });
+
+  testWidgets('the further, the longer, but never long', (tester) async {
+    Future<int> time(int to) async {
+      await tester.pumpWidget(_host(to));
+      var ms = 0;
+      while (tester.hasRunningAnimations) {
+        await tester.pump(const Duration(milliseconds: 10));
+        ms += 10;
+      }
+      return ms;
+    }
+
+    await tester.pumpWidget(_host(0));
+    final one = await time(1);
+    await tester.pumpWidget(_host(0));
+    await tester.pumpAndSettle();
+    final two = await time(2);
+    expect(one, inInclusiveRange(330, 360));
+    expect(two, inInclusiveRange(500, 530));
   });
 
   testWidgets('switches at once with animations off', (tester) async {

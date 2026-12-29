@@ -44,10 +44,12 @@
 - **Everything in one backup:** the JSON export holds your whole diary, photos and settings.
 - **Updates in the app (Android):** ONT+ checks GitHub once a day, shows what is new and installs with
   one tap. You can put it off, skip a version or turn the check off.
-- **Feels good to use:** a glass menu you can slide, a calorie ring that draws itself, smooth slides
-  between tabs and days. Everything stays still with your phone's reduce-motion setting.
+- **Feels good to use:** a liquid glass menu the page shines through, with a lens you can slide, a
+  calorie ring that draws itself, calm slides between tabs and days. Everything stays still with your
+  phone's reduce-motion setting.
 - **Optional AI help:** with your own API key (Anthropic, OpenAI, OpenRouter) or your own server, type
-  or photograph a meal and ONT+ finds the foods. The calories still come from the food databases.
+  or photograph a meal and ONT+ finds the foods. The calories still come from the food databases
+  ([how it works](docs/ai-architecture.md)).
 
 ## Install
 

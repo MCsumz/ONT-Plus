@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 import 'dart:ui';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:opennutritracker/core/presentation/widgets/liquid_glass.dart';
 import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/presentation/widgets/sliding_tabs.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
@@ -47,6 +49,9 @@ class GlassNavBar extends StatefulWidget {
 
   final TabDrag? drag;
 
+  /// See-through liquid glass where the phone can show it; solid otherwise.
+  final bool glass;
+
   const GlassNavBar({
     super.key,
     required this.items,
@@ -55,6 +60,7 @@ class GlassNavBar extends StatefulWidget {
     this.button,
     this.gap = 64,
     this.drag,
+    this.glass = true,
   });
 
   @override
@@ -77,45 +83,81 @@ class _GlassNavBarState extends State<GlassNavBar>
   double _grab = 0;
   int _over = 0;
 
-  /// The pages follow the lens to another tab, past the ones in between, as
-  /// they do when it is slid.
-  bool _leads = false;
-
-  /// Where the pages were when they started to follow.
-  double _leadFrom = 0;
-
   int get _end => widget.items.length - 1;
 
   @override
   void initState() {
     super.initState();
     _ticker = createTicker(_tick);
+    widget.drag?.passing.addListener(_onPassing);
     _lens.addListener(() {
-      if (_lens.held) {
-        widget.drag?.move(_lens.centre);
-      } else if (_leads) {
-        // The lens may swing a hair past its tab, the pages stop there.
-        final to = _lens.target;
-        widget.drag?.move(
-          _lens.centre.clamp(math.min(_leadFrom, to), math.max(_leadFrom, to)),
-        );
-      }
+      if (_lens.held) widget.drag?.move(_lens.centre);
     });
+  }
+
+  /// The pages pass by on their way to a tapped tab, the lens at their pace.
+  void _onPassing() {
+    final drag = widget.drag!;
+    if (_lens.held || drag.at != null) return;
+    final at = drag.passing.value;
+    _lens
+      ..follows = at != null
+      ..target = at ?? widget.selectedIndex.toDouble();
+    _move();
+  }
+
+  ModalRoute<Object?>? _route;
+
+  /// While the screen slides in or out, the glass would see the wrong place,
+  /// so it is solid meanwhile.
+  bool _moving = false;
+
+  /// The liquid glass to show, or null for the solid bar.
+  ui.FragmentProgram? _program;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route == _route) return;
+    _route?.animation?.removeStatusListener(_onRoute);
+    _route?.secondaryAnimation?.removeStatusListener(_onRoute);
+    _route = route;
+    route?.animation?.addStatusListener(_onRoute);
+    route?.secondaryAnimation?.addStatusListener(_onRoute);
+    _moving = _routeMoving;
+  }
+
+  bool get _routeMoving {
+    final route = _route;
+    if (route == null) return false;
+    return !(route.animation?.isCompleted ?? true) ||
+        !(route.secondaryAnimation?.isDismissed ?? true);
+  }
+
+  void _onRoute(AnimationStatus _) {
+    final moving = _routeMoving;
+    if (moving != _moving) setState(() => _moving = moving);
   }
 
   @override
   void didUpdateWidget(covariant GlassNavBar old) {
     super.didUpdateWidget(old);
+    if (old.drag != widget.drag) {
+      old.drag?.passing.removeListener(_onPassing);
+      widget.drag?.passing.addListener(_onPassing);
+    }
     if (old.selectedIndex != widget.selectedIndex && !_lens.held) {
       _lens.target = widget.selectedIndex.toDouble();
-      _leadFrom = widget.drag?.at ?? _lens.centre;
-      _leads = widget.drag != null && !motionOff(context);
       _move();
     }
   }
 
   @override
   void dispose() {
+    _route?.animation?.removeStatusListener(_onRoute);
+    _route?.secondaryAnimation?.removeStatusListener(_onRoute);
+    widget.drag?.passing.removeListener(_onPassing);
     _ticker.dispose();
     _lens.dispose();
     super.dispose();
@@ -133,12 +175,7 @@ class _GlassNavBarState extends State<GlassNavBar>
   void _tick(Duration now) {
     final dt = (now - _last).inMicroseconds / 1e6;
     _last = now;
-    if (!_lens.advance(math.min(dt, 0.05))) return;
-    _ticker.stop();
-    if (_leads) {
-      _leads = false;
-      widget.drag?.release(_lens.target.round());
-    }
+    if (_lens.advance(math.min(dt, 0.05))) _ticker.stop();
   }
 
   void _press(bool down) {
@@ -151,8 +188,9 @@ class _GlassNavBarState extends State<GlassNavBar>
   }
 
   void _onSlideStart(DragStartDetails details) {
-    _leads = false;
-    _lens.held = true;
+    _lens
+      ..follows = false
+      ..held = true;
     _grab = _lens.centre - _track.tabAt(details.localPosition.dx);
     _over = _lens.centre.round().clamp(0, _end);
   }
@@ -195,6 +233,20 @@ class _GlassNavBarState extends State<GlassNavBar>
     final page = theme.scaffoldBackgroundColor;
     final isIOS = theme.platform == TargetPlatform.iOS;
     final safe = MediaQuery.viewPaddingOf(context).bottom;
+    return ValueListenableBuilder(
+      valueListenable: GlassShader.program,
+      builder: (context, program, _) {
+        _program = widget.glass &&
+                !_moving &&
+                !MediaQuery.highContrastOf(context)
+            ? program
+            : null;
+        return _frame(page, isIOS, safe);
+      },
+    );
+  }
+
+  Widget _frame(Color page, bool isIOS, double safe) {
     return Stack(
       children: [
         // The page fades out towards the edge.
@@ -207,7 +259,7 @@ class _GlassNavBarState extends State<GlassNavBar>
                   end: Alignment.bottomCenter,
                   colors: [
                     page.withValues(alpha: 0),
-                    page.withValues(alpha: 0.9),
+                    page.withValues(alpha: _program == null ? 0.9 : 0.5),
                   ],
                 ),
               ),
@@ -312,7 +364,21 @@ class _GlassNavBarState extends State<GlassNavBar>
             ],
           ),
         ),
-        if (blurred)
+        if (_program case final program?)
+          GlassBackdrop(
+            program: program,
+            radius: _height / 2,
+            repaint: _lens,
+            lens: (size) => (
+              shape: _track.shapeOf(_lens, size.height),
+              lift: _lens.lift,
+            ),
+            tint: isDark
+                ? Color.lerp(const Color(0xFF22211E), accent, 0.05)!
+                : Color.lerp(Colors.white, accent, 0.05)!,
+            tintAmount: isDark ? 0.5 : 0.42,
+          )
+        else if (blurred)
           ClipRRect(
             borderRadius: radius,
             child: BackdropFilter(
@@ -328,7 +394,10 @@ class _GlassNavBarState extends State<GlassNavBar>
         // Left out under the lens, which shows its own.
         ClipPath(
           clipper: _LensClip(_lens, _track, outside: true),
-          child: _row(palette.textMuted, inLens: false),
+          child: _row(
+            _program == null ? palette.textMuted : palette.textStrong,
+            inLens: false,
+          ),
         ),
         IgnorePointer(
           child: ExcludeSemantics(
@@ -337,7 +406,13 @@ class _GlassNavBarState extends State<GlassNavBar>
               clipBehavior: Clip.none,
               children: [
                 CustomPaint(
-                  painter: _LensPainter(_lens, _track, accent, isDark),
+                  painter: _LensPainter(
+                    _lens,
+                    _track,
+                    accent,
+                    isDark,
+                    clear: _program != null,
+                  ),
                 ),
                 ClipPath(
                   clipper: _LensClip(_lens, _track),
@@ -538,6 +613,9 @@ class _Lens extends ChangeNotifier {
   bool held = false;
   bool pressed = false;
 
+  /// Follows the pages passing by, so it keeps close to them.
+  bool follows = false;
+
   double get centre => (start + end) / 2;
 
   double get _up => pressed || held ? 1 : 0;
@@ -556,8 +634,9 @@ class _Lens extends ChangeNotifier {
         k * (to - x) - 2 * damping * math.sqrt(k) * v;
     for (var i = 0; i < steps; i++) {
       final forward = target >= centre;
-      final lead = held ? 900.0 : 300.0;
-      final trail = held ? 520.0 : 150.0;
+      final tight = held || follows;
+      final lead = tight ? 900.0 : 300.0;
+      final trail = tight ? 520.0 : 150.0;
       _vStart += h * pull(start, _vStart, target, forward ? trail : lead, 0.92);
       _vEnd += h * pull(end, _vEnd, target, forward ? lead : trail, 0.92);
       _vLift += h * pull(lift, _vLift, _up, 260, 0.9);
@@ -643,8 +722,16 @@ class _LensPainter extends CustomPainter {
   final Color accent;
   final bool isDark;
 
-  _LensPainter(this.lens, this.track, this.accent, this.isDark)
-    : super(repaint: lens);
+  /// On glass, which already enlarges what is under it: clearer itself.
+  final bool clear;
+
+  _LensPainter(
+    this.lens,
+    this.track,
+    this.accent,
+    this.isDark, {
+    this.clear = false,
+  }) : super(repaint: lens);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -665,8 +752,12 @@ class _LensPainter extends CustomPainter {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              Colors.white.withValues(alpha: isDark ? 0.2 : 0.9),
-              accent.withValues(alpha: isDark ? 0.14 : 0.16),
+              Colors.white.withValues(
+                alpha: isDark ? (clear ? 0.12 : 0.2) : (clear ? 0.5 : 0.9),
+              ),
+              accent.withValues(
+                alpha: isDark ? (clear ? 0.16 : 0.14) : (clear ? 0.12 : 0.16),
+              ),
             ],
           ).createShader(box),
       )
@@ -675,5 +766,8 @@ class _LensPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_LensPainter old) =>
-      old.track != track || old.accent != accent || old.isDark != isDark;
+      old.track != track ||
+      old.accent != accent ||
+      old.isDark != isDark ||
+      old.clear != clear;
 }
