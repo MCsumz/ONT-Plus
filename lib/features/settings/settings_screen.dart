@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:opennutritracker/features/settings/presentation/log/log_screen.dart';
+import 'package:opennutritracker/core/utils/sentry_config.dart';
+import 'package:opennutritracker/core/utils/env.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync.dart';
 import 'package:opennutritracker/features/sync/presentation/home_sync_screen.dart';
 import 'package:flutter/material.dart';
@@ -699,6 +702,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.bug_report_rounded,
                   title: S.of(context).settingsReportErrorLabel,
                   onTap: () => _showReportErrorDialog(context),
+                ),
+                SettingsTile(
+                  identifier: 'settings-log',
+                  palette: palette,
+                  icon: Icons.receipt_long_rounded,
+                  title: S.of(context).logTitle,
+                  subtitle: S.of(context).logSubtitle,
+                  onTap: () => _openLog(context),
                 ),
                 SettingsTile(
                   palette: palette,
@@ -1414,13 +1425,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  void _openLog(BuildContext context) => Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => const LogScreen()),
+  );
+
   void _showReportErrorDialog(BuildContext context) {
     showDialog(
       context: context,
       builder: (context) {
         return AlertDialog(
           title: Text(S.of(context).settingsReportErrorLabel),
-          content: Text(S.of(context).reportErrorDialogText),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(S.of(context).reportErrorDialogText),
+              const SizedBox(height: Dimens.spacing12),
+              OutlinedButton.icon(
+                onPressed: () => copyLog(context),
+                icon: const Icon(Icons.copy_rounded, size: 18),
+                label: Text(S.of(context).logCopyLabel),
+              ),
+            ],
+          ),
           actions: [
             TextButton(
               onPressed: () {
@@ -1456,6 +1483,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // still attach release diagnostics to a session that holds no real
     // user profile — keep the control off and locked while isDemoData.
     bool switchActive = isDemoData ? false : hasAcceptedAnonymousData;
+    if (!isCrashReportingConfigured(Env.sentryDns)) {
+      showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(S.of(context).settingsPrivacySettings),
+          content: Text(S.of(context).noCrashReportsNote),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                _openLog(context);
+              },
+              child: Text(S.of(context).logTitle),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(S.of(context).dialogOKLabel),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
     showDialog(
       context: context,
       builder: (context) {

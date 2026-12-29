@@ -75,7 +75,7 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Local network access is used only for things you set up yourself: syncing with your own home sync server or another phone running ONT+, and AI meal logging through a server you run (Ollama, LM Studio, llama.cpp or vLLM). ONT+ only contacts the addresses you enter or the phone whose code you scan, and never searches your network for other devices.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>OpenNutriTracker does not write anything to Health. It only reads finished workouts and your most recent body fat percentage, and the activities it creates from them stay in your diary on this device. iOS asks for this description because the health framework the app uses includes write access, which the app never requests.</string>
+	<string>ONT+ does not write anything to Health. It only reads finished workouts and your most recent body fat percentage, and the activities it creates from them stay in your diary on this device. iOS asks for this description because the health framework the app uses includes write access, which the app never requests.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

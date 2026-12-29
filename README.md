@@ -102,8 +102,10 @@ Everything from OpenNutriTracker 2.7.0, plus:
   to side, a deleted entry slides out and the rest catch up, a new or pasted one slides in, charts draw
   themselves when you scroll to them, and a finished fast ends in a burst. Everything stays still with
   *remove animations* (Android) or *Reduce Motion* (iPhone) on.
-- **Made for ONT+** — Report error opens an issue here on GitHub, Rate stars this repository, and
-  Share sends the ONT+ releases link.
+- **Log** — Settings → Log keeps errors and how smoothly each screen runs, on the phone only. Copy or share it
+  when something goes wrong; nothing is sent by itself, and server addresses are left out.
+- **Made for ONT+** — Report error opens an issue here on GitHub, Rate stars this repository, Share sends the
+  ONT+ releases link, and Translate and Contribute lead to this repository's own files.
 - **Smoother** — Home and the Diary update in place after you add, edit or delete something, without
   a loading flash or losing your scroll position; food photos are decoded at the size they are shown,
   so lists scroll more smoothly and use far less memory.
@@ -150,7 +152,7 @@ like (Settings → Export).
 
 - The app's own food database server (USDA / BLS and more via Supabase) is not configured in these
   builds; food search uses Open Food Facts, plus your own foods and recipes.
-- Crash reporting (Sentry) is not configured.
+- ONT+ sends no crash reports, to nobody. Errors stay in the log on the phone.
 - Translations of the new texts fall back to English.
 - Phone-to-phone sync needs both phones on the same Wi-Fi or hotspot and the same ONT+ version.
   It carries the active profile with its name, picture, settings and goals; AI keys, reminders,
@@ -165,19 +167,20 @@ ONT+ keeps upstream's privacy design unchanged; the section below is upstream's,
 
 No account, no sign-in, no analytics, no ads. Your profile, diary, activities, weight, water and fasting history, custom meals, and recipes live in local [Hive](https://pub.dev/packages/hive_ce) boxes encrypted with AES-256. The key is generated on first launch, kept in the Android Keystore / iOS Keychain, and never transmitted ([source](lib/core/utils/secure_app_storage_provider.dart)). **Settings → Delete all my data** wipes the active profile. Formal policy: [Data Protection](https://www.iubenda.com/privacy-policy/53501884).
 
-**What leaves your device.** These destinations, nothing else, and the last five only if you turn them on — plus one more, set out below, if you point the app at a server of your own:
+**What leaves your device.** These destinations, nothing else, and the last four only if you turn them on — plus one more, set out below, if you point the app at a server of your own:
 
 | Destination | When | What is sent |
 | :-- | :-- | :-- |
 | [Open Food Facts](https://world.openfoodfacts.org/) | Food search, barcode scan, or whenever a food's photograph is shown — in search results, on a meal screen, and on the diary card of a meal you have already logged | The search term or barcode. A word search also sends your device's **language** code to rank results; the fallback search and the barcode lookup send no locale at all. Your **country is never sent** — the country boost is applied on your device, to the results that come back. A photograph's address contains that product's barcode. Searches and product lookups identify the app by name, platform and version; photograph downloads do not |
 | Supabase reference backend | Food search | The text you typed; your **device's** language code, when it is one the backend has food names in; and which food databases you have left switched on — that list travels on every search, because onboarding starts one of the five off |
-| App Store (iOS) / Google Play (Android) | Opening Settings → About → Support OpenNutriTracker, and leaving a tip there. On Android also at every start, to finish a tip an earlier run left open | A request for the three tips' store prices. A tip's payment goes to Apple or Google and never passes through the app, which sees only the tip's product ID, the purchase status and a purchase token it does not store |
+| [GitHub](https://github.com/MCsumz/ONT-Plus) | On Android, looking for a new ONT+ version: at most every 12 hours, or when you open Settings → App update; the switch there turns it off | The app's name, nothing about you. The new version itself is only downloaded when you ask for it |
+| Your own home sync server | **Only if you set one up** under Settings → Sync | Your diary, encrypted on the phone with your passphrase |
+| App Store (iOS) / Google Play (Android) | Opening Settings → About → Support ONT+, and leaving a tip there. On Android also at every start, to finish a tip an earlier run left open | A request for the three tips' store prices. A tip's payment goes to Apple or Google and never passes through the app, which sees only the tip's product ID, the purchase status and a purchase token it does not store |
 | [Anthropic](https://www.anthropic.com/) | **Only if you save your own API key and pick Anthropic** | The meal line you type on the multi-item add screen, or a meal photo you choose to read there, and your app language |
 | [OpenAI](https://openai.com/) | **Only if you save your own API key and pick OpenAI** | As the Anthropic row, plus the model you chose |
 | [OpenRouter](https://openrouter.ai/) | **Only if you save your own API key and pick OpenRouter** | As the Anthropic row, plus the model you chose |
 | └ the vendor serving it | | Named in Settings; pinned, so it is the vendor the model names |
 | [Google Gemini API](https://ai.google.dev/gemini-api/terms) | **Only if you enter Google's Gemini address (`generativelanguage.googleapis.com`) as your own server** — from the moment you type it, as the own-server row below describes | As that row: the meal line or photo, your app language, and the model name you typed. Google receives it under its Gemini API terms: on unpaid use it may use it to improve its products and machine learning, and human reviewers may read it; on paid use, and on all use in the EEA, Switzerland and the UK, it does not, but logs it for a limited time to detect misuse |
-| [Sentry](https://sentry.io) | **Only if you opt in** | Crash traces, app and OS version, device model |
 
 **And one destination this project cannot name.** Every row above is a company with a published policy you can hold it to. If you point the app at a server you run, the destination is a machine of your choosing — so this row states a **rule** rather than a party. It is set apart deliberately: an open-ended entry in the list above would weaken the closed-list promise the list exists to make. It earns a place anyway, because burying the most privacy-relevant destination in prose would read as evasive.
 
@@ -213,7 +216,7 @@ From a photo the rule is tighter still: it may **count** what it can see (two eg
 
 Searches and product lookups to Open Food Facts carry a User-Agent naming the app, platform, and version; photograph downloads do not. Requests to the Supabase backend carry the Supabase SDK's own client headers instead. **The app generates no user or device identifier and sends none** — but a request still arrives from somewhere, and the Supabase gateway logs the address it came from along with a coarse location and a fingerprint of the TLS connection, kept for 24 hours. Search results are cached locally and pruned after 90 days.
 
-**Crash reporting** is off until you enable it, and initializes only in release builds (`_runAppWithSentryReporting` in [`lib/main.dart`](lib/main.dart), reached only when `kReleaseMode && hasAcceptedAnonymousData`; the options are set in `configureSentryOptions`, [`lib/core/utils/sentry_config.dart`](lib/core/utils/sentry_config.dart)). `sendDefaultPii` stays `false`, so no username, email, or IP-derived identity is attached. Disabling it, or deleting your data, closes the SDK immediately.
+**Crash reporting:** none. ONT+ is built without an address to report to, so [`isCrashReportingConfigured`](lib/core/utils/sentry_config.dart) is false and the reporter never starts. Errors go to the log on the phone ([`lib/core/utils/app_log.dart`](lib/core/utils/app_log.dart)), which only leaves it when you copy or share it.
 
 **Permissions:** camera (barcode scanning, meal photos), photo library (meal photos, exports), notifications (daily reminder, fasting timer), internet (food lookups), receive-boot-completed (re-registering the reminder after a reboot), microphone and speech recognition (dictating a meal on the Describe fields, only after you tap the microphone there; the app records and sends no audio itself, but the platform recognizer may process it on Apple's or Google's servers), and on Android billing and network state (Google Play Billing, for the optional tips on the Support page). Health data — workouts, and on iOS the body fat percentage — is read only if you turn on workout import under Settings → Health sync, which is off by default; the access is read-only, nothing is ever written back to Health Connect or Apple Health, and the imported workouts stay on your device. No location or contacts access.
 

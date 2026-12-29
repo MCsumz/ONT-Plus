@@ -79,6 +79,7 @@ void main() {
     required void Function(bool acceptedPolicy, bool acceptedData)
         onSetPageContent,
     Locale? locale,
+    bool offersCrashReports = true,
   }) async {
     await tester.pumpWidget(MaterialApp(
       locale: locale,
@@ -95,6 +96,7 @@ void main() {
       home: Scaffold(
         body: OnboardingIntroPageBody(
           setPageContent: onSetPageContent,
+          offersCrashReports: offersCrashReports,
         ),
       ),
     ));
@@ -136,6 +138,20 @@ void main() {
     link!.onTap!();
     await tester.pumpAndSettle();
   }
+
+  testWidgets('does not ask for crash reports nobody would receive', (
+    tester,
+  ) async {
+    bool? lastData;
+    await pumpIntroPage(
+      tester,
+      onSetPageContent: (_, data) => lastData = data,
+      offersCrashReports: false,
+    );
+    expect(find.byType(Checkbox), findsOneWidget);
+    await tester.tap(find.byType(Checkbox));
+    expect(lastData, isFalse);
+  });
 
   testWidgets('renders both checkboxes unchecked initially', (tester) async {
     await pumpIntroPage(tester, onSetPageContent: (_, _) {});

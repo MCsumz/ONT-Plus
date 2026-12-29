@@ -19,6 +19,8 @@ import 'package:opennutritracker/core/presentation/widgets/keyboard_dismisser.da
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/app_theme.dart';
 import 'package:opennutritracker/core/utils/app_locale_service.dart';
+import 'package:opennutritracker/core/utils/app_log.dart';
+import 'package:opennutritracker/core/utils/frame_watch.dart';
 import 'package:opennutritracker/core/utils/app_locale_sync.dart';
 import 'package:opennutritracker/core/utils/daily_reminder_scheduler.dart';
 import 'package:opennutritracker/core/utils/widget/calorie_widget_writer.dart';
@@ -73,6 +75,8 @@ Future<void> main() async {
   // Reopens the keyboard for a field still active after an app switch.
   KeyboardResumeRestorer.install();
   LoggerConfig.intiLogger();
+  AppLog.instance.start();
+  FrameWatch.instance.start();
   await _bootstrapApp();
 }
 
@@ -151,7 +155,9 @@ Future<void> _bootstrapApp() async {
 
   // If the user has accepted anonymous data collection, run the app with
   // sentry enabled, else run without it
-  if (kReleaseMode && hasAcceptedAnonymousData) {
+  if (kReleaseMode &&
+      hasAcceptedAnonymousData &&
+      isCrashReportingConfigured(Env.sentryDns)) {
     log.info('Starting App with Sentry enabled ...');
     _runAppWithSentryReporting(
       isUserInitialized,
@@ -383,6 +389,7 @@ class _OpenNutriTrackerAppState extends State<OpenNutriTrackerApp>
       // Above the Navigator, so dialogs and sheets are covered too.
       builder: (context, child) =>
           KeyboardDismisser(child: child ?? const SizedBox.shrink()),
+      navigatorObservers: [FrameWatch.instance],
       initialRoute: NavigationOptions.splashRoute,
       routes: {
         NavigationOptions.splashRoute: (context) =>

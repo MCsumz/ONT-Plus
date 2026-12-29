@@ -44,6 +44,7 @@ void main() {
         setPageContent: (_, _) {},
         initialAcceptedPolicy: true,
         initialAcceptedDataCollection: true,
+        offersCrashReports: true,
       )));
       await tester.pumpAndSettle();
 

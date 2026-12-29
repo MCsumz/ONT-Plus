@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:logging/logging.dart';
 import 'package:opennutritracker/core/data/data_source/config_data_source.dart';
 import 'package:opennutritracker/core/utils/ai_credential_storage.dart';
+import 'package:opennutritracker/core/utils/app_log.dart';
 import 'package:opennutritracker/core/utils/daily_reminder_scheduler.dart';
 import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
@@ -117,6 +120,9 @@ class DeleteAllUserDataUsecase {
     // running tip jar forgets it first, so it cannot save it back.
     _forgetTipRecord?.call();
     await ConfigDataSource(_hiveDBProvider).clearHasLeftTip();
+
+    // It can name a food or barcode.
+    unawaited(AppLog.instance.clear());
   }
 
   /// Stops the reminder in both of the places that keep it alive.

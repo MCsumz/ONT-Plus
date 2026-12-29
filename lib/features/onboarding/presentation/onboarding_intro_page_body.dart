@@ -1,5 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/utils/sentry_config.dart';
+import 'package:opennutritracker/core/utils/env.dart';
 import 'package:opennutritracker/core/presentation/sources_screen.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_banner_version.dart';
 import 'package:opennutritracker/core/utils/app_const.dart';
@@ -18,11 +20,16 @@ class OnboardingIntroPageBody extends StatefulWidget {
     required this.setPageContent,
     this.initialAcceptedPolicy = false,
     this.initialAcceptedDataCollection = false,
+    this.offersCrashReports,
   });
 
   final Function(bool active, bool acceptedDataCollection) setPageContent;
   final bool initialAcceptedPolicy;
   final bool initialAcceptedDataCollection;
+
+  /// Whether to ask for crash reports; when null, if this build has an
+  /// address to send them to.
+  final bool? offersCrashReports;
 
   @override
   State<OnboardingIntroPageBody> createState() =>
@@ -95,21 +102,23 @@ class _OnboardingIntroPageBodyState extends State<OnboardingIntroPageBody> {
                     ),
                   ),
                 ),
-                ListTile(
-                  onTap: () => _toggleDataCollection(),
-                  title: Text(
-                    S.of(context).dataCollectionLabel,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  leading: Semantics(
-                    identifier: 'onboarding-checkbox-data',
-                    child: Checkbox(
-                      value: _acceptedDataCollection,
-                      onChanged: (value) => _toggleDataCollection(),
+                if (widget.offersCrashReports ??
+                    isCrashReportingConfigured(Env.sentryDns))
+                  ListTile(
+                    onTap: () => _toggleDataCollection(),
+                    title: Text(
+                      S.of(context).dataCollectionLabel,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    leading: Semantics(
+                      identifier: 'onboarding-checkbox-data',
+                      child: Checkbox(
+                        value: _acceptedDataCollection,
+                        onChanged: (value) => _toggleDataCollection(),
+                      ),
                     ),
                   ),
-                ),
                 const SizedBox(height: 16.0),
                 Semantics(
                   identifier: 'onboarding-try-demo',

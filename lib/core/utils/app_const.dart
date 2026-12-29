@@ -29,8 +29,7 @@ class AppConst {
   static const appStoreReviewUrl = "$appStoreUrl?action=write-review";
   static const playStoreUrl =
       "https://play.google.com/store/apps/details?id=com.opennutritracker.ont.opennutritracker";
-  static const translateUrl =
-      "https://hosted.weblate.org/engage/opennutritracker/";
+  static const translateUrl = "$sourceCodeUrl/tree/main/lib/l10n";
   static const newIssueUrl = "$sourceCodeUrl/issues/new/choose";
   static const contributingUrl = "$sourceCodeUrl/blob/main/CONTRIBUTING.md";
 

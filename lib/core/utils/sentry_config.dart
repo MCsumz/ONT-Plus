@@ -5,6 +5,11 @@ import 'package:http/http.dart' as http;
 import 'package:opennutritracker/features/scanner/data/product_not_found_exception.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
+/// Whether [dsn] is a real address to send crash reports to. ONT+ is built
+/// without one: it sends none, and offers no switch for them.
+bool isCrashReportingConfigured(String dsn) =>
+    Uri.tryParse(dsn)?.isScheme('https') ?? false;
+
 /// The Sentry options a release build runs with, kept out of `main.dart` so
 /// that the one setting which must not drift can be pinned by a test rather
 /// than by a reviewer noticing an absent line.

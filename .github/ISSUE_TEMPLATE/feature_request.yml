@@ -1,12 +1,12 @@
 name: Feature request
-description: Suggest a new feature or improvement for OpenNutriTracker
+description: Suggest a new feature or improvement for ONT+
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for ideas that make OpenNutriTracker better. Please describe the problem and your proposal clearly.
+        Thanks for ideas that make ONT+ better. Please describe the problem and your proposal clearly.
 
   - type: textarea
     id: problem
@@ -95,5 +95,5 @@ body:
       options:
         - label: I have searched existing issues and this is not a duplicate
           required: true
-        - label: This is a product/feature idea for OpenNutriTracker (not a food database data fix)
+        - label: This is a product/feature idea for ONT+ (not a food database data fix)
           required: true

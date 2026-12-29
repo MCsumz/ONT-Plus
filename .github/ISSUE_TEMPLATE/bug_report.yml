@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a problem or unexpected behaviour in OpenNutriTracker
+description: Report a problem or unexpected behaviour in ONT+
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -74,7 +74,7 @@ body:
     id: app-version
     attributes:
       label: App version
-      description: Version shown in Settings, or the GitHub release / store build number.
+      description: Version shown at the end of Settings.
       placeholder: e.g. 1.2.3
     validations:
       required: true
@@ -84,10 +84,8 @@ body:
     attributes:
       label: Install source
       options:
-        - Google Play
-        - Apple App Store
-        - GitHub Release
-        - F-Droid
+        - GitHub Release (APK)
+        - GitHub Release (IPA)
         - Built from source
         - Other
     validations:
@@ -131,9 +129,9 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: Logs or stack trace
-      description: Paste any relevant crash logs, Sentry event IDs, or console output (please redact personal data).
-      render: markdown
+      label: Log
+      description: In the app, open Settings → Log and press Copy, then paste it here. Server addresses are left out, but have a look first, as it can name a food or barcode.
+      render: text
 
   - type: textarea
     id: additional
@@ -149,5 +147,5 @@ body:
       options:
         - label: I have searched existing issues and this is not a duplicate
           required: true
-        - label: I am reporting a bug in OpenNutriTracker, not a third-party food database entry error
+        - label: I am reporting a bug in ONT+, not a third-party food database entry error
           required: true

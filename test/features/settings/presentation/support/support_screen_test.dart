@@ -162,7 +162,7 @@ void main() {
 
       expect(opened, [
         'https://github.com/MCsumz/ONT-Plus',
-        'https://hosted.weblate.org/engage/opennutritracker/',
+        'https://github.com/MCsumz/ONT-Plus/tree/main/lib/l10n',
         'https://github.com/MCsumz/ONT-Plus/issues/new/choose',
         'https://github.com/MCsumz/ONT-Plus/blob/main/CONTRIBUTING.md',
       ]);

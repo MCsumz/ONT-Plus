@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/utils/frame_watch.dart';
 import 'package:opennutritracker/core/utils/haptics.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/presentation/widgets/add_item_bottom_sheet.dart';
@@ -240,6 +241,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       locator<TrendsBloc>().add(const RefreshTrendsEvent(quiet: true));
     }
     if (selectedIndex != _selectedPageIndex) Haptics.tick();
+    FrameWatch.instance.tab = const ['Home', 'Diary', 'Trends', 'You'][selectedIndex];
     setState(() {
       _selectedPageIndex = selectedIndex;
     });
