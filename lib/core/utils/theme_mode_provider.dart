@@ -20,6 +20,7 @@ class ThemeModeProvider extends ChangeNotifier {
   ThemeMode get themeMode => appTheme.toThemeMode();
 
   void updateTheme(AppThemeEntity appTheme) {
+    if (this.appTheme == appTheme) return;
     this.appTheme = appTheme;
     notifyListeners();
   }

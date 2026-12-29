@@ -25,6 +25,7 @@ Standard library only (Python 3.8+). Usage:
     python3 ont_plus_sync_server.py serve --data /var/lib/ont-plus-sync [--port 47474]
     python3 ont_plus_sync_server.py status --data /var/lib/ont-plus-sync
     python3 ont_plus_sync_server.py remove-profile <id> --data /var/lib/ont-plus-sync
+    python3 ont_plus_sync_server.py restore-profile <id> --data /var/lib/ont-plus-sync
 
 `init` asks for the sync passphrase (the same one you type into ONT+) and
 stores only a key derived from it that proves a phone knows it; the key that
@@ -65,7 +66,9 @@ MAX_PHOTO = 32 * 1024 * 1024
 IDLE_TIMEOUT = 60
 # What this server can do beyond pull and push; phones without it in the
 # hello keep the photos inside the diary, as before.
-FEATURES = ["photos", "profiles", "delete"]
+# "trash": a deleted profile is kept as a backup, and phones that still have
+# it are told instead of bringing it back.
+FEATURES = ["photos", "profiles", "delete", "trash"]
 # A photo sent for a push that has not arrived yet must not be taken for
 # an unused one.
 PHOTO_GRACE_SECONDS = int(os.environ.get("ONT_PLUS_PHOTO_GRACE_SECONDS", "3600"))
@@ -311,6 +314,7 @@ class Profiles:
     def __init__(self, data_dir):
         self.data_dir = data_dir
         self.dir = os.path.join(data_dir, "profiles")
+        self.deleted_dir = os.path.join(data_dir, "deleted")
 
     def path(self, profile):
         profile = profile_id(profile)
@@ -327,21 +331,48 @@ class Profiles:
             )
         return ids
 
-    def delete(self, profile):
-        """Deletes a profile with its history and photos; false when there
-        is none. Never the one from before profiles: its folder holds the
-        passphrase and all the others too."""
+    def deleted_path(self, profile):
         if not PROFILE_ID.fullmatch(profile):
             raise ValueError("bad profile id")
+        return os.path.join(self.deleted_dir, profile)
+
+    def is_deleted(self, profile):
+        return bool(profile) and os.path.isdir(self.deleted_path(profile))
+
+    def deleted_store(self, profile):
+        return Store(self.deleted_path(profile))
+
+    def delete(self, profile):
+        """Takes a profile out of use: false when there is none. All of it
+        is kept in deleted/<id>, which also tells the phones that still have
+        it. Never the one from before profiles: its folder holds the
+        passphrase and all the others too."""
+        kept = self.deleted_path(profile)
         path = self.path(profile)
-        if not os.path.isdir(path):
+        if not os.path.isdir(path) or os.path.isdir(kept):
             return False
-        # Out of the way in one step, so that none is ever half deleted.
-        # The dot keeps it out of ids().
-        doomed = os.path.join(self.dir, ".deleted-" + secrets.token_hex(8))
-        os.rename(path, doomed)
-        shutil.rmtree(doomed)
+        os.makedirs(self.deleted_dir, mode=0o700, exist_ok=True)
+        os.rename(path, kept)
         return True
+
+    def restore(self, profile):
+        """Brings a deleted profile back as it was."""
+        path = self.path(profile)
+        if os.path.isdir(path):
+            # Photos that arrived too late for a profile already deleted.
+            if Store(path).state()["version"] > 0:
+                raise ValueError("there is a profile with this id")
+            shutil.rmtree(path)
+        os.makedirs(self.dir, exist_ok=True)
+        os.rename(self.deleted_path(profile), path)
+
+    def deleted_ids(self):
+        if not os.path.isdir(self.deleted_dir):
+            return []
+        return sorted(
+            name for name in os.listdir(self.deleted_dir)
+            if PROFILE_ID.fullmatch(name)
+        )
 
     def list(self):
         """The profiles that hold a diary, with their state."""
@@ -394,6 +425,9 @@ class Server:
                 return
             profile = profile_id(request.get("profile"))
             store = self.profiles.store(profile)
+            if self.profiles.is_deleted(profile):
+                await self.of_deleted(profile, request, reader, writer, peer)
+                return
             if op in ("push", "photos_put") and not self.has_room(profile):
                 await write_json(writer, {"ok": False, "error": "full"})
                 return
@@ -442,6 +476,20 @@ class Server:
         if bundle is not None:
             await write_frame(writer, bundle)
 
+    async def of_deleted(self, profile, request, reader, writer, peer):
+        """A phone still has a profile that was deleted. It may add what it
+        had not sent yet to the backup, and is told in any case."""
+        op = request.get("op")
+        if op == "push" and request.get("toBackup"):
+            store = self.profiles.deleted_store(profile)
+            await self.push(store, request, reader, writer, peer)
+        elif op == "delete":
+            await write_json(writer, {"ok": True, "deleted": False})
+        else:
+            await write_json(
+                writer, {"ok": False, "error": "deleted", "backup": True}
+            )
+
     async def delete(self, profile, store, request, writer, peer):
         device = str(request.get("device") or "a phone")[:80]
         if not profile:
@@ -450,7 +498,8 @@ class Server:
         async with self.lock(store):
             deleted = self.profiles.delete(profile)
         if deleted:
-            log("%s: profile %s deleted by %s" % (peer, profile, device))
+            log("%s: profile %s deleted by %s, backup kept"
+                % (peer, profile, device))
         await write_json(writer, {"ok": True, "deleted": deleted})
 
     async def push(self, store, request, reader, writer, peer):
@@ -460,6 +509,14 @@ class Server:
         if not isinstance(label, str) or len(label) > MAX_LABEL:
             label = None
         async with self.lock(store):
+            if not request.get("toBackup") and self.profiles.is_deleted(
+                profile_id(request.get("profile"))
+            ):
+                # Deleted while this one waited.
+                await write_json(
+                    writer, {"ok": False, "error": "deleted", "backup": True}
+                )
+                return
             state = store.state()
             fresh = replace or state["version"] == 0
             if not fresh and (
@@ -542,6 +599,10 @@ def cmd_status(args):
         {
             **described(""),
             "profiles": {i: described(i) for i in profiles.ids() if i},
+            "deleted": {
+                i: profiles.deleted_store(i).state()
+                for i in profiles.deleted_ids()
+            },
         },
         indent=2,
     ))
@@ -550,17 +611,34 @@ def cmd_status(args):
 def cmd_remove_profile(args):
     if not PROFILE_ID.fullmatch(args.id):
         sys.exit("Not a profile id. `status` lists them.")
-    path = Profiles(args.data).path(args.id)
+    profiles = Profiles(args.data)
+    path = profiles.path(args.id)
+    if not os.path.isdir(path):
+        path = profiles.deleted_path(args.id)
     if not os.path.isdir(path):
         sys.exit("No profile %s here. `status` lists them." % args.id)
     state = Store(path).state()
     if not args.yes:
         print("%s: version %d, last from %s on %s" % (
             args.id, state["version"], state["updatedBy"], state["updatedAt"]))
-        if input("Delete it with its history and photos? Type yes: ") != "yes":
+        if input("Delete it with its history and photos, for good? "
+                 "Type yes: ") != "yes":
             sys.exit("Nothing deleted.")
-    Profiles(args.data).delete(args.id)
+    shutil.rmtree(path)
     print("Deleted.")
+
+
+def cmd_restore_profile(args):
+    if not PROFILE_ID.fullmatch(args.id):
+        sys.exit("Not a profile id. `status` lists them.")
+    profiles = Profiles(args.data)
+    if not profiles.is_deleted(args.id):
+        sys.exit("No deleted profile %s here. `status` lists them." % args.id)
+    try:
+        profiles.restore(args.id)
+    except ValueError as e:
+        sys.exit("Not restored: %s." % e)
+    print("Restored. Phones find it under Switch profile.")
 
 
 def cmd_serve(args):
@@ -616,6 +694,13 @@ def main(argv=None):
     p_remove.add_argument("--data", required=True)
     p_remove.add_argument("--yes", action="store_true")
     p_remove.set_defaults(func=cmd_remove_profile)
+
+    p_restore = sub.add_parser(
+        "restore-profile", help="bring back a profile deleted from a phone"
+    )
+    p_restore.add_argument("id")
+    p_restore.add_argument("--data", required=True)
+    p_restore.set_defaults(func=cmd_restore_profile)
 
     args = parser.parse_args(argv)
     args.func(args)

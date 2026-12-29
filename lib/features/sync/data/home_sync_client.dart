@@ -91,6 +91,9 @@ enum HomeSyncError {
   /// one diary it can keep.
   serverTooOld,
 
+  /// This phone's profile was deleted from the server, which has a backup.
+  deleted,
+
   /// Something answered that is not an ONT+ home sync server.
   protocol,
 }
@@ -120,8 +123,9 @@ class HomeSyncClient {
   /// The server keeps a diary for each of several profiles.
   static const profilesFeature = 'profiles';
 
-  /// The server can delete a profile when asked to.
-  static const deleteFeature = 'delete';
+  /// The server can delete a profile when asked to, keeping a backup, and
+  /// tells the phones that still have it ([HomeSyncError.deleted]).
+  static const deleteFeature = 'trash';
 
   static const defaultPort = 47474;
   static const _service = 'ont-plus-home-sync';
@@ -207,7 +211,8 @@ class HomeSyncClient {
   /// merged with — else [HomeSyncError.conflict].
   /// [photos] names the photos this version uses, so the server keeps
   /// them; null on a server without [photosFeature]. [label] says whose
-  /// diary it is, sealed.
+  /// diary it is, sealed. [toBackup] adds it to the backup of a profile
+  /// that was deleted from the server.
   Future<HomeServerState> push(
     Uint8List sealedBundle, {
     required int baseVersion,
@@ -216,6 +221,7 @@ class HomeSyncClient {
     bool replace = false,
     List<String>? photos,
     String? label,
+    bool toBackup = false,
     SyncProgress? onProgress,
   }) => _session(
     'push',
@@ -226,6 +232,7 @@ class HomeSyncClient {
       'replace': replace,
       'photos': ?photos,
       'label': ?label,
+      if (toBackup) 'toBackup': true,
     },
     (channel, response) async {
       if (response['send'] != true) {
@@ -240,8 +247,8 @@ class HomeSyncClient {
     },
   );
 
-  /// Deletes [profile] from the server, with its older versions and photos.
-  /// Nothing is wrong when it is not there any more.
+  /// Deletes [profile] from the server, which keeps a backup. Nothing is
+  /// wrong when it is not there any more.
   Future<void> deleteProfile({required String device}) =>
       _session('delete', {'device': device}, (channel, response) async {});
 
@@ -339,6 +346,8 @@ class HomeSyncClient {
         throw HomeSyncClientException(switch (response['error']) {
           'auth' => HomeSyncError.wrongPassphrase,
           'conflict' => HomeSyncError.conflict,
+          // Only with a backup there is it safe to remove it here.
+          'deleted' when response['backup'] == true => HomeSyncError.deleted,
           _ => HomeSyncError.protocol,
         }, HomeServerState.fromJson(response));
       }

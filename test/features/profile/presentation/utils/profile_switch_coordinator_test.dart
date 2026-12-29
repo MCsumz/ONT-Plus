@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
+import 'package:opennutritracker/core/domain/entity/config_entity.dart';
+import 'package:opennutritracker/core/domain/entity/app_theme_entity.dart';
+import 'package:opennutritracker/core/utils/theme_mode_provider.dart';
+import 'package:provider/provider.dart';
 import 'package:opennutritracker/core/presentation/main_screen.dart';
 import 'package:opennutritracker/core/data/repository/user_repository.dart';
 import 'package:opennutritracker/core/domain/entity/profile_entity.dart';
@@ -182,4 +187,63 @@ void main() {
     expect(pageOf(null).initialTab, 0);
     expect(pageOf(MainScreen.youTab).initialTab, 3);
   });
+
+  // Deleting the profile in use makes another one active before the
+  // coordinator is asked to go there; its colours stayed behind.
+  testWidgets('the look follows also when the profile is active already', (
+    tester,
+  ) async {
+    locator.registerSingleton<GetConfigUsecase>(_BlueConfig());
+    final look = ThemeModeProvider(
+      appTheme: AppThemeEntity.dark,
+      accentColor: 0xffd81b60,
+    );
+    late BuildContext context;
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: look,
+        child: MaterialApp(
+          routes: {
+            NavigationOptions.onboardingRoute: (_) => const Text('onboarding'),
+          },
+          home: Builder(
+            builder: (ctx) {
+              context = ctx;
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    final active = locator<GetProfilesUsecase>().activeProfileId;
+    await ProfileSwitchCoordinator(
+      _FakeSwitchProfileUsecase(),
+      _EmptyUserRepository(),
+      calorieWidgetStore: _RecordingWidgetStore(),
+    ).switchTo(
+      context,
+      ProfileEntity(
+        id: active,
+        name: 'Active',
+        createdAt: DateTime(2026),
+        boxSuffix: '',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect((look.accentColor, look.appTheme), (0xff1565c0, AppThemeEntity.light));
+  });
+}
+
+class _BlueConfig implements GetConfigUsecase {
+  @override
+  Future<ConfigEntity> getConfig() async => const ConfigEntity(
+    true,
+    true,
+    false,
+    AppThemeEntity.light,
+    accentColor: 0xff1565c0,
+  );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

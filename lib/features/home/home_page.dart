@@ -23,6 +23,7 @@ import 'package:opennutritracker/core/domain/usecase/import_workouts_usecase.dar
 import 'package:opennutritracker/core/utils/background_time.dart';
 import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/features/sync/presentation/deleted_on_server.dart';
 import 'package:opennutritracker/features/sync/presentation/home_sync_indicator.dart';
 import 'package:opennutritracker/features/sync/presentation/sync_refresh.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_change_watcher.dart';
@@ -168,9 +169,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (!locator.isRegistered<HomeSync>()) return;
     final homeSync = locator<HomeSync>();
     _homeSyncResults = homeSync.autoResults.listen((result) {
-      if (result.changedLocally && mounted) {
-        unawaited(refreshAfterSync(context));
+      if (!mounted) return;
+      if (result.outcome == HomeSyncOutcome.deletedOnServer) {
+        unawaited(leaveProfileDeletedOnServer(context));
+        return;
       }
+      unawaited(refreshAfterSync(context, changed: result.changedLocally));
     });
     _homeSyncChanges = HomeSyncChangeWatcher(
       locator<HiveDBProvider>(),

@@ -87,15 +87,18 @@ outright:
 Both touch only the profile in use. Deleting or resetting a profile on a phone
 leaves its diary on the server, unless you tick **Also delete it from the home
 server**. **Manage profiles** also lists the profiles that are only on the
-server and can delete them there. That is final, but only for the server: a
-phone that still has the profile keeps its diary and sends it again at its next
-sync. The very first diary on the server can only be replaced, not deleted.
+server and can delete them there. A phone that still has the profile removes it
+too, the next time it syncs it. The server keeps a full backup, with the last
+versions, the photos and what such a phone had not sent yet, until you remove
+it; `restore-profile`, below, brings it back. The very first diary on the
+server can only be replaced, not deleted.
 
 ## Maintenance
 
 ```sh
 python3 ont_plus_sync_server.py status --data /var/lib/ont-plus-sync   # every profile: version, last phone, size, photos
-python3 ont_plus_sync_server.py remove-profile <id> --data /var/lib/ont-plus-sync   # asks first
+sudo -u ont-plus-sync python3 ont_plus_sync_server.py restore-profile <id> --data /var/lib/ont-plus-sync   # a profile deleted from a phone
+python3 ont_plus_sync_server.py remove-profile <id> --data /var/lib/ont-plus-sync   # for good, the backup of a deleted one too; asks first
 ```
 
 - **Backup:** copy `/var/lib/ont-plus-sync`. It is encrypted, but the

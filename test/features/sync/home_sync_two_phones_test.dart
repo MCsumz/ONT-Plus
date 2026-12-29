@@ -421,30 +421,101 @@ void main() {
       expect(await first.weights(), [62]);
     });
 
-    test('deleted from the server, it is gone there and only there', () async {
+    group('deleted from the server', () {
       const id = 'anna';
-      for (final phone in [first, second]) {
-        phone.phone.use();
-        await phone.service.linkTo(id);
-      }
-      await first.weighIn(DateTime(2026, 12, 18), 62);
-      await first.sync();
-      await second.sync();
-      first.phone.use();
-      expect(HomeSync.canDeleteFromServer(id), isTrue);
-      await first.service.deleteFromServer(id);
-      expect((await first.service.serverProfiles()).profiles, isEmpty);
-      expect(await first.weights(), [62]);
-      // Once more does no harm.
-      await first.service.deleteFromServer(id);
 
-      // The other phone keeps its diary and brings it back.
-      await second.weighIn(DateTime(2026, 12, 19), 63);
-      expect(await second.sync(), HomeSyncOutcome.uploaded);
-      expect((await second.weights()).toSet(), {62, 63});
-      expect((await second.service.serverProfiles()).profiles.single.id, id);
-      await first.sync();
-      expect((await first.weights()).toSet(), {62, 63});
+      setUp(() async {
+        for (final phone in [first, second]) {
+          phone.phone.use();
+          await phone.service.linkTo(id);
+        }
+        await first.weighIn(DateTime(2026, 12, 18), 62);
+        await first.sync();
+        await second.sync();
+        first.phone.use();
+      });
+
+      Future<Map<String, dynamic>> stored() async {
+        final run = await Process.run('python3', [
+          homeSyncServerScript.path,
+          'status',
+          '--data',
+          '${server.data.path}/store',
+        ]);
+        return jsonDecode(run.stdout as String) as Map<String, dynamic>;
+      }
+
+      Future<void> restore() async {
+        final run = await Process.run('python3', [
+          homeSyncServerScript.path,
+          'restore-profile',
+          id,
+          '--data',
+          '${server.data.path}/store',
+        ]);
+        expect(run.exitCode, 0, reason: '${run.stderr}');
+      }
+
+      test('no phone brings it back, and it can be restored', () async {
+        await first.service.deleteFromServer(id);
+        expect((await first.service.serverProfiles()).profiles, isEmpty);
+        expect((await stored())['deleted'], contains(id));
+        // Once more does no harm.
+        await first.service.deleteFromServer(id);
+
+        expect(await second.sync(), HomeSyncOutcome.deletedOnServer);
+        expect((await second.service.serverProfiles()).profiles, isEmpty);
+        // Nothing new was here: the backup is as it was.
+        final version = ((await stored())['deleted'] as Map)[id]['version'];
+        expect(await second.sync(), HomeSyncOutcome.deletedOnServer);
+        expect(((await stored())['deleted'] as Map)[id]['version'], version);
+
+        await restore();
+        expect((await second.service.serverProfiles()).profiles.single.id, id);
+        expect(await second.sync(), HomeSyncOutcome.upToDate);
+        expect(await second.weights(), [62]);
+      });
+
+      test('what a phone had not sent joins the backup, once', () async {
+        await first.service.deleteFromServer(id);
+        final version =
+            ((await stored())['deleted'] as Map)[id]['version'] as int;
+        await second.weighIn(DateTime(2026, 12, 19), 63);
+        for (var i = 0; i < 3; i++) {
+          expect(await second.sync(), HomeSyncOutcome.deletedOnServer);
+        }
+        expect(
+          ((await stored())['deleted'] as Map)[id]['version'],
+          version + 1,
+        );
+
+        await restore();
+        await first.sync();
+        expect((await first.weights()).toSet(), {62, 63});
+      });
+
+      test('an open phone finds out by itself', () async {
+        await first.service.deleteFromServer(id);
+        second.phone.use();
+        final heard = second.service.autoResults.first;
+        await second.service.autoSync();
+        expect((await heard).outcome, HomeSyncOutcome.deletedOnServer);
+      });
+
+      test('a backup that fails keeps the profile syncing', () async {
+        await first.service.deleteFromServer(id);
+        await second.weighIn(DateTime(2026, 12, 19), 63);
+        // The server cannot write it.
+        final folder = '${server.data.path}/store/deleted/$id';
+        await Process.run('chmod', ['-R', 'a-w', folder]);
+        addTearDown(() => Process.run('chmod', ['-R', 'u+w', folder]));
+        expect(
+          await second.sync(),
+          isNot(HomeSyncOutcome.deletedOnServer),
+        );
+        await Process.run('chmod', ['-R', 'u+w', folder]);
+        expect(await second.sync(), HomeSyncOutcome.deletedOnServer);
+      });
     });
 
     test('the diary from before profiles cannot be deleted', () async {

@@ -125,6 +125,15 @@ class _ManageProfilesScreenState extends State<ManageProfilesScreen> {
       ),
     );
     if (choice == null || !mounted) return;
+    // Before anything is gone: who stops here keeps the profile everywhere.
+    if (choice.onServer &&
+        !await _confirmOnServer(
+          profileDisplayName(context, profile),
+          S.of(context).deleteProfileEverywhereContent,
+        )) {
+      return;
+    }
+    if (!mounted) return;
 
     // Deleting the active profile switches to another first, which routes
     // away from this screen — so let the coordinator take over and stop.
@@ -153,29 +162,24 @@ class _ManageProfilesScreenState extends State<ManageProfilesScreen> {
   ) async {
     final s = S.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final name = serverProfileName(context, profile);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(s.deleteFromServerTitle(name)),
-        content: Text(s.deleteFromServerContent),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(s.dialogCancelLabel),
-          ),
-          TextButton(
-            key: const ValueKey('delete-from-server-confirm'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(s.dialogDeleteLabel),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
+    if (!await _confirmOnServer(
+      serverProfileName(context, profile),
+      s.deleteFromServerContent,
+    )) {
+      return;
+    }
     await _deleteFromServer(homeSync, profile.id, messenger, s);
     if (mounted) setState(_reload);
   }
+
+  /// The server's copy is everybody's, so one tap too many must not be
+  /// enough.
+  Future<bool> _confirmOnServer(String name, String content) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (_) => _TypeToDeleteDialog(name: name, content: content),
+      ) ??
+      false;
 
   Future<void> _deleteFromServer(
     HomeSync homeSync,
@@ -226,11 +230,7 @@ class _DeleteProfileDialogState extends State<_DeleteProfileDialog> {
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            _onServer
-                ? s.deleteProfileEverywhereContent
-                : s.deleteProfileConfirmContent,
-          ),
+          Text(s.deleteProfileConfirmContent),
           if (widget.offersServer) ...[
             const SizedBox(height: Dimens.spacing12),
             CheckboxListTile(
@@ -253,6 +253,75 @@ class _DeleteProfileDialogState extends State<_DeleteProfileDialog> {
           key: const ValueKey('delete-profile-confirm'),
           onPressed: () => Navigator.of(context).pop((onServer: _onServer)),
           child: Text(s.dialogDeleteLabel),
+        ),
+      ],
+    );
+  }
+}
+
+/// Deletes only once the word it shows has been typed. Pops with true then.
+class _TypeToDeleteDialog extends StatefulWidget {
+  final String name;
+  final String content;
+
+  const _TypeToDeleteDialog({required this.name, required this.content});
+
+  @override
+  State<_TypeToDeleteDialog> createState() => _TypeToDeleteDialogState();
+}
+
+class _TypeToDeleteDialogState extends State<_TypeToDeleteDialog> {
+  final _typed = TextEditingController();
+
+  @override
+  void dispose() {
+    _typed.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final word = s.deleteFromServerWord;
+    return AlertDialog(
+      title: Text(s.deleteFromServerTitle(widget.name)),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.content),
+          const SizedBox(height: Dimens.spacing16),
+          TextField(
+            key: const ValueKey('delete-from-server-word'),
+            controller: _typed,
+            autocorrect: false,
+            enableSuggestions: false,
+            textCapitalization: TextCapitalization.characters,
+            decoration: InputDecoration(
+              labelText: s.deleteFromServerType(word),
+              border: const OutlineInputBorder(),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(s.dialogCancelLabel),
+        ),
+        ValueListenableBuilder(
+          valueListenable: _typed,
+          builder: (context, typed, _) => TextButton(
+            key: const ValueKey('delete-from-server-confirm'),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: typed.text.trim().toUpperCase() == word.toUpperCase()
+                ? () => Navigator.of(context).pop(true)
+                : null,
+            child: Text(s.dialogDeleteLabel),
+          ),
         ),
       ],
     );

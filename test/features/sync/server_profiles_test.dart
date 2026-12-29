@@ -374,6 +374,15 @@ void main() {
 
     final box = find.byKey(const ValueKey('delete-profile-on-server'));
     final confirm = find.byKey(const ValueKey('delete-profile-confirm'));
+    final word = find.byKey(const ValueKey('delete-from-server-word'));
+    final last = find.byKey(const ValueKey('delete-from-server-confirm'));
+
+    Future<void> typeAndDelete(WidgetTester tester) async {
+      await tester.enterText(word, 'DELETE');
+      await tester.pump();
+      await tester.tap(last);
+      await tester.pumpAndSettle();
+    }
 
     testWidgets('a profile goes from this phone only, unless asked', (
       tester,
@@ -390,12 +399,43 @@ void main() {
       await openDelete(tester, 1);
       await tester.tap(box);
       await tester.pumpAndSettle();
-      expect(find.textContaining('and from your home server'), findsOneWidget);
       await tester.tap(confirm);
       await tester.pumpAndSettle();
+      expect(find.textContaining('every other phone that has it'), findsOneWidget);
+      expect(deletes.gone, isEmpty);
+      await typeAndDelete(tester);
       expect(deletes.gone, ['Anna']);
       expect(sync.deleted, ['a']);
       expect(find.text('Deleted from your home server'), findsOneWidget);
+    });
+
+    testWidgets('stopping at the second question keeps it everywhere', (
+      tester,
+    ) async {
+      await openDelete(tester, 1);
+      await tester.tap(box);
+      await tester.pumpAndSettle();
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('CANCEL'));
+      await tester.pumpAndSettle();
+      expect(deletes.gone, isEmpty);
+      expect(sync.deleted, isEmpty);
+    });
+
+    testWidgets('the server needs the word typed', (tester) async {
+      await openDelete(tester, 2);
+      bool enabled() => tester.widget<TextButton>(last).enabled;
+      expect(enabled(), isFalse);
+      await tester.enterText(word, 'DELET');
+      await tester.pump();
+      expect(enabled(), isFalse);
+      await tester.tap(last);
+      await tester.pumpAndSettle();
+      expect(sync.deleted, isEmpty);
+      await tester.enterText(word, 'delete ');
+      await tester.pump();
+      expect(enabled(), isTrue);
     });
 
     testWidgets('the first diary is not offered for it', (tester) async {
@@ -412,8 +452,7 @@ void main() {
       expect(sync.deleted, isEmpty);
       await tester.tap(find.byIcon(Icons.delete_outline).at(2));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('delete-from-server-confirm')));
-      await tester.pumpAndSettle();
+      await typeAndDelete(tester);
       expect(sync.deleted, ['t']);
       expect(deletes.gone, isEmpty);
       expect(find.text('Test'), findsNothing);
@@ -422,8 +461,7 @@ void main() {
     testWidgets('an older server says what it needs', (tester) async {
       sync.deleteError = HomeSyncError.serverTooOld;
       await openDelete(tester, 2);
-      await tester.tap(find.byKey(const ValueKey('delete-from-server-confirm')));
-      await tester.pumpAndSettle();
+      await typeAndDelete(tester);
       expect(find.textContaining('it needs an update'), findsOneWidget);
       expect(find.text('Test'), findsOneWidget);
     });

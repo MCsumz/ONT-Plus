@@ -91,11 +91,10 @@ class ProfileSwitchCoordinator {
       waiting?.pop();
       return;
     }
-    // Each profile has its own theme and units.
-    if (previousProfileId != profile.id) {
-      await applySavedLook(context);
-      if (!context.mounted) return;
-    }
+    // Each profile has its own theme and units. Also when it is already the
+    // active one: deleting a profile switches to another before this does.
+    await applySavedLook(context);
+    if (!context.mounted) return;
 
     if (hasUserData) {
       reloadTabBlocs();

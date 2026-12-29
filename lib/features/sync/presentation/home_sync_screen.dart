@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/features/sync/presentation/deleted_on_server.dart';
 import 'package:opennutritracker/features/sync/presentation/sync_refresh.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_client.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_settings.dart';
@@ -128,7 +129,11 @@ class _HomeSyncScreenState extends State<HomeSyncScreen> {
       await _choose();
       return;
     }
-    if (result.changedLocally) await refreshAfterSync(context);
+    if (result.outcome == HomeSyncOutcome.deletedOnServer) {
+      await leaveProfileDeletedOnServer(context);
+      return;
+    }
+    await refreshAfterSync(context, changed: result.changedLocally);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(outcomeText(s, result.outcome.name))),
@@ -608,6 +613,7 @@ String outcomeText(S s, String outcome) => switch (outcome) {
   'wrongPassphrase' => s.homeSyncOutcomeWrongPassphrase,
   'chooseProfile' => s.homeSyncOutcomeChooseProfile,
   'serverTooOld' => s.homeSyncOutcomeServerTooOld,
+  'deletedOnServer' => s.homeSyncOutcomeDeletedOnServer,
   'busy' => s.homeSyncOutcomeBusy,
   'serverBusy' => s.homeSyncOutcomeServerBusy,
   'serverEmpty' => s.homeSyncOutcomeServerEmpty,

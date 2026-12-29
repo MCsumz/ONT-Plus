@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/presentation/widgets/pull_to_refresh.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/features/sync/presentation/deleted_on_server.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync.dart';
 import 'package:opennutritracker/features/sync/presentation/home_sync_screen.dart';
 import 'package:opennutritracker/features/sync/presentation/sync_refresh.dart';
@@ -27,7 +28,11 @@ class _HomeSyncPullToSyncState extends State<HomeSyncPullToSync> {
   Future<void> _onPulled(PullToRefreshRun run) async {
     final result = await _sync?.syncNow();
     if (result == null || !mounted) return;
-    if (result.changedLocally) await refreshAfterSync(context);
+    if (result.outcome == HomeSyncOutcome.deletedOnServer) {
+      await leaveProfileDeletedOnServer(context);
+      return;
+    }
+    await refreshAfterSync(context, changed: result.changedLocally);
     if (!mounted || run.dismissed) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()

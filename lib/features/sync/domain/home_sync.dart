@@ -54,6 +54,10 @@ enum HomeSyncOutcome {
   /// new one, is that of the profile in use.
   chooseProfile,
 
+  /// The profile was deleted from the server, which has a backup of it with
+  /// all this phone had. It is to be removed here too.
+  deletedOnServer,
+
   /// The server is from before profiles and holds someone else's diary.
   serverTooOld,
 
@@ -305,8 +309,8 @@ class HomeSync extends ChangeNotifier {
   static bool canDeleteFromServer(String? serverId) =>
       serverId != null && serverId.isNotEmpty;
 
-  /// Deletes [serverId] from the server, for good. A phone that still syncs
-  /// with it keeps its diary and sends it again. Throws a
+  /// Deletes [serverId] from the server, which keeps a backup. A phone that
+  /// still syncs with it removes it at its next sync. Throws a
   /// [HomeSyncClientException] when that did not work.
   Future<void> deleteFromServer(String serverId) async {
     await load();
@@ -550,8 +554,10 @@ class HomeSync extends ChangeNotifier {
         profile: serverProfileId!,
         connectTimeout: _connectTimeout,
       ).status();
-    } on HomeSyncClientException {
-      return false;
+    } on HomeSyncClientException catch (e) {
+      if (e.error != HomeSyncError.deleted) return false;
+      await _quietSync();
+      return true;
     }
     if (_serverWatchers.isEmpty || _running) return true;
     if (_engine.activeProfileId != profileId) return true;
@@ -621,17 +627,28 @@ class HomeSync extends ChangeNotifier {
           connectTimeout: _connectTimeout,
         );
         final cipher = SyncCipher(keys.encryption);
-        result = switch (mode) {
-          HomeSyncMode.sync =>
-            (quick ? await _syncKnownVersion(run, client, cipher) : null) ??
-                await _sync(run, client, cipher, receiving, onboarding),
-          HomeSyncMode.replaceServer => await _replaceServer(
-            run,
-            client,
-            cipher,
-          ),
-          HomeSyncMode.replaceLocal => await _replaceLocal(run, client, cipher),
-        };
+        try {
+          result = switch (mode) {
+            HomeSyncMode.sync =>
+              (quick ? await _syncKnownVersion(run, client, cipher) : null) ??
+                  await _sync(run, client, cipher, receiving, onboarding),
+            HomeSyncMode.replaceServer => await _replaceServer(
+              run,
+              client,
+              cipher,
+            ),
+            HomeSyncMode.replaceLocal => await _replaceLocal(
+              run,
+              client,
+              cipher,
+            ),
+          };
+        } on HomeSyncClientException catch (e) {
+          if (e.error != HomeSyncError.deleted) rethrow;
+          // What fails here leaves the profile alone, until the next sync.
+          if (!receiving) await _addToBackup(run, client, cipher);
+          result = const HomeSyncResult(HomeSyncOutcome.deletedOnServer);
+        }
       }
     } on HomeSyncClientException catch (e) {
       result = HomeSyncResult(switch (e.error) {
@@ -639,6 +656,8 @@ class HomeSync extends ChangeNotifier {
         HomeSyncError.wrongPassphrase => HomeSyncOutcome.wrongPassphrase,
         HomeSyncError.conflict => HomeSyncOutcome.serverBusy,
         HomeSyncError.serverTooOld => HomeSyncOutcome.serverTooOld,
+        // Refused also for the backup: nothing is certain, so nothing goes.
+        HomeSyncError.deleted => HomeSyncOutcome.failed,
         HomeSyncError.protocol => HomeSyncOutcome.failed,
       });
     } on SyncCipherException {
@@ -661,6 +680,35 @@ class HomeSync extends ChangeNotifier {
     }
     await _record(run, result);
     return result;
+  }
+
+  /// Before a profile deleted from the server goes from this phone too: what
+  /// the server has not seen joins the backup it keeps, as one more version,
+  /// with the photos inside.
+  Future<void> _addToBackup(
+    _Run run,
+    HomeSyncClient client,
+    SyncCipher cipher,
+  ) async {
+    run.check(_engine);
+    if (!await _engine.hasUnsyncedChanges()) return;
+    final sent = await _engine.localBase('');
+    final built = await _build(run, null);
+    final saved = await client.push(
+      await cipher.encryptInBackground(built.bundle),
+      baseVersion: 0,
+      lineage: null,
+      device: await _deviceName(),
+      replace: true,
+      photos: const [],
+      label: built.label(cipher),
+      toBackup: true,
+    );
+    // Not once more, should the profile stay here for now.
+    await _storeBase(
+      run,
+      SyncBaseRecord(saved.lineage ?? '', sent.collections),
+    );
   }
 
   /// A new profile on the server for the profile in use, which has none yet,

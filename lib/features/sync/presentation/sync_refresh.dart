@@ -6,11 +6,14 @@ import 'package:opennutritracker/core/utils/theme_mode_provider.dart';
 import 'package:opennutritracker/features/profile/presentation/utils/profile_switch_coordinator.dart';
 import 'package:provider/provider.dart';
 
-/// After a sync changed this phone: every tab reloads from the merged data,
-/// and a synced theme, accent colour or energy unit shows at once rather
-/// than after a restart.
-Future<void> refreshAfterSync(BuildContext context) async {
-  ProfileSwitchCoordinator.reloadTabBlocs();
+/// After a sync: theme, accent colour and energy unit show as they are
+/// stored, at once rather than after a restart. If the sync [changed] this
+/// phone, every tab also reloads from the merged data.
+Future<void> refreshAfterSync(
+  BuildContext context, {
+  bool changed = true,
+}) async {
+  if (changed) ProfileSwitchCoordinator.reloadTabBlocs();
   await applySavedLook(context);
 }
 

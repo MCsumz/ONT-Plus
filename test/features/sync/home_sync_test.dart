@@ -313,7 +313,10 @@ void main() {
         addTearDown(() => dir.delete(recursive: true));
         final source = homeSyncServerScript.readAsStringSync();
         final script = source
-            .replaceFirst('"photos", "profiles", "delete"]', '"photos"]')
+            .replaceFirst(
+              RegExp(r'^FEATURES = .*$', multiLine: true),
+              'FEATURES = ["photos"]',
+            )
             .replaceFirst(
               'profile = profile_id(request.get("profile"))',
               'profile = ""',

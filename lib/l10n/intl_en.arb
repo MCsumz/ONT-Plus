@@ -2041,7 +2041,7 @@
   "homeServerConnectedNew": "Connected. Now set up your profile.",
   "profilePickerTitle": "Who's using ONT+?",
   "deleteProfileOnServerLabel": "Also delete it from the home server",
-  "deleteProfileEverywhereContent": "This permanently deletes the profile and all of its data from this phone and from your home server, with its photos and older versions. It cannot be undone. Another phone that has this profile keeps its diary and sends it to the server again.",
+  "deleteProfileEverywhereContent": "This permanently deletes the profile and all of its data from this phone. It also goes from your home server and from every other phone that has it, at their next sync. The server keeps a backup, which can only be restored on the server itself.",
   "deleteFromServerTitle": "Delete {name} from the server?",
   "@deleteFromServerTitle": {
     "placeholders": {
@@ -2050,7 +2050,25 @@
       }
     }
   },
-  "deleteFromServerContent": "This permanently deletes the diary, its photos and its older versions from your home server and cannot be undone. A phone that has this profile keeps its diary and sends it to the server again.",
+  "deleteFromServerContent": "This deletes the profile from your home server and from every phone that has it, at their next sync. The server keeps a backup, which can only be restored on the server itself.",
+  "deleteFromServerWord": "DELETE",
+  "deleteFromServerType": "Type {word} to confirm",
+  "@deleteFromServerType": {
+    "placeholders": {
+      "word": {
+        "type": "String"
+      }
+    }
+  },
+  "profileDeletedOnServer": "{name} was deleted from your home server, so it is gone from this phone too. The server keeps a backup.",
+  "@profileDeletedOnServer": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeSyncOutcomeDeletedOnServer": "This profile was deleted from the home server",
   "deleteFromServerDone": "Deleted from your home server",
   "deleteFromServerFailed": "Could not delete it from your home server. It is still there.",
   "deleteFromServerTooOld": "Still on your home server: it needs an update before it can delete profiles. Run install.sh there again."
