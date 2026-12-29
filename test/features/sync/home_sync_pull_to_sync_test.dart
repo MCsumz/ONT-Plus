@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,12 +13,16 @@ class _Sync extends HomeSync {
   HomeSyncOutcome outcome = HomeSyncOutcome.synced;
   int syncs = 0;
 
+  /// Holds a sync until completed.
+  Completer<void>? hold;
+
   @override
   bool get isConfigured => configured;
 
   @override
   Future<HomeSyncResult> syncNow() async {
     syncs++;
+    await hold?.future;
     return HomeSyncResult(outcome);
   }
 }
@@ -106,5 +112,86 @@ void main() {
     await pull(tester, 'short page');
     expect(sync.syncs, 0);
     expect(find.byType(SnackBar), findsNothing);
+  });
+
+  final spinner = find.byType(RefreshProgressIndicator);
+
+  testWidgets('pushed back up before letting go, it does not sync', (
+    tester,
+  ) async {
+    await open(tester);
+    final finger = await tester.startGesture(
+      tester.getCenter(find.text('short page')),
+    );
+    await finger.moveBy(const Offset(0, 30));
+    // Far past where it would sync, then a little back.
+    await finger.moveBy(const Offset(0, 400));
+    await tester.pump();
+    expect(spinner, findsOneWidget);
+    await finger.moveBy(const Offset(0, -60));
+    await tester.pump();
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(sync.syncs, 0);
+    expect(spinner, findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('pushed back and pulled down again, it syncs', (tester) async {
+    await open(tester);
+    final finger = await tester.startGesture(
+      tester.getCenter(find.text('short page')),
+    );
+    await finger.moveBy(const Offset(0, 30));
+    await finger.moveBy(const Offset(0, 300));
+    await finger.moveBy(const Offset(0, -100));
+    await finger.moveBy(const Offset(0, 120));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(sync.syncs, 1);
+  });
+
+  testWidgets('pushing up while it syncs puts the spinner away, and the sync '
+      'finishes without a word', (tester) async {
+    sync.hold = Completer();
+    await open(tester);
+    await tester.fling(find.text('short page'), const Offset(0, 400), 1000);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(sync.syncs, 1);
+    expect(spinner, findsOneWidget);
+
+    await tester.drag(find.text('short page'), const Offset(0, -120));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    expect(spinner, findsNothing);
+
+    sync.hold!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+
+    // And the next pull is a sync of its own again.
+    sync.hold = null;
+    await pull(tester, 'short page');
+    expect(sync.syncs, 2);
+    expect(find.text('Synced'), findsOneWidget);
+  });
+
+  testWidgets('a small push leaves the spinner of a running sync', (
+    tester,
+  ) async {
+    sync.hold = Completer();
+    await open(tester);
+    await tester.fling(find.text('short page'), const Offset(0, 400), 1000);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.drag(find.text('short page'), const Offset(0, -35));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(spinner, findsOneWidget);
+    sync.hold!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Synced'), findsOneWidget);
+    expect(spinner, findsNothing);
   });
 }

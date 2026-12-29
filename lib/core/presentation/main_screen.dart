@@ -16,7 +16,7 @@ import 'package:opennutritracker/features/diary/diary_page.dart';
 import 'package:opennutritracker/core/presentation/widgets/home_appbar.dart';
 import 'package:opennutritracker/features/home/home_page.dart';
 import 'package:opennutritracker/core/presentation/widgets/main_appbar.dart';
-import 'package:opennutritracker/core/presentation/widgets/motion.dart';
+import 'package:opennutritracker/core/presentation/widgets/glass_nav_bar.dart';
 import 'package:opennutritracker/core/presentation/widgets/sliding_tabs.dart';
 import 'package:opennutritracker/features/profile/profile_page.dart';
 import 'package:opennutritracker/features/sync/presentation/home_sync_pull_to_sync.dart';
@@ -163,59 +163,45 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         padding: EdgeInsets.zero,
         shape: const CircularNotchedRectangle(),
         notchMargin: 8,
-        child: Row(
-          children: [
-            _NavItem(
-              id: 'nav-home',
-              icon: Icons.home_outlined,
-              selectedIcon: Icons.home_rounded,
-              label: S.of(context).homeLabel,
-              index: 0,
-              selectedIndex: _selectedPageIndex,
-              palette: palette,
-              onTap: _setPage,
-            ),
-            _NavItem(
-              id: 'nav-diary',
-              icon: Icons.book_outlined,
-              selectedIcon: Icons.book_rounded,
-              label: S.of(context).diaryLabel,
-              index: 1,
-              selectedIndex: _selectedPageIndex,
-              palette: palette,
-              onTap: _setPage,
-            ),
-            const SizedBox(width: 64), // notch gap for the centre Add FAB
-            _NavItem(
-              id: 'nav-trends',
-              icon: Icons.insights_outlined,
-              selectedIcon: Icons.insights_rounded,
-              label: S.of(context).trendsLabel,
-              index: 2,
-              selectedIndex: _selectedPageIndex,
-              palette: palette,
-              onTap: _setPage,
-            ),
-            // The profile's own name and picture once set; "You" and the
-            // generic icon for the unnamed default profile.
-            ActiveProfileBuilder(
-              builder: (context, profile) => _NavItem(
+        // The lens stays inside the notch around the Add button.
+        clipBehavior: Clip.antiAlias,
+        // The profile's own name and picture once set; "You" and the
+        // generic icon for the unnamed default profile.
+        child: ActiveProfileBuilder(
+          builder: (context, profile) => GlassNavBar(
+            selectedIndex: _selectedPageIndex,
+            onSelected: _setPage,
+            items: [
+              GlassNavItem(
+                id: 'nav-home',
+                icon: Icons.home_outlined,
+                selectedIcon: Icons.home_rounded,
+                label: S.of(context).homeLabel,
+              ),
+              GlassNavItem(
+                id: 'nav-diary',
+                icon: Icons.book_outlined,
+                selectedIcon: Icons.book_rounded,
+                label: S.of(context).diaryLabel,
+              ),
+              GlassNavItem(
+                id: 'nav-trends',
+                icon: Icons.insights_outlined,
+                selectedIcon: Icons.insights_rounded,
+                label: S.of(context).trendsLabel,
+              ),
+              GlassNavItem(
                 id: 'nav-you',
                 icon: Icons.account_circle_outlined,
                 selectedIcon: Icons.account_circle_rounded,
                 leading: profile?.imagePath == null
                     ? null
                     : ProfileAvatar(profile: profile!, radius: 13),
-                label:
-                    ActiveProfileBuilder.nameOf(profile) ??
+                label: ActiveProfileBuilder.nameOf(profile) ??
                     S.of(context).youLabel,
-                index: 3,
-                selectedIndex: _selectedPageIndex,
-                palette: palette,
-                onTap: _setPage,
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -280,87 +266,4 @@ class _ProfileAppbar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
-}
-
-class _NavItem extends StatelessWidget {
-  final String id;
-  final IconData icon;
-  final IconData selectedIcon;
-
-  /// Shown in place of the icon, e.g. the profile's picture.
-  final Widget? leading;
-  final String label;
-  final int index;
-  final int selectedIndex;
-  final AppPalette palette;
-  final void Function(int) onTap;
-
-  const _NavItem({
-    required this.id,
-    required this.icon,
-    required this.selectedIcon,
-    this.leading,
-    required this.label,
-    required this.index,
-    required this.selectedIndex,
-    required this.palette,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final selected = index == selectedIndex;
-    final color = selected
-        ? Theme.of(context).colorScheme.primary
-        : palette.textMuted;
-    return Expanded(
-      child: Semantics(
-        identifier: id,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => onTap(index),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Pops a little when its tab is opened.
-                BounceOnIncrease(
-                  value: selected ? 1 : 0,
-                  peak: 1.18,
-                  child: leading == null
-                      ? Icon(
-                          selected ? selectedIcon : icon,
-                          color: color,
-                          size: 26,
-                        )
-                      // A ring in the tab colour marks the picture as selected.
-                      : Container(
-                          padding: const EdgeInsets.all(1.5),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: selected ? color : Colors.transparent,
-                              width: 1.5,
-                            ),
-                          ),
-                          child: leading,
-                        ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.labelSmall?.copyWith(color: color),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

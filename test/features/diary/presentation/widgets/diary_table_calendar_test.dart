@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
+import 'package:opennutritracker/core/presentation/widgets/glow.dart';
 import 'package:opennutritracker/features/diary/presentation/widgets/diary_table_calendar.dart';
 import 'package:opennutritracker/core/utils/energy_unit_provider.dart';
 import 'package:opennutritracker/generated/l10n.dart';
@@ -218,6 +219,27 @@ void main() {
     expect(over.style?.color, red);
     final under = tester.widget<Text>(find.text('+200'));
     expect(under.style?.color, green);
+  });
+
+  testWidgets('only today breathes, logged or not', (tester) async {
+    Finder breathing(String day) => find.descendant(
+          of: find.byType(Breathing),
+          matching: find.text(day),
+        );
+    // The 24th is today.
+    for (final logged in [
+      <int>[],
+      [23, 24, 25],
+    ]) {
+      final rows = {for (final d in logged) '2026-08-$d': row(d, 1500)};
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        _app(trackedDaysMap: rows, daysWithEntries: rows.keys.toSet()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(Breathing), findsOneWidget);
+      expect(breathing('24'), findsOneWidget);
+    }
   });
 
   testWidgets('a logged today and the selected day keep a ring', (

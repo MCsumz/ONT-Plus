@@ -51,6 +51,24 @@ void main() {
     expect(_at(tester, 'c').dy, 80);
   });
 
+  testWidgets('pasted rows make room, then slide in after each other',
+      (tester) async {
+    await tester.pumpWidget(_host(['a', 'd']));
+    await tester.pumpWidget(_host(['a', 'b', 'c', 'd']));
+    expect(_at(tester, 'd').dy, 80);
+    expect(_at(tester, 'b').dx, lessThan(-700));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 420));
+    expect(_at(tester, 'd').dy, inExclusiveRange(80, 240));
+    final b = _at(tester, 'b').dx;
+    expect(b, inExclusiveRange(-700, 0));
+    expect(_at(tester, 'c').dx, lessThan(b));
+    await tester.pumpAndSettle();
+    expect(_at(tester, 'b'), const Offset(0, 80));
+    expect(_at(tester, 'c'), const Offset(0, 160));
+    expect(_at(tester, 'd'), const Offset(0, 240));
+  });
+
   testWidgets('a moved entry only closes its row', (tester) async {
     await tester.pumpWidget(_host(['a', 'b']));
     await tester.pumpWidget(_host(['b'], wasMoved: (id) => id == 'a'));

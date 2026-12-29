@@ -12,6 +12,113 @@ import 'package:opennutritracker/core/styles/dimens.dart';
 double _part(double t, double from, double to, [Curve curve = Curves.linear]) =>
     curve.transform(((t - from) / (to - from)).clamp(0.0, 1.0));
 
+/// Gives its [builder] a slow breath to glow with: 0 to 1, then a rest in
+/// which nothing is drawn anew. It holds its breath on a tab that is not
+/// open and under another page, and stays at 0 with animations off.
+class Breathing extends StatefulWidget {
+  final Widget Function(BuildContext context, Animation<double> breath) builder;
+
+  const Breathing({super.key, required this.builder});
+
+  @override
+  State<Breathing> createState() => _BreathingState();
+}
+
+class _BreathingState extends State<Breathing>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _breath;
+  Timer? _rest;
+
+  @override
+  void initState() {
+    super.initState();
+    _breath = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 4200),
+    )..addStatusListener((status) {
+        if (!status.isCompleted) return;
+        _rest = Timer(
+          const Duration(milliseconds: 1200),
+          () => _breath.forward(from: 0),
+        );
+      });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (Visibility.of(context) && !motionOff(context)) {
+      if (!_breath.isAnimating && !(_rest?.isActive ?? false)) {
+        _breath.forward(from: 0);
+      }
+    } else {
+      _rest?.cancel();
+      _breath
+        ..stop()
+        ..value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _rest?.cancel();
+    _breath.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _breath);
+}
+
+/// A soft glow that comes and goes around a round [child] while [on].
+class BreathingHalo extends StatelessWidget {
+  final bool on;
+  final Color color;
+  final Widget child;
+
+  const BreathingHalo({
+    super.key,
+    required this.on,
+    required this.color,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) => on
+      ? Breathing(
+          builder: (context, breath) => CustomPaint(
+            painter: _HaloPainter(breath, color),
+            child: child,
+          ),
+        )
+      : child;
+}
+
+class _HaloPainter extends CustomPainter {
+  final Animation<double> breath;
+  final Color color;
+
+  _HaloPainter(this.breath, this.color) : super(repaint: breath);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final glow = math.pow(math.sin(breath.value * math.pi), 2).toDouble();
+    if (glow < 0.01) return;
+    canvas.drawCircle(
+      size.center(Offset.zero),
+      size.shortestSide / 2,
+      Paint()
+        ..color = color.withValues(alpha: color.a * glow)
+        // Only around it: a hollow circle's figure stays readable.
+        ..maskFilter = MaskFilter.blur(BlurStyle.outer, 3 + 3 * glow),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_HaloPainter old) =>
+      old.breath != breath || old.color != color;
+}
+
 /// Brings a progress ring to life. When first seen the ring is drawn from
 /// the top with a glowing head, which then pulses twice at the ring's end;
 /// when [rippleValue] goes up, ripples run outwards. After that it stands by:
@@ -58,12 +165,6 @@ class GlowRing extends StatefulWidget {
 
 class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
   late final AnimationController _ripple;
-  /// One breath of the ring standing by.
-  late final AnimationController _breath;
-
-  /// The rest between two breaths, in which nothing is drawn anew.
-  Timer? _rest;
-
   /// Moves the glow along with the ring's own slide to a new value, which
   /// takes as long and has the same curve.
   late final AnimationController _move;
@@ -87,22 +188,6 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
       duration: const Duration(milliseconds: 1300),
       value: 1,
     );
-    _breath = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 4200),
-    )..addStatusListener((status) {
-        if (!status.isCompleted) return;
-        _rest = Timer(
-          const Duration(milliseconds: 1200),
-          () => _breath.forward(from: 0),
-        );
-      });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _updateBreath();
   }
 
   @override
@@ -124,31 +209,16 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
     }
   }
 
-  void _updateBreath() {
-    // Not on a tab that is not open; under another page it is paused.
-    if (Visibility.of(context) && !motionOff(context)) {
-      if (!_breath.isAnimating && !(_rest?.isActive ?? false)) {
-        _breath.forward(from: 0);
-      }
-    } else {
-      _rest?.cancel();
-      _breath
-        ..stop()
-        ..value = 0;
-    }
-  }
-
   @override
   void dispose() {
-    _rest?.cancel();
     _move.dispose();
     _ripple.dispose();
-    _breath.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => Reveal(
+  Widget build(BuildContext context) => Breathing(
+        builder: (context, breath) => Reveal(
         once: widget.once,
         duration: const Duration(milliseconds: 2600),
         delay: const Duration(milliseconds: 150),
@@ -161,7 +231,7 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
             Positioned.fill(
               child: RepaintBoundary(
                 child: CustomPaint(
-                  painter: _BackPainter(widget, t, _breath, _move, () => _tip),
+                  painter: _BackPainter(widget, t, breath, _move, () => _tip),
                 ),
               ),
             ),
@@ -179,7 +249,7 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
                       widget,
                       t,
                       _ripple,
-                      _breath,
+                      breath,
                       _move,
                       () => _tip,
                     ),
@@ -189,6 +259,7 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
             ),
           ],
         ),
+      ),
       );
 }
 

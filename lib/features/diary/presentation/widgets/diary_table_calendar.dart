@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/presentation/widgets/glow.dart';
 import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
@@ -180,6 +181,14 @@ class _DiaryTableCalendarState extends State<DiaryTableCalendar> {
                 wave: _waveOf(date, focusedDay),
               );
             },
+            // Today with nothing logged yet looks as the package draws it,
+            // and breathes like a logged one.
+            todayBuilder: (context, date, _) =>
+                _EmptyToday(day: date, isSelected: false),
+            selectedBuilder: (context, date, _) =>
+                isSameDay(date, widget.currentDate)
+                    ? _EmptyToday(day: date, isSelected: true)
+                    : null,
             markerBuilder: (context, date, events) {
               final key = date.toParsedDay();
               final trackedDay = widget.trackedDaysMap[key];
@@ -282,7 +291,10 @@ class _RatedDayCell extends StatelessWidget {
             curve: Curves.easeOutBack,
             builder: (context, t) => ScaleTransition(
               scale: t,
-              child: Container(
+              child: BreathingHalo(
+                on: isToday,
+                color: fill,
+                child: Container(
             key: ValueKey('rated-day-${day.year}-${day.month}-${day.day}'),
             width: size,
             height: size,
@@ -312,10 +324,49 @@ class _RatedDayCell extends StatelessWidget {
               ),
             ),
           ),
+              ),
           ),
           ),
         );
       },
+    );
+  }
+}
+
+/// Today while nothing is logged: a ring in the accent colour, filled when
+/// it is the selected day.
+class _EmptyToday extends StatelessWidget {
+  final DateTime day;
+  final bool isSelected;
+
+  const _EmptyToday({required this.day, required this.isSelected});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: _cellMargin,
+      child: BreathingHalo(
+        on: true,
+        color: colors.primary,
+        child: Container(
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: isSelected ? colors.primary : null,
+            border: isSelected
+                ? null
+                : Border.all(color: colors.primary, width: 2),
+            shape: BoxShape.circle,
+          ),
+          child: Text(
+            '${day.day}',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: isSelected ? colors.onPrimary : colors.primary,
+                ),
+          ),
+        ),
+      ),
     );
   }
 }

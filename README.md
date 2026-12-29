@@ -89,10 +89,13 @@ Everything from OpenNutriTracker 2.7.0, plus:
 - **Fasting stages** — the fasting timer shows what typically happens while you fast: digesting, running on
   stored sugar, switching to fat, fat burning and beyond, as coloured dots on the ring and a timeline with
   what is next and when. The start screen shows which stage your chosen fast reaches.
+- **Glass menu** — a magnifying glass lens sits on the open tab. Slide it along the bar with a finger and let
+  go over the tab you want, or just tap.
 - **Alive and glowing** — the calorie ring draws itself, glows softly while it stands by and sends out ripples
-  when you log something. Tabs and days slide from side to side, a deleted entry slides out and the rest
-  catch up, the Diary's days pop up in a wave, charts draw themselves when you scroll to them, and a finished
-  fast ends in a burst. Everything stays still with *remove animations* (Android) or *Reduce Motion* (iPhone) on.
+  when you log something, and today breathes softly in the Diary's calendar. Tabs and days slide from side
+  to side, a deleted entry slides out and the rest catch up, a new or pasted one slides in, charts draw
+  themselves when you scroll to them, and a finished fast ends in a burst. Everything stays still with
+  *remove animations* (Android) or *Reduce Motion* (iPhone) on.
 - **Made for ONT+** — Report error opens an issue here on GitHub, Rate stars this repository, and
   Share sends the ONT+ releases link.
 - **Smoother** — Home and the Diary update in place after you add, edit or delete something, without

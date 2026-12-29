@@ -3,10 +3,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/presentation/widgets/motion.dart';
-import 'package:opennutritracker/core/styles/dimens.dart';
 
-/// A day's logged entries under each other. A new one opens its row; a
-/// deleted one slides out to the side and the rows below slide up after it.
+/// A day's logged entries under each other. A deleted one slides out to the
+/// side and the rows below slide up after it; for a logged or pasted one
+/// they make room and it slides in, the same way backwards.
 ///
 /// It goes by what changes in [items], so an entry deleted elsewhere, such
 /// as on the other phone, leaves the same way. A swiped row is sent off
@@ -52,7 +52,8 @@ class AnimatedRowsState<T> extends State<AnimatedRows<T>> {
   final Set<String> _gone = {};
 
   /// Entries that joined with the last update.
-  Set<String> _joined = const {};
+  /// In order, so that several pasted ones follow each other.
+  List<String> _joined = const [];
 
   Set<String> _ids(List<T> items) => items.map(widget.idOf).toSet();
 
@@ -114,11 +115,11 @@ class AnimatedRowsState<T> extends State<AnimatedRows<T>> {
     final before = _ids(oldWidget.items);
     final joined = listed.difference(before);
     final removed = before.difference(listed);
-    _joined = const {};
+    _joined = const [];
     if (!DateUtils.isSameDay(widget.day, oldWidget.day)) {
       _dropLeaving();
     } else {
-      _joined = joined;
+      _joined = joined.toList();
       // One at a time: a list that changes as a whole is other content,
       // such as another profile's, not something deleted.
       if (joined.isEmpty &&
@@ -157,6 +158,7 @@ class AnimatedRowsState<T> extends State<AnimatedRows<T>> {
     return AnimatedRow(
       key: ValueKey('row-$id'),
       enter: _joined.contains(id),
+      order: math.max(0, _joined.indexOf(id)),
       leaving: leaving != null,
       slides: leaving?.slides ?? true,
       onGone: () => _onGone(id),
@@ -169,6 +171,9 @@ class AnimatedRowsState<T> extends State<AnimatedRows<T>> {
 class AnimatedRow extends StatefulWidget {
   /// Open the row when it first shows, instead of it simply being there.
   final bool enter;
+
+  /// Its turn among several that open together.
+  final int order;
   final bool leaving;
 
   /// Whether a leaving row slides out, or just fades as it closes.
@@ -179,6 +184,7 @@ class AnimatedRow extends StatefulWidget {
   const AnimatedRow({
     super.key,
     this.enter = false,
+    this.order = 0,
     this.leaving = false,
     this.slides = true,
     this.onGone,
@@ -191,6 +197,13 @@ class AnimatedRow extends StatefulWidget {
 
 class _AnimatedRowState extends State<AnimatedRow>
     with TickerProviderStateMixin {
+  static const _way = Duration(milliseconds: 560);
+
+  /// Coming in takes a little longer, to land softly.
+  static const _wayIn = Duration(milliseconds: 780);
+  late final Duration _wait =
+      const Duration(milliseconds: 80) * math.min(widget.order, 6);
+
   late final AnimationController _enter;
   late final AnimationController _leave;
 
@@ -199,12 +212,12 @@ class _AnimatedRowState extends State<AnimatedRow>
     super.initState();
     _enter = AnimationController(
       vsync: this,
-      duration: AppMotion.durationMedium,
+      duration: _wait + _wayIn,
       value: widget.enter ? 0 : 1,
     );
     _leave = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 560),
+      duration: _way,
     )..addStatusListener((status) {
         if (status.isCompleted) widget.onGone?.call();
       });
@@ -234,19 +247,26 @@ class _AnimatedRowState extends State<AnimatedRow>
     super.dispose();
   }
 
-  double _phase(double from, double to, Curve curve) =>
-      curve.transform(((_leave.value - from) / (to - from)).clamp(0.0, 1.0));
+  static double _phase(double v, double from, double to, Curve curve) =>
+      curve.transform(((v - from) / (to - from)).clamp(0.0, 1.0));
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: Listenable.merge([_enter, _leave]),
         builder: (context, child) {
-          final open = Curves.easeOutCubic.transform(_enter.value);
-          final out =
-              widget.slides ? _phase(0, 0.5, Curves.easeInCubic) : 0.0;
-          // The rows below follow while the last of it is still leaving.
-          final closed = _phase(widget.slides ? 0.4 : 0, 1, Curves.easeInOutCubic);
+          final wait = _wait.inMicroseconds / (_wait + _wayIn).inMicroseconds;
+          final enter = _phase(_enter.value, wait, 1, Curves.linear);
+          final leave = _leave.value;
+          final slides = widget.slides;
+          // The rows below follow while the last of it is still leaving; on
+          // the way in they make room while it is already coming.
+          final open = _phase(enter, 0, 0.7, Curves.easeInOutCubic);
+          final closed =
+              _phase(leave, slides ? 0.4 : 0, 1, Curves.easeInOutCubic);
           final height = open * (1 - closed);
+          final out = slides ? _phase(leave, 0, 0.5, Curves.easeInCubic) : 0.0;
+          final away = 1 - _phase(enter, 0.2, 1, Curves.easeOutQuart);
+          final shown = _phase(enter, 0.2, 0.75, Curves.easeOut);
           final side =
               Directionality.of(context) == TextDirection.rtl ? 1.1 : -1.1;
           return ClipRect(
@@ -257,9 +277,9 @@ class _AnimatedRowState extends State<AnimatedRow>
               alignment: Alignment.bottomCenter,
               heightFactor: height,
               child: FractionalTranslation(
-                translation: Offset(side * out, 0),
+                translation: Offset(side * math.max(out, away), 0),
                 child: Opacity(
-                  opacity: widget.slides ? open * (1 - 0.6 * out) : height,
+                  opacity: shown * (slides ? 1 - 0.6 * out : 1 - closed),
                   alwaysIncludeSemantics: true,
                   child: child,
                 ),
