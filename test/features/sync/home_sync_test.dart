@@ -485,6 +485,7 @@ void main() {
         _FakeEngine engine, {
         String? address,
         String name = '',
+        ProfilePicture? Function()? picture,
         bool join = true,
       }) async {
         final sync = HomeSync(
@@ -492,6 +493,7 @@ void main() {
           settings: settingsOf(engine),
           deviceName: () async => 'phone ${identityHashCode(engine)}',
           profileName: () => name,
+          profilePicture: () async => picture?.call(),
         );
         await sync.saveSettings(
           address: address ?? '127.0.0.1:${server.port}',
@@ -660,6 +662,45 @@ void main() {
           [for (final p in (await hers.serverProfiles()).profiles) p.name],
           unorderedEquals(['Marcell', 'Anna']),
         );
+      });
+
+      test('the list shows the picture, kept up to date', () async {
+        final engine = _FakeEngine(_diary(['oats']));
+        ProfilePicture? picture;
+        final sync = await phone(
+          engine,
+          name: 'Anna',
+          join: false,
+          picture: () => picture,
+        );
+        await sync.sync();
+        expect((await sync.serverProfiles()).profiles.single.picture, isNull);
+
+        // Nothing in the diary changed, still it gets there.
+        picture = (of: 'one', small: Uint8List.fromList(List.filled(2150, 7)));
+        await sync.sync();
+        var found = (await sync.serverProfiles()).profiles.single;
+        expect(found.name, 'Anna');
+        expect(found.picture, hasLength(2150));
+        final version = found.state.version;
+        expect((await sync.sync()).outcome, HomeSyncOutcome.upToDate);
+
+        // Another phone made the same picture small in its own way.
+        final other = await phone(
+          _FakeEngine(engine.files),
+          name: 'Anna',
+          picture: () => (of: 'one', small: Uint8List(3)),
+        );
+        expect((await other.sync()).outcome, HomeSyncOutcome.upToDate);
+        found = (await sync.serverProfiles()).profiles.single;
+        expect(found.state.version, version, reason: 'no back and forth');
+
+        // Too big for the server: the name goes without it.
+        picture = (of: 'two', small: Uint8List(9000));
+        await sync.sync();
+        found = (await sync.serverProfiles()).profiles.single;
+        expect((found.name, found.picture), ('Anna', null));
+        expect((await sync.sync()).outcome, HomeSyncOutcome.upToDate);
       });
 
       test('two profiles on one phone keep diary, status and log apart', () async {

@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/presentation/widgets/motion.dart';
+import 'package:opennutritracker/core/presentation/widgets/thin_outline.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 
@@ -55,7 +56,7 @@ class AppCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: fill,
         borderRadius: radius,
-        border: bordered ? Border.all(color: palette.border, width: Dimens.hairline) : null,
+        border: bordered ? ThinOutline(palette.border, Dimens.hairline) : null,
         // A see-through card shows the shadow below it, so it needs all of it.
         boxShadow: isOpaque ? null : [shadow],
       ),

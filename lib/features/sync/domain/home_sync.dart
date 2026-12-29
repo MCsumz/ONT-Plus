@@ -18,6 +18,7 @@ import 'package:opennutritracker/features/sync/domain/home_sync_keys.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync_photos.dart';
 import 'package:opennutritracker/features/sync/domain/sync_cipher.dart';
 import 'package:opennutritracker/features/sync/domain/sync_engine.dart';
+import 'package:opennutritracker/features/sync/domain/sync_settings.dart';
 import 'package:opennutritracker/features/sync/domain/sync_profile.dart';
 
 enum HomeSyncMode {
@@ -88,14 +89,21 @@ class HomeServerProfile {
 
   /// As its phones named it; empty when they did not.
   final String name;
+
+  /// Its picture, small; null without one, or while no phone sent it.
+  final Uint8List? picture;
   final HomeServerState state;
 
   const HomeServerProfile({
     required this.id,
     required this.name,
+    this.picture,
     required this.state,
   });
 }
+
+/// A profile's picture for a list of them: [small], and which one it is of.
+typedef ProfilePicture = ({String of, Uint8List? small});
 
 /// The server's profiles, and whether it can take another.
 typedef HomeServerProfiles = ({
@@ -152,6 +160,7 @@ class HomeSync extends ChangeNotifier {
   final HomeSyncSettingsStore _settings;
   final Future<String> Function() _deviceName;
   final String Function() _profileName;
+  final Future<ProfilePicture?> Function() _profilePicture;
   final DateTime Function() _clock;
   final Duration _connectTimeout;
   final Duration _changeDelay;
@@ -180,6 +189,7 @@ class HomeSync extends ChangeNotifier {
     HomeSyncSettingsStore? settings,
     Future<String> Function()? deviceName,
     String Function()? profileName,
+    Future<ProfilePicture?> Function()? profilePicture,
     DateTime Function()? clock,
     Duration connectTimeout = const Duration(seconds: 3),
     Duration changeDelay = HomeSync.changeDelay,
@@ -189,6 +199,7 @@ class HomeSync extends ChangeNotifier {
        _settings = settings ?? HomeSyncSettingsStore(),
        _deviceName = deviceName ?? _defaultDeviceName,
        _profileName = profileName ?? _defaultProfileName,
+       _profilePicture = profilePicture ?? _defaultProfilePicture,
        _clock = clock ?? DateTime.now,
        _connectTimeout = connectTimeout,
        _changeDelay = changeDelay,
@@ -227,6 +238,7 @@ class HomeSync extends ChangeNotifier {
     String? passphrase,
   }) async {
     await load();
+    _lastFound = null;
     if (passphrase != null && passphrase.isNotEmpty) {
       final keys = await HomeSyncKeys.derive(passphrase);
       await _settings.keys.write(keys);
@@ -236,6 +248,21 @@ class HomeSync extends ChangeNotifier {
     await _settings.writeConfig(_config);
     notifyListeners();
   }
+
+  HomeServerProfiles? _lastFound;
+
+  /// The profiles on the server that no profile on this phone syncs with,
+  /// as last seen: shown at once, while [serverProfiles] asks again.
+  List<HomeServerProfile> get profilesNotHere => notHere(_lastFound);
+
+  /// Those of [found] that no profile on this phone syncs with. None while
+  /// the profile in use has no place there: one of them may be its own.
+  List<HomeServerProfile> notHere(HomeServerProfiles? found) => [
+    if (found != null && serverProfileId != null)
+      for (final profile in found.profiles)
+        if (profile.id != serverProfileId && !usedByAnother(profile.id))
+          profile,
+  ];
 
   /// Which profiles the server holds, to choose from. Throws a
   /// [HomeSyncClientException] when it cannot be asked.
@@ -254,10 +281,10 @@ class HomeSync extends ChangeNotifier {
     );
     final found = await client.profiles();
     final cipher = SyncCipher(keys.encryption);
-    return (
+    return _lastFound = (
       profiles: [
         for (final (:id, :state) in found)
-          HomeServerProfile(id: id, name: _nameOf(state, cipher), state: state),
+          _described(id, state, cipher),
       ],
       canAdd: client.features.contains(HomeSyncClient.profilesFeature),
     );
@@ -349,6 +376,7 @@ class HomeSync extends ChangeNotifier {
 
   /// Turns home sync off and forgets the address and passphrase.
   Future<void> clearSettings() async {
+    _lastFound = null;
     await load();
     await _settings.keys.clear();
     _keys = null;
@@ -696,6 +724,9 @@ class HomeSync extends ChangeNotifier {
       final built = await _build(run, photos);
       final local = built.bundle;
       if (summary.remoteMatchesMerge &&
+          // An older server keeps no name or picture to bring up to date.
+          (!client.features.contains(HomeSyncClient.profilesFeature) ||
+              built.isDescribedBy(_labelOf(pulled.state, cipher))) &&
           await Isolate.run(() => _sameExtras(remote, local))) {
         await _storeBase(run, summary.pendingBase!);
         return HomeSyncResult(
@@ -834,28 +865,59 @@ class HomeSync extends ChangeNotifier {
       listed = built.photos;
     }
     final name = _profileName();
+    final picture = await _profilePicture();
     run.check(_engine);
-    return _Built(bundle, listed, name);
+    return _Built(bundle, listed, name, picture);
   }
 
-  /// The name a phone sealed, or for a diary no phone has sent one for yet,
-  /// the one its uploads carry ("Name · Android").
-  static String _nameOf(HomeServerState state, SyncCipher cipher) {
-    final label = state.label;
-    if (label != null) {
+  /// The profile as a phone sealed its name and picture, or for a diary no
+  /// phone has sent them for yet, with the name its uploads carry
+  /// ("Name · Android").
+  static HomeServerProfile _described(
+    String id,
+    HomeServerState state,
+    SyncCipher cipher,
+  ) {
+    final label = _labelOf(state, cipher);
+    Uint8List? picture;
+    if (label?['picture'] case final String encoded) {
       try {
-        final json = jsonDecode(
-          utf8.decode(cipher.decrypt(base64.decode(label))),
-        );
-        if (json is Map && json['name'] is String) return json['name'] as String;
-      } catch (_) {
-        // Sealed with another passphrase, or damaged.
+        picture = base64.decode(encoded);
+      } on FormatException {
+        // Shown without.
       }
     }
-    final device = state.updatedBy ?? '';
-    final dot = device.lastIndexOf(' · ');
-    final name = dot < 0 ? '' : device.substring(0, dot);
-    return name == 'ONT+' ? '' : name;
+    final by = state.updatedBy ?? '';
+    final dot = by.lastIndexOf(' · ');
+    final sender = dot > 0 ? by.substring(0, dot) : '';
+    return HomeServerProfile(
+      id: id,
+      name: switch (label?['name']) {
+        final String name => name,
+        // How a phone without a name signs.
+        _ => sender == 'ONT+' ? '' : sender,
+      },
+      picture: picture,
+      state: state,
+    );
+  }
+
+  /// What a phone sealed about the profile; null when none did, or with
+  /// another passphrase.
+  static Map<String, dynamic>? _labelOf(
+    HomeServerState state,
+    SyncCipher cipher,
+  ) {
+    final label = state.label;
+    if (label == null) return null;
+    try {
+      final json = jsonDecode(
+        utf8.decode(cipher.decrypt(base64.decode(label))),
+      );
+      return json is Map<String, dynamic> ? json : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Whether the server lacks nothing of the parts of a bundle that are not
@@ -920,6 +982,11 @@ class HomeSync extends ChangeNotifier {
     notifyListeners();
   }
 
+  static Future<ProfilePicture?> _defaultProfilePicture() async =>
+      locator.isRegistered<GetProfilesUsecase>()
+      ? SyncSettings.pictureForList()
+      : null;
+
   static String _defaultProfileName() {
     try {
       return locator<GetProfilesUsecase>().getActiveProfile()?.name.trim() ??
@@ -952,11 +1019,27 @@ class _Built {
   final Uint8List bundle;
   final Map<String, String>? photos;
   final String _name;
+  final ProfilePicture? _picture;
 
-  const _Built(this.bundle, this.photos, this._name);
+  const _Built(this.bundle, this.photos, this._name, this._picture);
 
-  /// Sealed, so the server cannot read the name from it.
-  String label(SyncCipher cipher) => base64.encode(
-    cipher.encrypt(utf8.encode(jsonEncode({'name': _name}))),
-  );
+  /// What the server takes at most.
+  static const _mostLabel = 4096;
+
+  /// Sealed, so the server can neither read the name nor see the picture.
+  String label(SyncCipher cipher) {
+    String sealed(Map<String, dynamic> about) =>
+        base64.encode(cipher.encrypt(utf8.encode(jsonEncode(about))));
+    final about = {'name': _name, 'of': ?_picture?.of};
+    if (_picture?.small case final small?) {
+      final whole = sealed({...about, 'picture': base64.encode(small)});
+      if (whole.length <= _mostLabel) return whole;
+    }
+    return sealed(about);
+  }
+
+  /// Whether the server's [label] tells this name and picture. It is told
+  /// by which picture it is of: two phones make it small differently.
+  bool isDescribedBy(Map<String, dynamic>? label) =>
+      label != null && label['name'] == _name && label['of'] == _picture?.of;
 }

@@ -141,7 +141,7 @@ class _ServerProfilesScreenState extends State<ServerProfilesScreen> {
                 margin: const EdgeInsets.only(bottom: Dimens.spacing8),
                 child: ListTile(
                   key: ValueKey('server-profile-${profile.id}'),
-                  leading: _Initial(profile.name),
+                  leading: ServerProfileFace(profile),
                   title: Text(serverProfileName(context, profile)),
                   subtitle: switch (profile.state.updatedAt) {
                     final at? => Text(
@@ -179,18 +179,32 @@ class _ServerProfilesScreenState extends State<ServerProfilesScreen> {
   }
 }
 
-class _Initial extends StatelessWidget {
-  final String name;
+/// The profile's picture, or the first letter of its name.
+class ServerProfileFace extends StatelessWidget {
+  final HomeServerProfile profile;
 
-  const _Initial(this.name);
+  const ServerProfileFace(this.profile, {super.key});
 
   @override
   Widget build(BuildContext context) {
-    final trimmed = name.trim();
+    final trimmed = profile.name.trim();
+    final letter = trimmed.isEmpty
+        ? const Icon(Icons.person_outline)
+        : Text(trimmed.characters.first.toUpperCase());
+    final picture = profile.picture;
     return CircleAvatar(
-      child: trimmed.isEmpty
-          ? const Icon(Icons.person_outline)
-          : Text(trimmed.characters.first.toUpperCase()),
+      child: picture == null
+          ? letter
+          : ClipOval(
+              child: Image.memory(
+                picture,
+                width: 40,
+                height: 40,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => letter,
+              ),
+            ),
     );
   }
 }

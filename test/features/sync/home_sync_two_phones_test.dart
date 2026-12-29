@@ -313,6 +313,84 @@ void main() {
       expect(second.service.status.serverUploads!.single.device, 'second');
     });
 
+    group('the profile picture', () {
+      const picture = [1, 2, 3, 4, 5];
+
+      Future<void> give(_SyncedPhone phone) async {
+        phone.phone.use();
+        final dir = await UserImageStorage.ensureDirectory(
+          UserImageKind.profile,
+        );
+        final id = phone.phone.profileId;
+        File('${dir.path}/$id.webp').writeAsBytesSync(picture);
+        final active = locator<GetProfilesUsecase>().getActiveProfile()!;
+        await locator<UpdateProfileUsecase>().updateProfile(
+          ProfileEntity(
+            id: id,
+            name: active.name,
+            createdAt: active.createdAt,
+            boxSuffix: active.boxSuffix,
+            imagePath: UserImageStorage.relativePathFor(
+              UserImageKind.profile,
+              id,
+            ),
+          ),
+        );
+      }
+
+      Future<List<int>?> of(_SyncedPhone phone) async {
+        phone.phone.use();
+        final path =
+            locator<GetProfilesUsecase>().getActiveProfile()!.imagePath;
+        if (path == null) return null;
+        return File(await UserImageStorage.absolutePath(path)).readAsBytes();
+      }
+
+      test('set later, it reaches the other phone and the list', () async {
+        await first.sync();
+        await second.sync();
+        await give(first);
+        expect(await first.service.syncChanges(), isNotNull);
+        await second.sync();
+        expect(await of(second), picture);
+        final found = await second.service.serverProfiles();
+        expect(found.profiles.single.picture, picture);
+        expect(await first.sync(), HomeSyncOutcome.upToDate);
+        expect(await second.sync(), HomeSyncOutcome.upToDate);
+      });
+
+      test('is not lost on joining a profile without one', () async {
+        await first.sync();
+        await give(second);
+        await second.sync();
+        expect(await of(second), picture);
+        await first.sync();
+        expect(await of(first), picture);
+      });
+
+      test('taken off on one, it goes on the other', () async {
+        await give(first);
+        await first.sync();
+        await second.sync();
+        expect(await of(second), picture);
+        second.phone.use();
+        final active = locator<GetProfilesUsecase>().getActiveProfile()!;
+        await locator<UpdateProfileUsecase>().updateProfile(
+          ProfileEntity(
+            id: active.id,
+            name: active.name,
+            createdAt: active.createdAt,
+            boxSuffix: active.boxSuffix,
+          ),
+        );
+        await second.sync();
+        await first.sync();
+        expect(await of(first), isNull);
+        final found = await first.service.serverProfiles();
+        expect(found.profiles.single.picture, isNull);
+      });
+    });
+
     test('a phone not set up yet takes over the profile it chose', () async {
       first.phone.use();
       await locator<UpdateProfileUsecase>().updateProfile(

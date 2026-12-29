@@ -9,6 +9,7 @@ import 'package:opennutritracker/core/presentation/splash_screen.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/profile/presentation/screens/profile_picker_screen.dart';
 import 'package:opennutritracker/features/profile/presentation/utils/profile_switch_coordinator.dart';
+import 'package:opennutritracker/features/profile/presentation/widgets/profile_switcher_sheet.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_client.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_settings.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync.dart';
@@ -39,6 +40,7 @@ class _Sync extends HomeSync {
   final taken = <String>{};
   final linked = <String>[];
   String? own;
+  var configured = false;
   var cleared = 0;
 
   _Sync()
@@ -53,6 +55,12 @@ class _Sync extends HomeSync {
   @override
   Future<HomeServerProfiles> serverProfiles() async =>
       found ?? (throw HomeSyncClientException(error!));
+
+  @override
+  Future<void> load() async {}
+
+  @override
+  bool get isConfigured => configured;
 
   @override
   String? get serverProfileId => own;
@@ -246,6 +254,64 @@ void main() {
 
     await pump(tester, const SizedBox());
     expect(sync.cleared, 1);
+  });
+
+  group('the switcher', () {
+    Future<void> openSwitcher(WidgetTester tester) async {
+      await pump(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showProfileSwitcherSheet(context),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+    }
+
+    setUp(() {
+      locator.registerSingleton<GetProfilesUsecase>(_Profiles());
+      sync
+        ..configured = true
+        ..own = '';
+    });
+
+    testWidgets('also lists who is only on the server', (tester) async {
+      sync
+        ..found = (
+          profiles: [
+            _profile('', 'Me there'),
+            _profile('a', 'Anna there'),
+            _profile('s', 'Sani'),
+          ],
+          canAdd: true,
+        )
+        ..taken.add('a');
+      await openSwitcher(tester);
+      expect(find.byKey(const ValueKey('switcher-server-s')), findsOneWidget);
+      expect(find.text('On your home server'), findsOneWidget);
+      expect(find.text('Me there'), findsNothing);
+      expect(find.text('Anna there'), findsNothing);
+    });
+
+    testWidgets('offers none while the own place is not known', (tester) async {
+      sync
+        ..own = null
+        ..found = (profiles: [_profile('s', 'Sani')], canAdd: true);
+      await openSwitcher(tester);
+      expect(find.text('Sani'), findsNothing);
+    });
+
+    testWidgets('works without the server', (tester) async {
+      sync.error = HomeSyncError.unreachable;
+      await openSwitcher(tester);
+      expect(find.text('Anna'), findsOneWidget);
+      expect(find.text('On your home server'), findsNothing);
+    });
   });
 
   testWidgets("asks who's using ONT+ and opens that profile", (tester) async {

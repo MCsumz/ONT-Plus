@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
+import 'package:opennutritracker/core/presentation/widgets/thin_outline.dart';
 import 'package:opennutritracker/core/presentation/widgets/badged_title.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
@@ -56,6 +57,28 @@ class SettingsGroup extends StatelessWidget {
         rows.add(Divider(height: Dimens.hairline, color: palette.border));
       }
       rows.add(tiles[i]);
+    }
+    if (context.findAncestorWidgetOfExactType<AppCard>() != null) {
+      // Inside a card already, as on the You tab: only the outline shows on
+      // it. The same colour filled in once more, and a shadow on it, would
+      // cost on every frame scrolled for nothing.
+      return RepaintBoundary(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: Dimens.borderRadiusL,
+            border: ThinOutline(palette.border, Dimens.hairline),
+          ),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: Dimens.borderRadiusL,
+            child: Padding(
+              padding: const EdgeInsets.all(Dimens.hairline) +
+                  const EdgeInsets.symmetric(vertical: Dimens.spacing4),
+              child: Column(mainAxisSize: MainAxisSize.min, children: rows),
+            ),
+          ),
+        ),
+      );
     }
     // The rows' ripples have round corners of their own, inside the card's.
     // Drawn by itself, so that touching a row leaves the other groups alone.

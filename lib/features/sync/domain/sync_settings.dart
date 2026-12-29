@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:opennutritracker/core/data/repository/config_repository.dart';
 import 'package:opennutritracker/core/data/repository/user_repository.dart';
 import 'package:opennutritracker/core/domain/entity/profile_entity.dart';
@@ -154,6 +155,47 @@ class SyncSettings {
     if (old != null && old != imagePath) await UserImageStorage.delete(old);
   }
 
+  /// The picture of the profile in use, small enough for a list of
+  /// profiles, and which one it is of. Null when it has none; [small] is
+  /// null where it could not be made small enough.
+  static Future<({String of, Uint8List? small})?> pictureForList() async {
+    final path = locator<GetProfilesUsecase>().getActiveProfile()?.imagePath;
+    final full = await _readAvatar(path);
+    if (full == null) return null;
+    final of = _hash(full).substring(0, 12);
+    if (full.length <= _listPictureBytes) return (of: of, small: full);
+    final made = _listPicture;
+    if (made != null && made.of == of) return made;
+    return _listPicture = (of: of, small: await _forList(full));
+  }
+
+  /// The one made last: every sync asks for it.
+  static ({String of, Uint8List? small})? _listPicture;
+
+  static Future<Uint8List?> _forList(Uint8List full) async {
+    const attempts = [(112, 60), (96, 50), (72, 45), (56, 40)];
+    for (final (side, quality) in attempts) {
+      try {
+        final small = await FlutterImageCompress.compressWithList(
+          full,
+          format: CompressFormat.webp,
+          quality: quality,
+          minWidth: side,
+          minHeight: side,
+        );
+        if (small.isNotEmpty && small.length <= _listPictureBytes) {
+          return small;
+        }
+      } catch (_) {
+        break;
+      }
+    }
+    return null;
+  }
+
+  /// What fits beside a name in what the home server keeps per profile.
+  static const _listPictureBytes = 2150;
+
   static Future<Uint8List?> _readAvatar(String? imagePath) async {
     if (imagePath == null) return null;
     final sanitized = UserImageStorage.sanitizeRelative(imagePath);
@@ -251,7 +293,14 @@ class SyncSettingsMerge {
       final lPrint = l == null ? null : syncFingerprint(l);
       final rPrint = r == null ? null : syncFingerprint(r);
       final b = known[id];
-      if (r == null) {
+      if (b == null && id == 'avatar' && l != null && r != null &&
+          lPrint != rPrint &&
+          (l[id] == null) != (r[id] == null)) {
+        // Never synced before, and only one side has a picture: having none
+        // is then nothing anybody chose, and must not take the other's away.
+        merged[id] = l[id] == null ? r : l;
+        l[id] == null ? changesLocal = true : changesRemote = true;
+      } else if (r == null) {
         // A version of ONT+ that does not know this setting: nothing to
         // take, and no reason to send it over and over.
         merged[id] = l!;

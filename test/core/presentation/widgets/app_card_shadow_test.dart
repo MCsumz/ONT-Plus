@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
+import 'package:opennutritracker/core/presentation/widgets/thin_outline.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 
@@ -69,7 +70,7 @@ void main() {
           decoration: BoxDecoration(
             color: color,
             borderRadius: Dimens.borderRadiusL,
-            border: Border.all(color: palette.border),
+            border: ThinOutline(palette.border, Dimens.hairline),
             boxShadow: [
               BoxShadow(
                 color: palette.shadow,
@@ -95,6 +96,47 @@ void main() {
       }
       // One step of 255 for rounding.
       expect(worst, lessThanOrEqualTo(1));
+    });
+  }
+
+  for (final (name, size) in [
+    ('tall', null),
+    ('low', const Size(360.4, 61.3)),
+    ('small', const Size(90, 74.5)),
+  ]) {
+    testWidgets('the outline of a $name card looks like a border', (
+      tester,
+    ) async {
+      final palette = AppPalette.light;
+      Future<List<int>> outlined(Border? border) => pixelsOf(
+        tester,
+        Container(
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: Dimens.borderRadiusL,
+            border: border,
+          ),
+          child: const SizedBox.expand(),
+        ),
+        size,
+      );
+      final none = await outlined(null);
+      final plain = await outlined(
+        Border.all(color: palette.border, width: Dimens.hairline),
+      );
+      final thin = await outlined(ThinOutline(palette.border, Dimens.hairline));
+      var worst = 0;
+      var total = 0;
+      var line = 0;
+      for (var i = 0; i < plain.length; i++) {
+        final off = (plain[i] - thin[i]).abs();
+        line += (plain[i] - none[i]).abs();
+        total += off;
+        if (off > worst) worst = off;
+      }
+      // Only the smoothing of the round corners differs, by a trace.
+      expect(worst, lessThanOrEqualTo(32));
+      expect(total / line, lessThan(0.08));
     });
   }
 }
