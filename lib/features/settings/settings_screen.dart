@@ -94,7 +94,15 @@ class SettingsScreen extends StatefulWidget {
   /// in a group of its own. All of them when null.
   final Set<SettingsPart>? parts;
 
-  const SettingsScreen({super.key, this.embedded = false, this.parts});
+  /// The app's signature at the end of About. The You tab shows it apart.
+  final bool banner;
+
+  const SettingsScreen({
+    super.key,
+    this.embedded = false,
+    this.parts,
+    this.banner = true,
+  });
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -742,8 +750,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: Dimens.spacing24),
-            AppBannerVersion(versionNumber: state.versionNumber, links: true),
+            if (widget.banner) ...[
+              const SizedBox(height: Dimens.spacing24),
+              AppBannerVersion(versionNumber: state.versionNumber, links: true),
+            ],
           ];
 
           if (widget.parts case final parts?) {

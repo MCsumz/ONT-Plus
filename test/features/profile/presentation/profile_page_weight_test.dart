@@ -138,6 +138,13 @@ void main() {
 
     await tester.pumpWidget(_wrap(const ProfilePage()));
     await tester.pumpAndSettle();
+    // The weight is in the Profile point, closed until opened.
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.identifier == 'you-profile',
+      ),
+    );
+    await tester.pumpAndSettle();
 
     final weightTileFinder = find.byWidgetPredicate(
       (widget) =>

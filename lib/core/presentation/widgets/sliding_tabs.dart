@@ -74,6 +74,15 @@ class _SlidingTabsState extends State<SlidingTabs>
   /// With animations off the target holds at once; see [_settle].
   bool _jump = false;
 
+  /// One per page, told each time that page is opened anew.
+  late final List<ValueNotifier<int>> _visits = [
+    for (final _ in widget.children) ValueNotifier(0),
+  ];
+
+  void _visit(int page) {
+    if (page >= 0 && page < _visits.length) _visits[page].value++;
+  }
+
   double get _at => _jump ? _target.toDouble() : _pos.value;
 
   int get _last => widget.children.length - 1;
@@ -93,6 +102,7 @@ class _SlidingTabsState extends State<SlidingTabs>
     }
     if (widget.index == _target || widget.drag?.at != null) return;
     _target = widget.index;
+    _visit(_target);
     _settle(tapped: true);
   }
 
@@ -100,6 +110,9 @@ class _SlidingTabsState extends State<SlidingTabs>
   void dispose() {
     widget.drag?.removeListener(_onDrag);
     _pos.dispose();
+    for (final visits in _visits) {
+      visits.dispose();
+    }
     super.dispose();
   }
 
@@ -115,6 +128,7 @@ class _SlidingTabsState extends State<SlidingTabs>
     final at = drag.at;
     if (at == null) {
       setState(() {
+        if (drag.to != _target) _visit(drag.to);
         _target = drag.to;
         _settle(tapped: false);
       });
@@ -194,8 +208,11 @@ class _SlidingTabsState extends State<SlidingTabs>
             data: MediaQuery.of(
               context,
             ).copyWith(disableAnimations: noMotion || _passed.contains(i)),
-            // Keeps the page's own paint while it moves.
-            child: RepaintBoundary(child: page),
+            child: TabVisits(
+              visits: _visits[i],
+              // Keeps the page's own paint while it moves.
+              child: RepaintBoundary(child: page),
+            ),
           ),
         ),
       ),

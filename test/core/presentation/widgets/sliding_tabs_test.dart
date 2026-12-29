@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/presentation/widgets/sliding_tabs.dart';
 
 class _Counter extends StatefulWidget {
@@ -116,5 +117,49 @@ void main() {
     expect(_x(tester, 'b0'), 0);
     expect(find.text('a0'), findsNothing);
     expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  testWidgets('an entrance plays again each time its tab opens, not before',
+      (tester) async {
+    final shown = <double>[];
+    Widget host(int index, {double value = 0}) => MaterialApp(
+          home: SlidingTabs(
+            index: index,
+            children: [
+              Reveal(
+                replays: true,
+                awaitScroll: false,
+                duration: const Duration(milliseconds: 400),
+                builder: (context, t) => AnimatedBuilder(
+                  animation: t,
+                  builder: (context, _) {
+                    shown.add(t.value);
+                    return Text('ring $value');
+                  },
+                ),
+              ),
+              const Text('diary'),
+            ],
+          ),
+        );
+    double now() => shown.last;
+
+    await tester.pumpWidget(host(0));
+    await tester.pumpAndSettle();
+    expect(now(), 1);
+
+    // A new value while the tab stays open: no replay.
+    await tester.pumpWidget(host(0, value: 5));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(now(), 1);
+
+    await tester.pumpWidget(host(1));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(host(0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(now(), lessThan(0.9));
+    await tester.pumpAndSettle();
+    expect(now(), 1);
   });
 }

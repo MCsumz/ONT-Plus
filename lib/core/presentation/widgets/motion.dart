@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 
+export 'package:opennutritracker/core/presentation/widgets/tab_visits.dart';
+import 'package:opennutritracker/core/presentation/widgets/tab_visits.dart';
+
 // The app's small animations. All of them only change how something is
 // painted or how much room it takes, never what it shows, and none of them
 // play with the phone's "remove animations" setting on.
@@ -36,6 +39,11 @@ class Reveal extends StatefulWidget {
   /// Also wait until it is scrolled into view, not only for its tab.
   final bool awaitScroll;
 
+  /// Plays again from the start each time its tab is opened anew, as told by
+  /// the nearest [TabVisits]. Changes while the tab stays open do not replay
+  /// it.
+  final bool replays;
+
   const Reveal({
     super.key,
     required this.builder,
@@ -44,6 +52,7 @@ class Reveal extends StatefulWidget {
     this.curve = Curves.easeOutCubic,
     this.once,
     this.awaitScroll = true,
+    this.replays = false,
   });
 
   static final Set<RevealKey> _played = {};
@@ -63,6 +72,7 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
   bool _visible = false;
   bool _started = false;
   bool _checkPending = false;
+  Listenable? _visits;
 
   @override
   void initState() {
@@ -88,7 +98,18 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_started) return;
+    if (widget.replays) {
+      final visits = TabVisits.maybeOf(context);
+      if (visits != _visits) {
+        _visits?.removeListener(_onVisit);
+        _visits = visits?..addListener(_onVisit);
+      }
+    }
+    if (_started) {
+      // Kept up to date for a replay, which waits for its tab as well.
+      _visible = Visibility.of(context);
+      return;
+    }
     if (motionOff(context)) {
       _started = true;
       _controller.value = 1;
@@ -114,6 +135,19 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
   }
 
   void _onScroll() => _scheduleCheck(scrolled: true);
+
+  /// Its tab was opened anew: back to the start, to play once it is seen.
+  void _onVisit() {
+    if (!mounted || !_started || motionOff(context)) return;
+    _started = false;
+    _controller.value = 0;
+    _visible = Visibility.of(context);
+    final position =
+        widget.awaitScroll ? Scrollable.maybeOf(context)?.position : null;
+    _position?.removeListener(_onScroll);
+    _position = position?..addListener(_onScroll);
+    _scheduleCheck();
+  }
 
   /// After the frame, when the positions on screen are known. What is
   /// scrolled to starts at once: the delay only staggers a page that opens.
@@ -153,6 +187,7 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    _visits?.removeListener(_onVisit);
     _position?.removeListener(_onScroll);
     _controller.dispose();
     super.dispose();

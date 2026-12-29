@@ -220,6 +220,8 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
   Widget build(BuildContext context) => Breathing(
         builder: (context, breath) => Reveal(
         once: widget.once,
+        // Builds up again each time Home is opened; a new value only slides.
+        replays: true,
         duration: const Duration(milliseconds: 2600),
         delay: const Duration(milliseconds: 150),
         curve: Curves.linear,

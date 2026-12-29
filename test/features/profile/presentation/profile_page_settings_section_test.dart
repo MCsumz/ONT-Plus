@@ -121,8 +121,52 @@ void main() {
     await toEnd(tester);
   }
 
+  /// Opens one of the tab's three points.
+  Future<void> open(WidgetTester tester, String id) async {
+    await tester.ensureVisible(_byId('you-$id'));
+    await tester.pumpAndSettle();
+    await tester.tap(_byId('you-$id'));
+    await tester.pumpAndSettle();
+    await toEnd(tester);
+  }
+
+  testWidgets('three closed points, and the signature below them', (
+    tester,
+  ) async {
+    await pumpYou(tester);
+    for (final id in ['profile', 'settings', 'about']) {
+      expect(_byId('you-$id'), findsOneWidget);
+    }
+    // Closed, nothing of them is built.
+    expect(_byId('profile-height'), findsNothing);
+    expect(find.widgetWithText(ExpansionTile, 'Data'), findsNothing);
+    expect(find.text('Sources & References'), findsNothing);
+    expect(find.textContaining('Marcell Marko'), findsOneWidget);
+    expect(_byId('about-report'), findsOneWidget);
+    expect(_byId('about-donate'), findsOneWidget);
+  });
+
+  testWidgets('Profile holds the goal, the weight and the body together', (
+    tester,
+  ) async {
+    await pumpYou(tester);
+    await open(tester, 'profile');
+    for (final id in [
+      'profile-weight',
+      'profile-water-goal',
+      'profile-height',
+      'profile-recipes',
+    ]) {
+      expect(_byId(id), findsOneWidget, reason: id);
+    }
+    // And closes again.
+    await open(tester, 'profile');
+    expect(_byId('profile-height'), findsNothing);
+  });
+
   testWidgets('each part of Settings opens on its own', (tester) async {
     await pumpYou(tester);
+    await open(tester, 'settings');
     for (final group in [
       'Data',
       'Daily Reminder',
@@ -141,6 +185,8 @@ void main() {
     // Closed, nothing of them is built.
     expect(_byId('settings-food-units'), findsNothing);
 
+    await tester.ensureVisible(find.text('Units & energy'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Units & energy'));
     await tester.pumpAndSettle();
     expect(_byId('settings-food-units'), findsOneWidget);
@@ -156,12 +202,14 @@ void main() {
     );
   });
 
-  testWidgets('About is open at the end, with the author and the links', (
+  testWidgets('About opens above the signature, which stays the end', (
     tester,
   ) async {
     await pumpYou(tester);
+    await open(tester, 'about');
     expect(find.text('Sources & References'), findsOneWidget);
     expect(_byId('settings-support'), findsOneWidget);
+    // Once: About itself leaves it to the signature below.
     expect(find.textContaining('Marcell Marko'), findsOneWidget);
     expect(_byId('about-report'), findsOneWidget);
     expect(_byId('about-donate'), findsOneWidget);
@@ -177,6 +225,8 @@ void main() {
     tester,
   ) async {
     await pumpYou(tester);
+    await open(tester, 'profile');
+    await open(tester, 'settings');
     await tester.scrollUntilVisible(
       find.widgetWithText(ExpansionTile, 'Data'),
       -200,

@@ -10,11 +10,14 @@ import 'package:opennutritracker/core/domain/entity/user_weight_goal_entity.dart
 import 'package:opennutritracker/core/domain/entity/weight_log_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/add_weight_log_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
+import 'package:opennutritracker/core/presentation/widgets/app_banner_version.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
+import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/presentation/widgets/section_group.dart';
 import 'package:opennutritracker/core/presentation/widgets/calories_profile_info_dialog.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
+import 'package:opennutritracker/core/utils/app_const.dart';
 import 'package:opennutritracker/core/utils/bounds/validator.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
@@ -115,286 +118,310 @@ class _ProfilePageState extends State<ProfilePage> {
           nutritionalStatus: userBMIEntity.nutritionalStatus,
         ),
         const SizedBox(height: Dimens.spacing32),
-        SectionHeader(label: S.of(context).goalLabel, palette: palette),
-        const SizedBox(height: Dimens.spacing12),
-        SectionGroup(
+        _Fold(
+          id: 'profile',
           palette: palette,
-          tiles: [
-            _ProfileTile(
-              identifier: 'profile-activity',
+          icon: Icons.person_rounded,
+          title: S.of(context).profileLabel,
+          children: [
+            SectionHeader(label: S.of(context).goalLabel, palette: palette),
+            const SizedBox(height: Dimens.spacing12),
+            SectionGroup(
               palette: palette,
-              icon: Icons.directions_walk_rounded,
-              title: S.of(context).activityLabel,
-              subtitle: user.pal.getName(context),
-              onTap: () => _showSetPALCategoryDialog(context, user),
-            ),
-            _ProfileTile(
-              identifier: 'profile-goal',
-              palette: palette,
-              icon: Icons.flag_rounded,
-              title: S.of(context).goalLabel,
-              subtitle: user.goal.getName(context),
-              onTap: () => _showSetGoalDialog(context, user),
-            ),
-            _ProfileTile(
-              identifier: 'profile-weekly-goal',
-              palette: palette,
-              icon: Icons.trending_down_rounded,
-              title: S.of(context).weeklyWeightGoalLabel,
-              subtitle: _weeklyGoalSubtitle(context, user, bodyWeightUnit),
-              onTap: () => _showSetWeeklyWeightGoalDialog(
-                context,
-                user,
-                bodyWeightUnit,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: Dimens.spacing24),
-        SectionHeader(label: S.of(context).weightLabel, palette: palette),
-        const SizedBox(height: Dimens.spacing12),
-        SectionGroup(
-          palette: palette,
-          tiles: [
-            _ProfileTile(
-              identifier: 'profile-weight',
-              palette: palette,
-              icon: Icons.monitor_weight_rounded,
-              title: S.of(context).weightLabel,
-              subtitleWidget: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    formatBodyWeight(
-                      user.weightKG,
-                      bodyWeightUnit,
-                      kgLabel: S.of(context).kgLabel,
-                      lbLabel: S.of(context).lbsLabel,
-                      stLabel: S.of(context).stLabel,
-                    ),
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: palette.textMuted,
-                        ),
+              tiles: [
+                _ProfileTile(
+                  identifier: 'profile-activity',
+                  palette: palette,
+                  icon: Icons.directions_walk_rounded,
+                  title: S.of(context).activityLabel,
+                  subtitle: user.pal.getName(context),
+                  onTap: () => _showSetPALCategoryDialog(context, user),
+                ),
+                _ProfileTile(
+                  identifier: 'profile-goal',
+                  palette: palette,
+                  icon: Icons.flag_rounded,
+                  title: S.of(context).goalLabel,
+                  subtitle: user.goal.getName(context),
+                  onTap: () => _showSetGoalDialog(context, user),
+                ),
+                _ProfileTile(
+                  identifier: 'profile-weekly-goal',
+                  palette: palette,
+                  icon: Icons.trending_down_rounded,
+                  title: S.of(context).weeklyWeightGoalLabel,
+                  subtitle: _weeklyGoalSubtitle(context, user, bodyWeightUnit),
+                  onTap: () => _showSetWeeklyWeightGoalDialog(
+                    context,
+                    user,
+                    bodyWeightUnit,
                   ),
-                  // #119: When the user has set a concrete target weight, surface
-                  // the distance to it directly below the current weight. The
-                  // delta is signed-agnostic — the message holds whether the
-                  // target is above or below current (cut or gain).
-                  if (user.targetWeightKg != null)
-                    Text(
-                      _targetWeightSubLabel(context, user, bodyWeightUnit),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: palette.textMuted,
-                          ),
-                    ),
-                ],
+                ),
+              ],
+            ),
+            const SizedBox(height: Dimens.spacing24),
+            SectionHeader(label: S.of(context).weightLabel, palette: palette),
+            const SizedBox(height: Dimens.spacing12),
+            SectionGroup(
+              palette: palette,
+              tiles: [
+                _ProfileTile(
+                  identifier: 'profile-weight',
+                  palette: palette,
+                  icon: Icons.monitor_weight_rounded,
+                  title: S.of(context).weightLabel,
+                  subtitleWidget: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        formatBodyWeight(
+                          user.weightKG,
+                          bodyWeightUnit,
+                          kgLabel: S.of(context).kgLabel,
+                          lbLabel: S.of(context).lbsLabel,
+                          stLabel: S.of(context).stLabel,
+                        ),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: palette.textMuted,
+                            ),
+                      ),
+                      // #119: When the user has set a concrete target weight, surface
+                      // the distance to it directly below the current weight. The
+                      // delta is signed-agnostic — the message holds whether the
+                      // target is above or below current (cut or gain).
+                      if (user.targetWeightKg != null)
+                        Text(
+                          _targetWeightSubLabel(context, user, bodyWeightUnit),
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: palette.textMuted,
+                              ),
+                        ),
+                    ],
+                  ),
+                  onTap: () {
+                    _showSetWeightDialog(context, user, bodyWeightUnit);
+                  },
+                ),
+                _ProfileTile(
+                  identifier: 'profile-target-weight',
+                  palette: palette,
+                  icon: Icons.flag_rounded,
+                  title: S.of(context).profileTargetWeightLabel,
+                  subtitle: user.targetWeightKg == null
+                      ? S.of(context).profileTargetWeightNotSetLabel
+                      : formatBodyWeight(
+                          user.targetWeightKg!,
+                          bodyWeightUnit,
+                          kgLabel: S.of(context).kgLabel,
+                          lbLabel: S.of(context).lbsLabel,
+                          stLabel: S.of(context).stLabel,
+                        ),
+                  onTap: () =>
+                      _showSetTargetWeightDialog(context, user, bodyWeightUnit),
+                ),
+                // The opt-in linear taper scales the daily kcal deficit down
+                // as current weight approaches the target. Surfaced here only
+                // once a target weight is set, since without one the toggle
+                // has nothing to scale against.
+                if (user.targetWeightKg != null)
+                  _ProfileSwitchTile(
+                    identifier: 'profile-calorie-taper',
+                    palette: palette,
+                    icon: Icons.trending_down_rounded,
+                    title: S.of(context).settingsCaloriesTaperLabel,
+                    subtitle: S.of(context).settingsCaloriesTaperDescription,
+                    value: user.caloriesTaperEnabled,
+                    onChanged: (v) => _profileBloc.setCaloriesTaperEnabled(v),
+                  ),
+                _ProfileTile(
+                  identifier: 'profile-weight-history',
+                  palette: palette,
+                  icon: Icons.show_chart_rounded,
+                  title: S.of(context).profileWeightHistoryTitle,
+                  showChevron: true,
+                  onTap: () => Navigator.of(
+                    context,
+                  ).pushNamed(NavigationOptions.weightHistoryRoute),
+                ),
+                _ProfileTile(
+                  identifier: 'profile-fasting-entry',
+                  palette: palette,
+                  icon: Icons.timer_rounded,
+                  title: S.of(context).profileFastingEntry,
+                  showChevron: true,
+                  onTap: () =>
+                      Navigator.of(context).pushNamed(NavigationOptions.fastingRoute),
+                ),
+              ],
+            ),
+            const SizedBox(height: Dimens.spacing24),
+            SectionHeader(
+              label: S.of(context).settingsWaterGoalLabel,
+              palette: palette,
+            ),
+            const SizedBox(height: Dimens.spacing12),
+            SectionGroup(
+              palette: palette,
+              tiles: [
+                _ProfileTile(
+                  identifier: 'profile-water-goal',
+                  palette: palette,
+                  icon: Icons.water_drop_rounded,
+                  title: S.of(context).settingsWaterGoalLabel,
+                  subtitle: usesImperialFoodUnits
+                      ? '${UnitCalc.mlToFlOz(effectiveWaterGoalMl.toDouble()).round()} ${S.of(context).flOzUnit}'
+                      : '$effectiveWaterGoalMl ${S.of(context).mlLabel}',
+                  onTap: () => _showWaterGoalDialog(context, usesImperialFoodUnits),
+                ),
+              ],
+            ),
+            const SizedBox(height: Dimens.spacing24),
+            SectionHeader(
+              label: S.of(context).profileLabel,
+              palette: palette,
+            ),
+            const SizedBox(height: Dimens.spacing12),
+            SectionGroup(
+              palette: palette,
+              tiles: [
+                _ProfileTile(
+                  identifier: 'profile-height',
+                  palette: palette,
+                  icon: Icons.height_rounded,
+                  title: S.of(context).heightLabel,
+                  subtitle: formatHeight(
+                    user.heightCM,
+                    usesImperialHeightUnits,
+                    cmLabel: S.of(context).cmLabel,
+                    ftLabel: S.of(context).ftLabel,
+                    inLabel: S.of(context).inLabel,
+                  ),
+                  onTap: () {
+                    _showSetHeightDialog(context, user, usesImperialHeightUnits);
+                  },
+                ),
+                _ProfileTile(
+                  identifier: 'profile-age',
+                  palette: palette,
+                  icon: Icons.cake_rounded,
+                  title: S.of(context).ageLabel,
+                  subtitle: S.of(context).yearsLabel(user.age),
+                  onTap: () {
+                    _showSetBirthdayDialog(context, user);
+                  },
+                ),
+                _ProfileTile(
+                  identifier: 'profile-gender',
+                  palette: palette,
+                  iconWidget: user.gender.getIcon(),
+                  title: S.of(context).genderLabel,
+                  subtitle: user.gender.getName(context),
+                  onTap: () {
+                    _showSetGenderDialog(context, user);
+                  },
+                ),
+                if (user.gender == UserGenderEntity.nonBinary)
+                  _ProfileTile(
+                    identifier: 'profile-calories-profile',
+                    palette: palette,
+                    icon: Icons.tune_rounded,
+                    title: S.of(context).caloriesProfileInfoTitle,
+                    subtitle: (user.caloriesProfile ?? CaloriesProfileEntity.averaged)
+                        .getName(context),
+                    onTap: () {
+                      _showCaloriesProfileDialog(context, user);
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: Dimens.spacing24),
+            SectionHeader(label: S.of(context).recipesLabel, palette: palette),
+            const SizedBox(height: Dimens.spacing12),
+            SectionGroup(
+              palette: palette,
+              tiles: [
+                _ProfileTile(
+                  identifier: 'profile-recipes',
+                  palette: palette,
+                  icon: Icons.menu_book_rounded,
+                  title: S.of(context).recipesLabel,
+                  showChevron: true,
+                  onTap: () =>
+                      Navigator.of(context).pushNamed(NavigationOptions.recipesRoute),
+                ),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: Dimens.spacing12),
+        _Fold(
+          id: 'settings',
+          palette: palette,
+          icon: Icons.settings_rounded,
+          title: S.of(context).settingsLabel,
+          children: [
+            for (final (part, icon, title) in [
+              (
+                SettingsPart.units,
+                Icons.straighten_rounded,
+                S.of(context).settingsCategoryUnits,
               ),
-              onTap: () {
-                _showSetWeightDialog(context, user, bodyWeightUnit);
-              },
-            ),
-            _ProfileTile(
-              identifier: 'profile-target-weight',
-              palette: palette,
-              icon: Icons.flag_rounded,
-              title: S.of(context).profileTargetWeightLabel,
-              subtitle: user.targetWeightKg == null
-                  ? S.of(context).profileTargetWeightNotSetLabel
-                  : formatBodyWeight(
-                      user.targetWeightKg!,
-                      bodyWeightUnit,
-                      kgLabel: S.of(context).kgLabel,
-                      lbLabel: S.of(context).lbsLabel,
-                      stLabel: S.of(context).stLabel,
-                    ),
-              onTap: () =>
-                  _showSetTargetWeightDialog(context, user, bodyWeightUnit),
-            ),
-            // The opt-in linear taper scales the daily kcal deficit down
-            // as current weight approaches the target. Surfaced here only
-            // once a target weight is set, since without one the toggle
-            // has nothing to scale against.
-            if (user.targetWeightKg != null)
-              _ProfileSwitchTile(
-                identifier: 'profile-calorie-taper',
-                palette: palette,
-                icon: Icons.trending_down_rounded,
-                title: S.of(context).settingsCaloriesTaperLabel,
-                subtitle: S.of(context).settingsCaloriesTaperDescription,
-                value: user.caloriesTaperEnabled,
-                onChanged: (v) => _profileBloc.setCaloriesTaperEnabled(v),
+              (
+                SettingsPart.goals,
+                Icons.track_changes_rounded,
+                S.of(context).settingsCategoryGoals,
               ),
-            _ProfileTile(
-              identifier: 'profile-weight-history',
-              palette: palette,
-              icon: Icons.show_chart_rounded,
-              title: S.of(context).profileWeightHistoryTitle,
-              showChevron: true,
-              onTap: () => Navigator.of(
-                context,
-              ).pushNamed(NavigationOptions.weightHistoryRoute),
-            ),
-            _ProfileTile(
-              identifier: 'profile-fasting-entry',
-              palette: palette,
-              icon: Icons.timer_rounded,
-              title: S.of(context).profileFastingEntry,
-              showChevron: true,
-              onTap: () =>
-                  Navigator.of(context).pushNamed(NavigationOptions.fastingRoute),
+              (
+                SettingsPart.display,
+                Icons.dashboard_customize_rounded,
+                S.of(context).settingsCategoryDisplay,
+              ),
+              (
+                SettingsPart.appearance,
+                Icons.palette_rounded,
+                S.of(context).settingsCategoryAppearance,
+              ),
+              (
+                SettingsPart.notifications,
+                Icons.notifications_rounded,
+                S.of(context).settingsNotificationsLabel,
+              ),
+              (
+                SettingsPart.data,
+                Icons.storage_rounded,
+                S.of(context).settingsCategoryData,
+              ),
+            ])
+              Padding(
+                padding: const EdgeInsets.only(bottom: Dimens.spacing12),
+                child: _SettingsSection(
+                  key: ValueKey(part),
+                  palette: palette,
+                  part: part,
+                  icon: icon,
+                  title: title,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: Dimens.spacing12),
+        _Fold(
+          id: 'about',
+          palette: palette,
+          icon: Icons.info_outline_rounded,
+          title: S.of(context).settingsCategoryAbout,
+          children: const [
+            SettingsScreen(
+              embedded: true,
+              parts: {SettingsPart.about},
+              banner: false,
             ),
           ],
         ),
         const SizedBox(height: Dimens.spacing24),
-        SectionHeader(
-          label: S.of(context).settingsWaterGoalLabel,
-          palette: palette,
-        ),
-        const SizedBox(height: Dimens.spacing12),
-        SectionGroup(
-          palette: palette,
-          tiles: [
-            _ProfileTile(
-              identifier: 'profile-water-goal',
-              palette: palette,
-              icon: Icons.water_drop_rounded,
-              title: S.of(context).settingsWaterGoalLabel,
-              subtitle: usesImperialFoodUnits
-                  ? '${UnitCalc.mlToFlOz(effectiveWaterGoalMl.toDouble()).round()} ${S.of(context).flOzUnit}'
-                  : '$effectiveWaterGoalMl ${S.of(context).mlLabel}',
-              onTap: () => _showWaterGoalDialog(context, usesImperialFoodUnits),
-            ),
-          ],
-        ),
-        const SizedBox(height: Dimens.spacing24),
-        SectionHeader(
-          label: S.of(context).profileLabel,
-          palette: palette,
-        ),
-        const SizedBox(height: Dimens.spacing12),
-        SectionGroup(
-          palette: palette,
-          tiles: [
-            _ProfileTile(
-              identifier: 'profile-height',
-              palette: palette,
-              icon: Icons.height_rounded,
-              title: S.of(context).heightLabel,
-              subtitle: formatHeight(
-                user.heightCM,
-                usesImperialHeightUnits,
-                cmLabel: S.of(context).cmLabel,
-                ftLabel: S.of(context).ftLabel,
-                inLabel: S.of(context).inLabel,
-              ),
-              onTap: () {
-                _showSetHeightDialog(context, user, usesImperialHeightUnits);
-              },
-            ),
-            _ProfileTile(
-              identifier: 'profile-age',
-              palette: palette,
-              icon: Icons.cake_rounded,
-              title: S.of(context).ageLabel,
-              subtitle: S.of(context).yearsLabel(user.age),
-              onTap: () {
-                _showSetBirthdayDialog(context, user);
-              },
-            ),
-            _ProfileTile(
-              identifier: 'profile-gender',
-              palette: palette,
-              iconWidget: user.gender.getIcon(),
-              title: S.of(context).genderLabel,
-              subtitle: user.gender.getName(context),
-              onTap: () {
-                _showSetGenderDialog(context, user);
-              },
-            ),
-            if (user.gender == UserGenderEntity.nonBinary)
-              _ProfileTile(
-                identifier: 'profile-calories-profile',
-                palette: palette,
-                icon: Icons.tune_rounded,
-                title: S.of(context).caloriesProfileInfoTitle,
-                subtitle: (user.caloriesProfile ?? CaloriesProfileEntity.averaged)
-                    .getName(context),
-                onTap: () {
-                  _showCaloriesProfileDialog(context, user);
-                },
-              ),
-          ],
-        ),
-        const SizedBox(height: Dimens.spacing24),
-        SectionHeader(label: S.of(context).recipesLabel, palette: palette),
-        const SizedBox(height: Dimens.spacing12),
-        SectionGroup(
-          palette: palette,
-          tiles: [
-            _ProfileTile(
-              identifier: 'profile-recipes',
-              palette: palette,
-              icon: Icons.menu_book_rounded,
-              title: S.of(context).recipesLabel,
-              showChevron: true,
-              onTap: () =>
-                  Navigator.of(context).pushNamed(NavigationOptions.recipesRoute),
-            ),
-          ],
-        ),
-        const SizedBox(height: Dimens.spacing24),
-        SectionHeader(label: S.of(context).settingsLabel, palette: palette),
-        const SizedBox(height: Dimens.spacing12),
-        for (final (part, icon, title) in [
-          (
-            SettingsPart.units,
-            Icons.straighten_rounded,
-            S.of(context).settingsCategoryUnits,
-          ),
-          (
-            SettingsPart.goals,
-            Icons.track_changes_rounded,
-            S.of(context).settingsCategoryGoals,
-          ),
-          (
-            SettingsPart.display,
-            Icons.dashboard_customize_rounded,
-            S.of(context).settingsCategoryDisplay,
-          ),
-          (
-            SettingsPart.appearance,
-            Icons.palette_rounded,
-            S.of(context).settingsCategoryAppearance,
-          ),
-          (
-            SettingsPart.notifications,
-            Icons.notifications_rounded,
-            S.of(context).settingsNotificationsLabel,
-          ),
-          (
-            SettingsPart.data,
-            Icons.storage_rounded,
-            S.of(context).settingsCategoryData,
-          ),
-        ])
-          Padding(
-            padding: const EdgeInsets.only(bottom: Dimens.spacing12),
-            child: _SettingsSection(
-              key: ValueKey(part),
-              palette: palette,
-              part: part,
-              icon: icon,
-              title: title,
-            ),
-          ),
-        const SizedBox(height: Dimens.spacing12),
-        SectionHeader(
-          label: S.of(context).settingsCategoryAbout,
-          palette: palette,
-        ),
-        const SizedBox(height: Dimens.spacing12),
-        const _AboutSection(),
+        // Always in sight at the end: who makes ONT+, and the two links.
+        const _Signature(),
       ],
     );
   }
@@ -747,27 +774,157 @@ class _SettingsSectionState extends State<_SettingsSection>
   }
 }
 
-/// About, always open at the end of the tab: who makes ONT+, and where to
-/// report a problem or donate.
-class _AboutSection extends StatefulWidget {
-  const _AboutSection();
+/// One point of the You tab: a card to tap, and what belongs to it below
+/// it, closed until opened. Only what was once opened gets built.
+class _Fold extends StatefulWidget {
+  final String id;
+  final AppPalette palette;
+  final IconData icon;
+  final String title;
+  final List<Widget> children;
+
+  const _Fold({
+    required this.id,
+    required this.palette,
+    required this.icon,
+    required this.title,
+    required this.children,
+  });
 
   @override
-  State<_AboutSection> createState() => _AboutSectionState();
+  State<_Fold> createState() => _FoldState();
 }
 
-class _AboutSectionState extends State<_AboutSection>
+class _FoldState extends State<_Fold>
+    with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
+  late final AnimationController _open = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 320),
+  )..addStatusListener((_) => setState(() {}));
+  late final Animation<double> _size = CurvedAnimation(
+    parent: _open,
+    curve: Curves.easeInOutCubic,
+  );
+  bool _isOpen = false;
+  bool _built = false;
+
+  /// Open, it stays when scrolled out of sight: the list would drop it, and
+  /// coming back would find it closed.
+  @override
+  bool get wantKeepAlive => _isOpen;
+
+  void _toggle() {
+    setState(() {
+      _isOpen = !_isOpen;
+      _built = true;
+    });
+    updateKeepAlive();
+    if (motionOff(context)) {
+      _open.value = _isOpen ? 1 : 0;
+    } else if (_isOpen) {
+      _open.forward();
+    } else {
+      _open.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _open.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final accent = Theme.of(context).colorScheme.primary;
+    final text = Theme.of(context).textTheme;
+    final closed = _open.isDismissed;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          identifier: 'you-${widget.id}',
+          expanded: _isOpen,
+          child: AppCard(
+            padding: EdgeInsets.zero,
+            clipped: false,
+            child: ListTile(
+              shape: const RoundedRectangleBorder(
+                borderRadius: Dimens.borderRadiusL,
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: Dimens.spacing16,
+                vertical: Dimens.spacing4,
+              ),
+              leading: _IconChip(palette: widget.palette, icon: widget.icon),
+              title: Text(
+                widget.title,
+                style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              trailing: RotationTransition(
+                turns: Tween(begin: 0.0, end: 0.5).animate(_size),
+                child: Icon(Icons.expand_more_rounded, color: accent),
+              ),
+              onTap: _toggle,
+            ),
+          ),
+        ),
+        if (_built)
+          // Kept when closed, so what was opened inside stays as it was.
+          Offstage(
+            offstage: closed,
+            child: TickerMode(
+              enabled: !closed,
+              child: ClipRect(
+                child: SizeTransition(
+                  sizeFactor: _size,
+                  alignment: Alignment.topCenter,
+                  child: FadeTransition(
+                    opacity: _size,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SizedBox(height: Dimens.spacing16),
+                        ...widget.children,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The short signature at the end of the tab: ONT+, its version, who makes
+/// it, and where to report a problem or donate.
+class _Signature extends StatefulWidget {
+  const _Signature();
+
+  @override
+  State<_Signature> createState() => _SignatureState();
+}
+
+class _SignatureState extends State<_Signature>
     with AutomaticKeepAliveClientMixin {
-  /// Built once: scrolled past, it would load the settings again each time.
+  late final Future<String> _version = AppConst.getVersionNumber();
+
+  /// Kept, so that it does not flicker when scrolled back to.
   @override
   bool get wantKeepAlive => true;
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return const SettingsScreen(
-      embedded: true,
-      parts: {SettingsPart.about},
+    return FutureBuilder(
+      future: _version,
+      builder: (context, version) => AppBannerVersion(
+        versionNumber: version.data ?? '',
+        links: true,
+      ),
     );
   }
 }

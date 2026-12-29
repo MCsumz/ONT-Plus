@@ -286,6 +286,8 @@ class _RatedDayCell extends StatelessWidget {
           // not replay it, only a new month's cells do.
           child: Reveal(
             awaitScroll: false,
+            // Again each time the Diary is opened.
+            replays: true,
             delay: const Duration(milliseconds: 45) * wave,
             duration: const Duration(milliseconds: 420),
             curve: Curves.easeOutBack,
