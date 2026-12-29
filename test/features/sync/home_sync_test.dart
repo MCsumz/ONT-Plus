@@ -9,6 +9,7 @@ import 'package:opennutritracker/features/sync/data/home_sync_settings.dart';
 import 'package:opennutritracker/features/sync/data/sync_store.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync_keys.dart';
+import 'package:opennutritracker/features/sync/domain/sync_cipher.dart';
 import 'package:opennutritracker/features/sync/domain/sync_engine.dart';
 import 'package:opennutritracker/features/sync/domain/sync_profile.dart';
 
@@ -51,11 +52,28 @@ class _FakeEngine extends SyncEngine {
   @override
   String get activeProfileId => profileId;
 
+  /// Runs once while the next bundle is built.
+  void Function()? whileBuilding;
+
   @override
   Future<Uint8List> buildBundle({
     required String nextBaseId,
     Future<List<ArchiveFile>> Function(List<String> photoPaths)? photosApart,
-  }) async => _bundle(files);
+  }) async {
+    final during = whileBuilding;
+    whileBuilding = null;
+    during?.call();
+    return _bundle(files);
+  }
+
+  @override
+  Future<void> forgetServerBase(String profileId) async => storedBase = null;
+
+  @override
+  Future<bool> hasUnsyncedChanges() async => true;
+
+  @override
+  Future<String?> serverLineage() async => storedBase?.baseId;
 
   @override
   Future<SyncSummary> apply(
@@ -286,6 +304,127 @@ void main() {
       expect(state.uploads, isNull);
     });
 
+    group('from before profiles', () {
+      late HomeSyncTestServer old;
+
+      setUp(() async {
+        // The server as it was: one diary, whatever a phone asks for.
+        final dir = await Directory.systemTemp.createTemp('ont_old_server');
+        addTearDown(() => dir.delete(recursive: true));
+        final source = homeSyncServerScript.readAsStringSync();
+        final script = source
+            .replaceFirst('"photos", "profiles"]', '"photos"]')
+            .replaceFirst(
+              'profile = profile_id(request.get("profile"))',
+              'profile = ""',
+            )
+            .replaceFirst('if op == "profiles":', 'if op == "never":');
+        expect(script, isNot(source));
+        old = await HomeSyncTestServer.start(
+          _passphrase,
+          script: File('${dir.path}/server.py')..writeAsStringSync(script),
+        );
+        addTearDown(() => old.stop());
+      });
+
+      HomeSyncClient client([String profile = '']) => HomeSyncClient(
+        host: '127.0.0.1',
+        port: old.port,
+        authKey: keys.auth,
+        profile: profile,
+      );
+
+      test('a second profile never reaches the one diary', () async {
+        await client().push(
+          Uint8List.fromList([1, 2, 3]),
+          baseVersion: 0,
+          lineage: null,
+          device: 'Marcell · Android',
+        );
+        for (final attempt in [
+          () => client('hers').status(),
+          () => client('hers').pull(),
+          () => client('hers').push(
+            Uint8List.fromList([9]),
+            baseVersion: 0,
+            lineage: null,
+            device: 'Anna',
+            replace: true,
+          ),
+        ]) {
+          await expectLater(
+            attempt(),
+            throwsA(
+              isA<HomeSyncClientException>().having(
+                (e) => e.error,
+                'error',
+                HomeSyncError.serverTooOld,
+              ),
+            ),
+          );
+        }
+        expect((await client().status()).version, 1);
+        final listed = await client().profiles();
+        expect(listed.single.id, '');
+        expect(listed.single.state.updatedBy, 'Marcell · Android');
+      });
+    });
+
+    test('keeps the profiles apart, on disk too', () async {
+      HomeSyncClient client(String profile) => HomeSyncClient(
+        host: '127.0.0.1',
+        port: server.port,
+        authKey: keys.auth,
+        profile: profile,
+      );
+      final photo = 'a' * 64;
+      await client('his').photosPut({photo: Uint8List.fromList([7])});
+      await client('his').push(
+        Uint8List.fromList([1]),
+        baseVersion: 0,
+        lineage: null,
+        device: 'his phone',
+        photos: [photo],
+      );
+      final hers = await client('hers').push(
+        Uint8List.fromList([2]),
+        baseVersion: 0,
+        lineage: null,
+        device: 'her phone',
+        label: 'sealed',
+      );
+      await client('hers').push(
+        Uint8List.fromList([3]),
+        baseVersion: 1,
+        lineage: hers.lineage,
+        device: 'her tablet',
+      );
+      expect((await client('his').pull()).bundle, [1]);
+      expect((await client('hers').pull()).bundle, [3]);
+      expect(await client('hers').photosMissing([photo]), [photo]);
+      expect(await client('his').photosMissing([photo]), isEmpty);
+      // Each has its own log.
+      expect(
+        [for (final u in (await client('his').status()).uploads!) u.device],
+        ['his phone'],
+      );
+      expect(
+        [for (final u in (await client('hers').status()).uploads!) u.device],
+        ['her tablet', 'her phone'],
+      );
+      // The first place is untouched, and an unknown one empty and unmade.
+      expect((await client('').status()).isEmpty, isTrue);
+      expect((await client('nobody').status()).isEmpty, isTrue);
+      final listed = await client('').profiles();
+      expect([for (final p in listed) p.id], ['hers', 'his']);
+      expect(listed.first.state.label, 'sealed', reason: 'kept');
+      // No way out of the profiles folder.
+      await expectLater(
+        client('../store').status(),
+        throwsA(isA<HomeSyncClientException>()),
+      );
+    });
+
     test('a replace starts a new lineage', () async {
       final first = await client.push(
         Uint8List.fromList([1]),
@@ -331,22 +470,38 @@ void main() {
 
       tearDown(() => settingsDir.delete(recursive: true));
 
-      Future<HomeSync> phone(_FakeEngine engine, {String? address}) async {
-        final sync = HomeSync(
-          engine: engine,
-          settings: HomeSyncSettingsStore(
+      final stores = <_FakeEngine, HomeSyncSettingsStore>{};
+      HomeSyncSettingsStore settingsOf(_FakeEngine engine) =>
+          stores[engine] ??= HomeSyncSettingsStore(
             rootDir: () async =>
                 Directory('${settingsDir.path}/${identityHashCode(engine)}')
                   ..createSync(recursive: true),
             keys: _MemoryKeys(),
-          ),
+          );
+
+      /// With [join], another phone of the same person: it syncs with the
+      /// diary the server already holds, or with its first.
+      Future<HomeSync> phone(
+        _FakeEngine engine, {
+        String? address,
+        String name = '',
+        bool join = true,
+      }) async {
+        final sync = HomeSync(
+          engine: engine,
+          settings: settingsOf(engine),
           deviceName: () async => 'phone ${identityHashCode(engine)}',
+          profileName: () => name,
         );
         await sync.saveSettings(
           address: address ?? '127.0.0.1:${server.port}',
           autoSync: true,
           passphrase: _passphrase,
         );
+        if (join) {
+          final found = (await sync.serverProfiles()).profiles;
+          await sync.linkTo(found.isEmpty ? '' : found.single.id);
+        }
         return sync;
       }
 
@@ -464,17 +619,199 @@ void main() {
         expect(syncB.status.outcome, 'wrongPassphrase');
       });
 
-      test('auto sync runs every time and skips another profile', () async {
-        final a = _FakeEngine(_diary(['oats']));
-        final syncA = await phone(a);
+      test('auto sync runs every time', () async {
+        final syncA = await phone(_FakeEngine(_diary(['oats'])));
         expect(await syncA.autoSync(), isNotNull);
         expect(await syncA.autoSync(), isNotNull);
+      });
 
+      test('a diary on the server is never joined without asking', () async {
+        final husband = await phone(
+          _FakeEngine(_diary(['oats'])),
+          name: 'Marcell',
+          join: false,
+        );
+        expect((await husband.sync()).outcome, HomeSyncOutcome.uploaded);
+
+        final wife = _FakeEngine(_diary(['apple']));
+        final hers = await phone(wife, name: 'Anna', join: false);
+        for (final mode in HomeSyncMode.values) {
+          expect(
+            (await hers.sync(mode: mode)).outcome,
+            HomeSyncOutcome.chooseProfile,
+          );
+        }
+        expect(
+          (await hers.autoSync())!.outcome,
+          HomeSyncOutcome.chooseProfile,
+        );
+        expect(wife.applied, isEmpty);
+        expect(wife.files['entries'], ['apple']);
+
+        // She sees his by name, and starts her own.
+        final found = await hers.serverProfiles();
+        expect(found.canAdd, isTrue);
+        expect(found.profiles.single.name, 'Marcell');
+        await hers.linkToNew();
+        expect((await hers.sync()).outcome, HomeSyncOutcome.uploaded);
+        expect((await husband.sync()).outcome, HomeSyncOutcome.upToDate);
+        expect(wife.files['entries'], ['apple']);
+        expect(
+          [for (final p in (await hers.serverProfiles()).profiles) p.name],
+          unorderedEquals(['Marcell', 'Anna']),
+        );
+      });
+
+      test('two profiles on one phone keep diary, status and log apart', () async {
+        final engine = _FakeEngine(_diary(['oats']));
+        final sync = await phone(engine, name: 'Marcell', join: false);
+        expect((await sync.sync()).outcome, HomeSyncOutcome.uploaded);
+        final his = sync.serverProfileId;
+
+        // As a switch does it: another profile, another database.
+        final hisDiary = engine.files;
+        engine
+          ..profileId = 'p2'
+          ..files = _diary(['apple']);
+        expect(sync.status.outcome, isNull);
+        expect(sync.status.serverUploads, isNull);
+        expect(sync.confirmedAt, isNull);
+        await sync.linkToNew();
+        expect(sync.serverProfileId, isNot(his));
+        expect(sync.usedByAnother(his!), isTrue);
+        expect((await sync.sync()).outcome, HomeSyncOutcome.uploaded);
+        engine.files = _diary(['apple', 'pear']);
+        await sync.sync();
+        expect(sync.status.serverUploads, hasLength(2));
+
+        engine
+          ..profileId = 'p1'
+          ..files = hisDiary;
+        expect(sync.status.outcome, 'uploaded');
+        expect(sync.status.serverUploads, hasLength(1));
+        expect((await sync.sync()).outcome, HomeSyncOutcome.upToDate);
+        expect(engine.files['entries'], ['oats']);
+      });
+
+      test('both statuses are there after a restart', () async {
+        final engine = _FakeEngine(_diary(['oats']));
+        final sync = await phone(engine, join: false);
+        await sync.sync();
+        engine
+          ..profileId = 'p2'
+          ..files = _diary(['apple']);
+        await sync.linkToNew();
+        await sync.sync();
+        final again = HomeSync(engine: engine, settings: settingsOf(engine));
+        await again.load();
+        expect(again.serverProfileId, sync.serverProfileId);
+        expect(again.status.serverVersion, 1);
+        engine.profileId = 'p1';
+        expect(again.status.outcome, 'uploaded');
+      });
+
+      test('a switch during a sync stores nothing for the wrong one', () async {
+        final a = _FakeEngine(_diary(['oats']));
+        await (await phone(a, join: false)).sync();
         final b = _FakeEngine(_diary(['apple']));
-        final syncB = await phone(b);
-        b.profileId = 'someone else';
-        expect(await syncB.autoSync(), isNull);
-        expect((await syncB.sync()).outcome, HomeSyncOutcome.otherProfile);
+        final sync = await phone(b);
+        b.whileBuilding = () => b.profileId = 'p2';
+        expect((await sync.sync()).outcome, HomeSyncOutcome.failed);
+        expect(b.storedBase, isNull);
+        expect(sync.status.outcome, isNull, reason: 'that is of p2');
+        b.profileId = 'p1';
+        expect(sync.status.outcome, 'failed');
+        // The mix never reached the server.
+        expect((await sync.serverProfiles()).profiles.single.state.version, 1);
+      });
+
+      test('nothing syncs while the profile is being switched', () async {
+        final a = _FakeEngine(_diary(['oats']));
+        final sync = await phone(a, join: false);
+        await sync.pauseForSwitch();
+        expect((await sync.sync()).outcome, HomeSyncOutcome.busy);
+        expect(await sync.autoSync(), isNull);
+        sync.resumeAfterSwitch();
+        expect((await sync.sync()).outcome, HomeSyncOutcome.uploaded);
+      });
+
+      test('an emptied or deleted profile leaves the server alone', () async {
+        final a = _FakeEngine(_diary(['oats']));
+        final sync = await phone(a, join: false);
+        await sync.sync();
+        await sync.leaveServerProfile();
+        a.files = _diary(const []);
+        expect(await sync.syncChanges(), isNull);
+        expect((await sync.sync()).outcome, HomeSyncOutcome.chooseProfile);
+        expect((await sync.serverProfiles()).profiles.single.state.version, 1);
+      });
+
+      test('receiving from an empty place sends nothing', () async {
+        final a = _FakeEngine(_diary(const []));
+        final sync = await phone(a, join: false);
+        expect(
+          (await sync.sync(receiving: true)).outcome,
+          HomeSyncOutcome.serverEmpty,
+        );
+        expect((await sync.serverProfiles()).profiles, isEmpty);
+      });
+
+      test('the setup from before profiles goes on with its diary', () async {
+        // The diary as an older ONT+ left it, in the first place.
+        final client = HomeSyncClient(
+          host: '127.0.0.1',
+          port: server.port,
+          authKey: keys.auth,
+        );
+        await client.push(
+          SyncCipher(keys.encryption).encrypt(_bundle(_diary(['oats']))),
+          baseVersion: 0,
+          lineage: null,
+          device: 'Marcell · Android',
+        );
+        final engine = _FakeEngine(_diary(['oats', 'soup']));
+        final store = settingsOf(engine);
+        await store.keys.write(keys);
+        File('${settingsDir.path}/${identityHashCode(engine)}/ont_sync/'
+            'home_sync_config.json')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(
+            jsonEncode({
+              'address': '127.0.0.1:${server.port}',
+              'autoSync': true,
+              'profileId': 'p1',
+            }),
+          );
+        File('${settingsDir.path}/${identityHashCode(engine)}/ont_sync/'
+            'home_sync_status.json')
+          .writeAsStringSync(
+            jsonEncode({'outcome': 'synced', 'serverVersion': 1}),
+          );
+        final sync = HomeSync(
+          engine: engine,
+          settings: store,
+          deviceName: () async => 'new',
+          profileName: () => 'Marcell',
+        );
+        await sync.load();
+        expect(sync.serverProfileId, '');
+        expect(sync.status.outcome, 'synced');
+        var found = await sync.serverProfiles();
+        expect(found.profiles.single.name, 'Marcell', reason: 'its uploads');
+        expect((await sync.sync()).outcome, HomeSyncOutcome.synced);
+        expect((await client.status()).version, 2);
+        found = await sync.serverProfiles();
+        expect(found.profiles.single.id, '');
+        // An older ONT+ still finds its setting.
+        final config = jsonDecode(
+          File('${settingsDir.path}/${identityHashCode(engine)}/ont_sync/'
+                  'home_sync_config.json')
+              .readAsStringSync(),
+        );
+        expect(config['profileId'], 'p1');
+        // Another profile on the phone has not joined it.
+        engine.profileId = 'p2';
+        expect((await sync.sync()).outcome, HomeSyncOutcome.chooseProfile);
       });
     });
   });

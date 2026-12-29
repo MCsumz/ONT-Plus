@@ -17,6 +17,10 @@ class SecureAppStorageProvider {
   // boxes to open in the first place.
   static const _activeProfileTag = "ActiveProfileTag";
 
+  // Set once every profile has its own custom meals, recipes and activity
+  // templates (see splitSharedLibraries).
+  static const _librariesSplitTag = "LibrariesSplitTag";
+
   // Flutter Secure Storage defaults resetOnError to true, which permanently
   // wipes every stored secret after a decrypt / keystore failure. Combined
   // with Hive crash recovery, that mints a new AES key over existing
@@ -109,6 +113,12 @@ class SecureAppStorageProvider {
   Future<String?> getActiveProfileId() async {
     return _secureStorage.read(key: _activeProfileTag);
   }
+
+  Future<bool> librariesSplit() async =>
+      await _secureStorage.read(key: _librariesSplitTag) == 'true';
+
+  Future<void> setLibrariesSplit() =>
+      _secureStorage.write(key: _librariesSplitTag, value: 'true');
 
   Future<void> setActiveProfileId(String profileId) async {
     await _secureStorage.write(key: _activeProfileTag, value: profileId);

@@ -11,6 +11,13 @@ import 'package:provider/provider.dart';
 /// than after a restart.
 Future<void> refreshAfterSync(BuildContext context) async {
   ProfileSwitchCoordinator.reloadTabBlocs();
+  await applySavedLook(context);
+}
+
+/// Theme, accent colour and energy unit as they are stored now, after a sync
+/// or a profile switch changed them.
+Future<void> applySavedLook(BuildContext context) async {
+  if (!locator.isRegistered<GetConfigUsecase>()) return;
   final config = await locator<GetConfigUsecase>().getConfig();
   if (!context.mounted) return;
   try {

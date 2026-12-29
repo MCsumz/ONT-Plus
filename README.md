@@ -24,7 +24,7 @@
 <p align="center">
   <img src="docs/screens/trends-dark.png" width="250" alt="Trends charts in dark mode" />
   <img src="docs/screens/settings-dark.png" width="250" alt="Settings in groups, dark mode" />
-  <img src="docs/screens/about.png" width="250" alt="About" />
+  <img src="docs/screens/profiles.png" width="250" alt="Choosing who is using ONT+" />
 </p>
 
 ## What it does
@@ -41,6 +41,8 @@
 - **Sync without a cloud:** two phones sync directly over your Wi-Fi with a QR code. Or run the tiny
   [home sync server](tools/home_sync_server/README.md) at home and every phone keeps itself up to date
   while it is on your network. Everything is encrypted on the phone first.
+- **A profile for everyone:** several people can use one phone or one home server, each with their own
+  diary, foods, recipes, goals, theme and units.
 - **Everything in one backup:** the JSON export holds your whole diary, photos and settings.
 - **Updates in the app (Android):** ONT+ checks GitHub once a day, shows what is new and installs with
   one tap. You can put it off, skip a version or turn the check off.

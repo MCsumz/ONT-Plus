@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/utils/frame_watch.dart';
-import 'package:opennutritracker/core/utils/glass_menu_setting.dart';
+import 'package:opennutritracker/core/utils/phone_setting.dart';
 import 'package:opennutritracker/core/utils/haptics.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/presentation/widgets/add_item_bottom_sheet.dart';

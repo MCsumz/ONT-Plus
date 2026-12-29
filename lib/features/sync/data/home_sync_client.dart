@@ -50,6 +50,9 @@ class HomeServerState {
   /// The last uploads, newest first; null on a server that keeps none.
   final List<HomeSyncUpload>? uploads;
 
+  /// Whose diary this is, sealed by the phones; null until one sent it.
+  final String? label;
+
   const HomeServerState({
     required this.version,
     this.lineage,
@@ -57,6 +60,7 @@ class HomeServerState {
     this.updatedBy,
     this.size = 0,
     this.uploads,
+    this.label,
   });
 
   bool get isEmpty => version == 0;
@@ -69,6 +73,7 @@ class HomeServerState {
         updatedBy: json['updatedBy'] as String?,
         size: (json['size'] as num?)?.toInt() ?? 0,
         uploads: HomeSyncUpload.listFromJson(json['uploads']),
+        label: json['label'] as String?,
       );
 }
 
@@ -81,6 +86,10 @@ enum HomeSyncError {
 
   /// Another phone pushed since this one pulled.
   conflict,
+
+  /// The server is from before profiles, and this phone's profile is not the
+  /// one diary it can keep.
+  serverTooOld,
 
   /// Something answered that is not an ONT+ home sync server.
   protocol,
@@ -108,18 +117,26 @@ class HomeSyncClient {
   /// The server keeps photos apart from the diary (see [photosMissing]).
   static const photosFeature = 'photos';
 
+  /// The server keeps a diary for each of several profiles.
+  static const profilesFeature = 'profiles';
+
   static const defaultPort = 47474;
   static const _service = 'ont-plus-home-sync';
 
   final String host;
   final int port;
   final Uint8List authKey;
+
+  /// Which of the server's profiles this client reads and writes; empty for
+  /// the one diary it kept before there were profiles.
+  final String profile;
   final Duration connectTimeout;
 
   HomeSyncClient({
     required this.host,
     required this.port,
     required this.authKey,
+    this.profile = '',
     this.connectTimeout = const Duration(seconds: 3),
   });
 
@@ -151,6 +168,26 @@ class HomeSyncClient {
         return HomeServerState.fromJson(response);
       });
 
+  /// Every profile the server holds a diary of. A server from before
+  /// profiles has the one, if any.
+  Future<List<({String id, HomeServerState state})>> profiles() async {
+    try {
+      return await _session('profiles', const {}, (channel, response) async {
+        return [
+          for (final row in response['profiles'] as List? ?? const [])
+            if (row is Map<String, dynamic> && row['id'] is String)
+              (id: row['id'] as String, state: HomeServerState.fromJson(row)),
+        ];
+      });
+    } on HomeSyncClientException catch (e) {
+      if (e.error != HomeSyncError.serverTooOld) rethrow;
+      final only = await _session('status', const {}, (channel, json) async {
+        return HomeServerState.fromJson(json);
+      }, profile: '');
+      return [if (!only.isEmpty) (id: '', state: only)];
+    }
+  }
+
   /// The server's state and, unless it holds nothing, its sealed bundle.
   Future<({HomeServerState state, Uint8List? bundle})> pull({
     SyncProgress? onProgress,
@@ -166,7 +203,8 @@ class HomeSyncClient {
   /// only on top of [baseVersion] of [lineage] — the version this phone
   /// merged with — else [HomeSyncError.conflict].
   /// [photos] names the photos this version uses, so the server keeps
-  /// them; null on a server without [photosFeature].
+  /// them; null on a server without [photosFeature]. [label] says whose
+  /// diary it is, sealed.
   Future<HomeServerState> push(
     Uint8List sealedBundle, {
     required int baseVersion,
@@ -174,6 +212,7 @@ class HomeSyncClient {
     required String device,
     bool replace = false,
     List<String>? photos,
+    String? label,
     SyncProgress? onProgress,
   }) => _session(
     'push',
@@ -183,6 +222,7 @@ class HomeSyncClient {
       'device': device,
       'replace': replace,
       'photos': ?photos,
+      'label': ?label,
     },
     (channel, response) async {
       if (response['send'] != true) {
@@ -235,8 +275,10 @@ class HomeSyncClient {
   Future<T> _session<T>(
     String op,
     Map<String, Object?> fields,
-    Future<T> Function(SyncFrameChannel, Map<String, dynamic>) body,
-  ) async {
+    Future<T> Function(SyncFrameChannel, Map<String, dynamic>) body, {
+    String? profile,
+  }) async {
+    final wanted = profile ?? this.profile;
     final SyncFrameChannel channel;
     try {
       channel = await SyncFrameChannel.connect(
@@ -262,11 +304,22 @@ class HomeSyncClient {
         for (final feature in hello['features'] as List? ?? const [])
           '$feature',
       };
+      // Before anything is asked: a server that does not know profiles would
+      // ignore the name and use its one diary, somebody else's.
+      if ((wanted.isNotEmpty || op == 'profiles') &&
+          !features.contains(profilesFeature)) {
+        throw const HomeSyncClientException(HomeSyncError.serverTooOld);
+      }
       final proof = HomeSyncKeys.proof(authKey, _fromHex(nonceHex), op);
       await channel.write(
         Uint8List.fromList(
           utf8.encode(
-            jsonEncode({'op': op, 'proof': _toHex(proof), ...fields}),
+            jsonEncode({
+              'op': op,
+              'proof': _toHex(proof),
+              if (wanted.isNotEmpty) 'profile': wanted,
+              ...fields,
+            }),
           ),
         ),
       );

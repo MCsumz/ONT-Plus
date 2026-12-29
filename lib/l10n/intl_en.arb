@@ -391,7 +391,7 @@
   "settingsDeleteAllDataLabel": "Reset profile data",
   "settingsDeleteAllDataSubtitle": "Profile, meals, activities, weight history and fasting sessions",
   "settingsDeleteAllDataConfirmTitle": "Reset profile data?",
-  "settingsDeleteAllDataConfirmContent": "This removes your profile, meals, activities, weight history and fasting sessions for the current profile only. It also removes any AI provider key and server address, which are shared by every profile on this device. Shared content (custom meals, recipes, activity templates) and the Open Food Facts and USDA Food Data Central catalogues are not affected. This cannot be undone.",
+  "settingsDeleteAllDataConfirmContent": "This removes your profile, meals, activities, weight history and fasting sessions for the current profile only. It also removes any AI provider key and server address, which are shared by every profile on this device. Your custom meals, recipes and activity templates stay, and the Open Food Facts and USDA Food Data Central catalogues are not affected. This cannot be undone.",
   "policyChangeNoticeTitle": "We updated the privacy policy",
   "policyChangeNoticeBody": "Nothing the app does has changed. What changed is how much of it we tell you.\n\nServices that were always receiving your searches are now named. There is a new section covering health data, for the workout import you can switch on. And we now disclose the approximate location our food-search backend records alongside a request, and keeps for 24 hours.\n\nYour diary stays on your device, as it always has.",
   "policyChangeNoticeReadAction": "Read the policy",
@@ -1320,7 +1320,7 @@
   "defaultProfileName": "Profile 1",
   "profileActiveLabel": "Active",
   "deleteProfileConfirmTitle": "Delete profile?",
-  "deleteProfileConfirmContent": "This permanently deletes the profile and all of its data and cannot be undone.",
+  "deleteProfileConfirmContent": "This permanently deletes the profile and all of its data from this phone and cannot be undone. If it syncs with your home server, its diary stays there.",
   "copyToProfileLabel": "Copy to profile",
   "copiedToProfileSnackbar": "Meal copied to profile",
   "copyActionLabel": "Copy",
@@ -1717,7 +1717,7 @@
     "placeholders": { "releasesUrl": { "type": "String" } }
   },
   "homeSyncTitle": "Home server sync",
-  "homeSyncIntro": "Keep every phone in step through a small server on your home network. On that network ONT+ syncs with the server by itself while it is open — additions, edits and deletions go both ways. Pull down on any main page to sync right away. Away from home nothing happens. The server only ever stores your data encrypted with your passphrase.",
+  "homeSyncIntro": "Keep every phone in step through a small server on your home network. On that network ONT+ syncs with the server by itself while it is open — additions, edits and deletions go both ways. Pull down on any main page to sync right away. Away from home nothing happens. Every profile has its own diary on the server, apart from the others, and the server only ever stores it encrypted with your passphrase.",
   "homeSyncSettingsSubtitleOff": "Not set up",
   "homeSyncAddressLabel": "Server address",
   "homeSyncAddressHint": "The server's IP address or host name",
@@ -1734,11 +1734,11 @@
   "homeSyncSyncingLabel": "Syncing…",
   "homeSyncRefreshTitle": "Refresh data",
   "homeSyncReplaceServerLabel": "Server ← this phone",
-  "homeSyncReplaceServerSubtitle": "Replace the server's data with this phone's",
+  "homeSyncReplaceServerSubtitle": "Replace this profile's data on the server with this phone's",
   "homeSyncReplaceLocalLabel": "This phone ← server",
-  "homeSyncReplaceLocalSubtitle": "Replace this phone's data with the server's",
-  "homeSyncReplaceServerConfirm": "The server's data becomes exactly this phone's. Entries only the server or other phones have will be removed from the server and, at their next sync, from those phones. The server keeps its last copies in its history folder.",
-  "homeSyncReplaceLocalConfirm": "This phone's data becomes exactly the server's, including your profile and settings. Entries only this phone has will be deleted. Make a backup first if unsure.",
+  "homeSyncReplaceLocalSubtitle": "Replace this profile's data on this phone with the server's",
+  "homeSyncReplaceServerConfirm": "This profile's data on the server becomes exactly this phone's. Entries only the server or other phones have will be removed from the server and, at their next sync, from those phones. Other profiles are not touched. The server keeps its last copies in its history folder.",
+  "homeSyncReplaceLocalConfirm": "This profile's data on this phone becomes exactly the server's, including its settings. Entries only this phone has will be deleted. Other profiles are not touched. Make a backup first if unsure.",
   "homeSyncReplaceAction": "Replace",
   "homeSyncRemoveLabel": "Turn off and forget server",
   "homeSyncNever": "Never synced",
@@ -1770,7 +1770,7 @@
     }
   },
   "homeSyncUploadsTitle": "Last uploads",
-  "homeSyncUploadsNote": "The last 5 at most. A phone only uploads when something was changed on it. What was changed is encrypted, so the server can't show it.",
+  "homeSyncUploadsNote": "The last 5 of this profile at most. A phone only uploads when something was changed on it. What was changed is encrypted, so the server can't show it.",
   "homeSyncUploadsOldServer": "The home server needs an update for this: run install.sh from tools/home_sync_server again.",
   "homeSyncIndicatorUpToDate": "Up to date · {time}",
   "@homeSyncIndicatorUpToDate": {
@@ -1795,7 +1795,8 @@
   "homeSyncOutcomeReplacedLocal": "This phone replaced with the server's data",
   "homeSyncOutcomeUnreachable": "Server not reachable — not on the home network, or it's off",
   "homeSyncOutcomeWrongPassphrase": "The server didn't accept the passphrase",
-  "homeSyncOutcomeOtherProfile": "Home sync is set up for another profile on this phone",
+  "homeSyncOutcomeChooseProfile": "Choose whose diary on the server is yours",
+  "homeSyncOutcomeServerTooOld": "The home server needs an update before it can keep a second profile",
   "homeSyncOutcomeBusy": "A sync is already running",
   "homeSyncOutcomeServerBusy": "Other phones kept syncing at the same time — try again",
   "homeSyncOutcomeServerEmpty": "The server holds no data yet",
@@ -1978,5 +1979,67 @@
   "supportDonateTitle": "Donate",
   "supportDonateSubtitle": "Opens PayPal. Only if you like. ONT+ stays free, and it unlocks nothing.",
   "glassMenuTitle": "Glass menu",
-  "glassMenuSubtitle": "See-through like glass. Turn it off if the app feels slow."
+  "glassMenuSubtitle": "See-through like glass. Turn it off if the app feels slow.",
+  "serverProfileUnnamed": "Profile without a name",
+  "serverProfileLastSync": "Last synced {time} from {device}",
+  "@serverProfileLastSync": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "serverProfileNew": "New profile",
+  "serverProfileNewSubtitle": "Starts with an empty diary of its own",
+  "serverProfileNewForThis": "A new profile for this diary",
+  "serverProfileNewForThisSubtitle": "Keeps it apart from the ones on the server",
+  "serverProfileNewTooOld": "Update the home server first: run install.sh from tools/home_sync_server again. Until then it can keep only one profile.",
+  "serverProfileChooseTitle": "Whose diary is this?",
+  "serverProfileChooseIntro": "Your home server already holds a diary. Choose yours, or keep this one apart as a new profile.",
+  "serverProfileAddTitle": "Add profile",
+  "serverProfileAddIntro": "Take over a profile from your home server, or start a new one.",
+  "serverProfileOnServerLabel": "On your home server",
+  "serverProfileNoOthers": "No other profile on the server.",
+  "serverProfileUnreachable": "Your home server cannot be reached right now, so its profiles are not listed.",
+  "serverProfileRetry": "Try again",
+  "serverProfileJoinTitle": "Join the two diaries?",
+  "serverProfileJoinContent": "Everything on this phone and everything in \"{name}\" on the server become one diary, on every phone that uses it. Only do this if both are yours.",
+  "@serverProfileJoinContent": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverProfileJoinAction": "Join",
+  "serverProfileRowTitle": "Profile on the server",
+  "serverProfileRowLinked": "{name} has a diary of its own there",
+  "@serverProfileRowLinked": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverProfileRowMissing": "Not chosen yet",
+  "serverProfileTaking": "Getting {name} from your home server…",
+  "@serverProfileTaking": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverProfileTakeFailed": "That did not work",
+  "homeServerOnboardingLabel": "Use my home server",
+  "homeServerOnboardingSubtitle": "Take over your profile from it, or add a new one to it.",
+  "homeServerConnectIntro": "Enter what your other phone shows under Settings → Home server sync. Your phone has to be on the home network.",
+  "homeServerConnectAction": "Connect",
+  "homeServerConnectedNew": "Connected. Now set up your profile.",
+  "profilePickerTitle": "Who's using ONT+?",
+  "askProfileTitle": "Ask at the start",
+  "askProfileSubtitle": "Show who's using ONT+ each time it opens"
 }

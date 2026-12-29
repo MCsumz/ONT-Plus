@@ -1,6 +1,7 @@
 # ONT+ home sync server
 
-A tiny server for your home network that keeps one copy of your ONT+ diary.
+A tiny server for your home network that keeps one copy of your ONT+ diary,
+and of everybody else's in the household, each on its own.
 Every phone with ONT+ syncs with it when the app opens on that network, and a
 few seconds after something is changed, so all of them always show the same diary. It works like an account
 with a sync server, but without the account and without the internet.
@@ -14,9 +15,14 @@ with a sync server, but without the account and without the internet.
   *Sync with another phone*: additions, edits and deletions from every phone
   are carried over, and nothing is lost when two phones change things
   between syncs.
-- **History.** The last 10 versions are kept in `history/`.
+- **A profile each.** Every ONT+ profile has a diary of its own on the server,
+  with its own versions, photos and upload log. They never mix: a phone asks
+  before it joins a diary that is already there. Everybody uses the same
+  passphrase, so whoever knows it can open every profile.
+- **History.** The last 10 versions of every profile are kept in `history/`.
 - **Last uploads.** The server notes when each of the last 5 uploads came and
-  from which phone; ONT+ lists them in **Settings → Home server sync**.
+  from which phone, for each profile; ONT+ lists them in
+  **Settings → Home server sync**.
 - **Photos travel once.** Each photo is encrypted on its own and stored in
   `photos/` under a name the phones derive from it with their key, so the
   server can't tell what it shows. A sync sends only the diary and a list of
@@ -59,8 +65,13 @@ In ONT+, go to **Settings → Home server sync** and enter:
 Then tap **Sync now**.
 
 - The first phone uploads its diary.
-- Each later phone merges its own entries in on its first sync; nothing is
-  deleted on that first sync.
+- Each later phone asks whose diary it is. Choose yours, and it merges its own
+  entries in; nothing is deleted on that first sync. Or start a new profile
+  for somebody else.
+
+On a phone without a diary yet, tap **Use my home server** on the welcome
+page instead: it takes over the profile you choose, or adds a new one. On a
+phone in use, **Add profile** offers the same.
 
 After that, every phone syncs when ONT+ opens or goes to the background.
 Away from home it gives up after a few seconds without bothering you.
@@ -73,13 +84,14 @@ outright:
 - **This phone ← server:** this phone becomes exactly the server's data,
   including your profile and settings.
 
-Home sync covers the profile that was active when you saved the settings.
-Other profiles on the phone are left alone.
+Both touch only the profile in use. Deleting or resetting a profile on a phone
+leaves its diary on the server; remove it there with `remove-profile`, below.
 
 ## Maintenance
 
 ```sh
-python3 ont_plus_sync_server.py status --data /var/lib/ont-plus-sync   # version, last phone, size, photos
+python3 ont_plus_sync_server.py status --data /var/lib/ont-plus-sync   # every profile: version, last phone, size, photos
+python3 ont_plus_sync_server.py remove-profile <id> --data /var/lib/ont-plus-sync   # asks first
 ```
 
 - **Backup:** copy `/var/lib/ont-plus-sync`. It is encrypted, but the
@@ -87,6 +99,9 @@ python3 ont_plus_sync_server.py status --data /var/lib/ont-plus-sync   # version
 - **Update the server:** copy the new `ont_plus_sync_server.py` next to
   `install.sh` and run `sudo sh install.sh` again. It keeps your data and
   passphrase.
+- **Where a profile is:** the first one in the data folder itself, every other
+  in `profiles/<id>/`, with the same files. A server from before 2.8.27 keeps
+  its diary where it is; until it is updated it can hold only that one.
 - **Restore an older version:** stop the service, copy a file from
   `history/` over `bundle.bin` (and its `.photos.json` over `photos.json`), then on one phone use **Server ← this phone**
   or **This phone ← server**, as needed.
@@ -105,13 +120,16 @@ This section is for the curious.
 
 - Every message is a frame: `ONTS`, version byte `1`, an 8-byte big-endian
   length, then the payload.
-- The server opens with `{"service":"ont-plus-home-sync","v":1,"nonce":…,"features":["photos"]}`.
+- The server opens with `{"service":"ont-plus-home-sync","v":1,"nonce":…,"features":["photos","profiles"]}`.
 - The phone answers `{"op":…,"proof":HMAC-SHA256(authKey, nonce‖op),…}`, the
-  op being `status`, `pull`, `push`, `photos_missing`, `photos_put` or
-  `photos_get`.
+  op being `status`, `pull`, `push`, `photos_missing`, `photos_put`,
+  `photos_get` or `profiles`.
   - `authKey` is PBKDF2-HMAC-SHA256(passphrase, "ONT+ home sync auth v1", 150000).
   - The encryption key uses the salt "ONT+ home sync key v1" and never
     leaves the phone.
+- A request may name a `profile`; without one it means the first. `profiles`
+  lists them all with their state. A profile's name travels in its pushes as
+  `label`, sealed like the diary.
 - A push names the version it was merged with (`baseVersion`, `lineage`).
   If another phone pushed in between, the server answers `conflict` and the
   phone merges again.

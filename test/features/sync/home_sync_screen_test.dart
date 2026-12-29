@@ -134,12 +134,15 @@ void main() {
 
     final config = (await tester.runAsync(settings.readConfig))!;
     expect(config.address, 'server.local');
-    expect(config.profileId, 'p1');
+    // Nobody asked the server yet whose diary it holds.
+    expect(config.profiles, isEmpty);
+    expect(find.text('Not chosen yet'), findsOneWidget);
     expect(keys.keys, isNotNull);
     expect(find.text('Saved — type a new one to change it'), findsOneWidget);
-    expect(
+    await tester.scrollUntilVisible(
       find.byKey(const ValueKey('home-sync-replace-server')),
-      findsOneWidget,
+      100,
+      scrollable: find.byType(Scrollable).first,
     );
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('home-sync-replace-local')),
@@ -159,16 +162,25 @@ void main() {
     keys.keys = HomeSyncKeys(auth: Uint8List(32), encryption: Uint8List(32));
     await tester.runAsync(() async {
       await settings.writeConfig(
-        const HomeSyncConfig(address: 'server.local', profileId: 'p1'),
+        const HomeSyncConfig(address: 'server.local', profiles: {'p1': 'server-p1'}),
       );
-      await settings.writeStatus(
-        HomeSyncStatus(
+      await settings.writeStatuses({
+        'p1': HomeSyncStatus(
           lastAttempt: DateTime(2026, 12, 27, 16),
           lastSuccess: DateTime(2026, 12, 27, 16),
           outcome: 'synced',
           serverUploads: uploads,
         ),
-      );
+        // Another profile on this phone; its log is its own.
+        'p2': HomeSyncStatus(
+          lastAttempt: DateTime(2026, 12, 28, 9),
+          lastSuccess: DateTime(2026, 12, 28, 9),
+          outcome: 'synced',
+          serverUploads: [
+            HomeSyncUpload(DateTime(2025, 12, 28, 9), 'Berta · Android'),
+          ],
+        ),
+      });
     });
     await open(tester);
   }
@@ -184,7 +196,8 @@ void main() {
     expect(find.text('Anna · iPhone'), findsOneWidget);
     expect(find.text('Dec 26 08:05'), findsOneWidget);
     expect(find.byIcon(Icons.phone_iphone_rounded), findsOneWidget);
-    expect(find.textContaining('The last 5 at most'), findsOneWidget);
+    expect(find.textContaining('The last 5 of this profile'), findsOneWidget);
+    expect(find.text('Berta · Android'), findsNothing);
   });
 
   testWidgets('says when the server is too old to list them', (tester) async {

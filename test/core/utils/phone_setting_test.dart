@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:opennutritracker/core/utils/glass_menu_setting.dart';
+import 'package:opennutritracker/core/utils/phone_setting.dart';
 
 void main() {
   late Directory dir;

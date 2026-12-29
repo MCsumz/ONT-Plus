@@ -664,18 +664,30 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _homeBloc.add(const LoadItemsEvent());
   }
 
-  /// Show disclaimer dialog after build method
-  void _showDisclaimerDialog(BuildContext context) async {
+  bool _disclaimerShown = false;
+
+  /// Shows the disclaimer after the build that asked for it. Only one at a
+  /// time: Home is built again for every change, a sync's included, and each
+  /// of those would have put another on top.
+  void _showDisclaimerDialog(BuildContext context) {
+    if (_disclaimerShown) return;
+    _disclaimerShown = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!context.mounted) {
+        _disclaimerShown = false;
+        return;
+      }
       final dialogConfirmed = await showDialog<bool>(
         context: context,
-        builder: (context) {
-          return const DisclaimerDialog();
-        },
+        builder: (context) => const DisclaimerDialog(),
       );
       if (dialogConfirmed != null) {
         _homeBloc.saveConfigData(dialogConfirmed);
+        // Asked again only once Home has read that it was accepted.
+        if (!dialogConfirmed) _disclaimerShown = false;
         _homeBloc.add(const LoadItemsEvent());
+      } else {
+        _disclaimerShown = false;
       }
     });
   }

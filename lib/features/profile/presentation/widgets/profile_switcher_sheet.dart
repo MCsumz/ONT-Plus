@@ -6,6 +6,10 @@ import 'package:opennutritracker/core/utils/navigation_options.dart';
 import 'package:opennutritracker/features/profile/presentation/utils/profile_display_name.dart';
 import 'package:opennutritracker/features/profile/presentation/utils/profile_switch_coordinator.dart';
 import 'package:opennutritracker/features/profile/presentation/widgets/profile_avatar.dart';
+import 'package:opennutritracker/features/profile/presentation/widgets/profile_name_dialog.dart';
+import 'package:opennutritracker/features/sync/domain/home_sync.dart';
+import 'package:opennutritracker/features/sync/presentation/server_profiles_screen.dart';
+import 'package:opennutritracker/features/sync/presentation/take_server_profile_screen.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
 /// Bottom sheet that lists every profile, switches to the tapped one, and
@@ -88,50 +92,67 @@ Future<void> showProfileSwitcherSheet(BuildContext pageContext) async {
   );
 }
 
-/// Prompts for a name, creates the profile, and switches to it — which
-/// routes into onboarding so the new profile's body stats are collected.
-/// A picture can be added afterwards from the management screen.
+/// Adds a profile and switches to it. With a home server set up, one of its
+/// profiles can be taken over. A new one asks for a name and goes on to
+/// onboarding, so its body stats are collected; it syncs with a profile of
+/// its own on the server. A picture can be added afterwards from the
+/// management screen.
 Future<void> showAddProfileDialog(BuildContext pageContext) async {
-  final controller = TextEditingController();
-  final created = await showDialog<bool>(
-    context: pageContext,
-    builder: (dialogContext) {
-      final s = S.of(dialogContext);
-      return AlertDialog(
-        title: Text(s.addProfileLabel),
-        content: Semantics(
-          identifier: 'profile-name-field',
-          child: TextField(
-            controller: controller,
-            autofocus: true,
-            textCapitalization: TextCapitalization.words,
-            decoration: InputDecoration(
-              labelText: s.profileNameLabel,
-              hintText: s.profileNameHint,
-            ),
-          ),
+  final homeSync = locator.isRegistered<HomeSync>()
+      ? locator<HomeSync>()
+      : null;
+  await homeSync?.load();
+  if (!pageContext.mounted) return;
+  final synced = homeSync != null && homeSync.isConfigured;
+  if (synced) {
+    final s = S.of(pageContext);
+    final choice = await Navigator.of(pageContext).push<ServerProfileChoice>(
+      MaterialPageRoute(
+        builder: (_) => ServerProfilesScreen(
+          title: s.serverProfileAddTitle,
+          intro: s.serverProfileAddIntro,
+          newTitle: s.serverProfileNew,
+          newSubtitle: s.serverProfileNewSubtitle,
+          newWorksOffline: true,
+          forAnother: true,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(s.dialogCancelLabel),
-          ),
-          Semantics(
-            identifier: 'profile-add-confirm',
-            child: TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(s.addLabel),
-            ),
-          ),
-        ],
-      );
-    },
-  );
+      ),
+    );
+    if (choice == null || !pageContext.mounted) return;
+    if (choice.existing case final existing?) {
+      await _takeFromServer(pageContext, homeSync, existing);
+      return;
+    }
+  }
 
-  if (created != true) return;
-
+  final name = await showProfileNameDialog(pageContext);
+  if (name == null) return;
   final profile = await locator<CreateProfileUsecase>()
-      .createProfile(name: controller.text.trim());
+      .createProfile(name: name);
+  if (synced) await homeSync.linkToNew(profile.id);
   if (!pageContext.mounted) return;
   await locator<ProfileSwitchCoordinator>().switchTo(pageContext, profile);
+}
+
+Future<void> _takeFromServer(
+  BuildContext pageContext,
+  HomeSync homeSync,
+  HomeServerProfile existing,
+) async {
+  final previous = locator<GetProfilesUsecase>().activeProfileId;
+  final label = serverProfileName(pageContext, existing);
+  final navigator = Navigator.of(pageContext);
+  final profile = await locator<CreateProfileUsecase>()
+      .createProfile(name: existing.name);
+  await homeSync.linkTo(existing.id, profile.id);
+  await navigator.pushAndRemoveUntil(
+    MaterialPageRoute<void>(
+      builder: (_) => TakeServerProfileScreen(
+        name: label,
+        profile: profile,
+        previousProfileId: previous,
+      ),
+    ),
+    (_) => false,
+  );
 }

@@ -147,6 +147,7 @@ import 'package:opennutritracker/features/settings/presentation/bloc/settings_bl
 import 'package:opennutritracker/features/settings/data/tip_store.dart';
 import 'package:opennutritracker/features/settings/presentation/bloc/tip_jar_cubit.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync.dart';
+import 'package:opennutritracker/features/sync/domain/profile_switch_guard.dart';
 import 'package:opennutritracker/features/updates/domain/app_updater.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -211,6 +212,7 @@ Future<void> initLocator() async {
       locator<AiCredentialStorage>(),
       calorieWidgetStore: locator<CalorieWidgetStore>(),
       forgetTipRecord: () => locator<TipJarCubit>().forgetTip(),
+      leaveHomeServer: () => locator<HomeSync>().leaveServerProfile(),
     ),
   );
 
@@ -445,13 +447,22 @@ Future<void> initLocator() async {
       locator(),
       locator(),
       currentTrackedDayGoals: _currentTrackedDayGoals,
+      hooks: ProfileSwitchGuard(locator<HomeSync>()),
     ),
   );
   locator.registerLazySingleton<UpdateProfileUsecase>(
     () => UpdateProfileUsecase(locator()),
   );
   locator.registerLazySingleton<DeleteProfileUsecase>(
-    () => DeleteProfileUsecase(locator(), locator(), locator()),
+    () => DeleteProfileUsecase(
+      locator(),
+      locator(),
+      locator(),
+      onDeleted: (profileId) async {
+        await locator<HomeSync>().forgetProfile(profileId);
+        await ProfilePreferencesStore().forget(profileId);
+      },
+    ),
   );
   locator.registerLazySingleton<SendIntakeToProfilesUsecase>(
     () => SendIntakeToProfilesUsecase(locator()),

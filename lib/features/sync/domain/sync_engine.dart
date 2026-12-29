@@ -285,10 +285,10 @@ class SyncEngine {
   Future<void> storeServerBase(SyncBaseRecord base) =>
       store.writeBase(_profileId, SyncServerLink.partnerId, base);
 
-  /// Forgets the home server's base: the next sync with it adds what is
-  /// missing on either side and deletes nothing.
-  Future<void> forgetServerBase() => store.writeBase(
-    _profileId,
+  /// Forgets the home server's base of [profileId]: its next sync adds what
+  /// is missing on either side and deletes nothing.
+  Future<void> forgetServerBase(String profileId) => store.writeBase(
+    profileId,
     SyncServerLink.partnerId,
     const SyncBaseRecord('', {}),
   );

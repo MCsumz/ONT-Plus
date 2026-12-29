@@ -7,6 +7,23 @@ import 'package:opennutritracker/core/utils/secure_app_storage_provider.dart';
 import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/core/utils/tracked_day_reconciler.dart';
 
+/// What has to happen around a switch besides swapping the boxes.
+abstract class ProfileSwitchHooks {
+  /// Before anything changes, outside the lock: finish what still works on
+  /// the outgoing profile.
+  Future<void> beforeSwitch();
+
+  /// The outgoing profile's boxes are about to close.
+  Future<void> leaving(String profileId);
+
+  /// The incoming profile's boxes are open and its config exists; its day
+  /// rows have not been checked against the day boundary yet.
+  Future<void> entered(String profileId);
+
+  /// Always follows [beforeSwitch], also when the switch failed.
+  void afterSwitch();
+}
+
 /// Makes [profile] the active profile: swaps the open box-set, persists
 /// the active pointer, and seeds the target's config if it's brand new.
 ///
@@ -18,13 +35,16 @@ class SwitchProfileUsecase {
   final SecureAppStorageProvider _secureAppStorageProvider;
   final ConfigDataSource _configDataSource;
   final Future<TrackedDayGoals> Function()? _currentTrackedDayGoals;
+  final ProfileSwitchHooks? _hooks;
 
   SwitchProfileUsecase(
     this._hiveDBProvider,
     this._secureAppStorageProvider,
     this._configDataSource, {
     Future<TrackedDayGoals> Function()? currentTrackedDayGoals,
-  }) : _currentTrackedDayGoals = currentTrackedDayGoals;
+    ProfileSwitchHooks? hooks,
+  }) : _currentTrackedDayGoals = currentTrackedDayGoals,
+       _hooks = hooks;
 
   /// Held under [withTrackedDayLock] from the box swap to the last repair
   /// (#1317). Data sources resolve their box through the provider on every
@@ -33,13 +53,27 @@ class SwitchProfileUsecase {
   /// profile's entry to the incoming profile's row. Waiting for the lock
   /// lets every such writer finish on the profile it started on; UI writes
   /// queued behind this switch are discarded by [withProfileSwitchLock].
-  Future<void> switchProfile(ProfileEntity profile) =>
-      withProfileSwitchLock(() => _switchProfile(profile));
+  Future<void> switchProfile(ProfileEntity profile) async {
+    if (profile.id == _hiveDBProvider.activeProfileId) {
+      return withProfileSwitchLock(() => _switchProfile(profile, null));
+    }
+    await _hooks?.beforeSwitch();
+    try {
+      await withProfileSwitchLock(() => _switchProfile(profile, _hooks));
+    } finally {
+      _hooks?.afterSwitch();
+    }
+  }
 
-  Future<void> _switchProfile(ProfileEntity profile) async {
+  Future<void> _switchProfile(
+    ProfileEntity profile,
+    ProfileSwitchHooks? hooks,
+  ) async {
+    await hooks?.leaving(_hiveDBProvider.activeProfileId);
     await _hiveDBProvider.switchProfile(profile.id, profile.boxSuffix);
     await _secureAppStorageProvider.setActiveProfileId(profile.id);
     await ensureConfigInitialized(_configDataSource);
+    await hooks?.entered(profile.id);
     // The target's intake log has not been opened since the upgrade if this
     // profile was never active on the new build; repair it before the tab
     // BLoCs reload against it (#1152).

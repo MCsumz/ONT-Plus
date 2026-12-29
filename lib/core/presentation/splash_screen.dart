@@ -16,7 +16,14 @@ class SplashScreen extends StatefulWidget {
   /// splash routes once the animation finishes.
   final bool userInitialized;
 
-  const SplashScreen({super.key, required this.userInitialized});
+  /// Whether to ask first who is using the app.
+  final bool asksProfile;
+
+  const SplashScreen({
+    super.key,
+    required this.userInitialized,
+    this.asksProfile = false,
+  });
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -64,7 +71,9 @@ class _SplashScreenState extends State<SplashScreen>
   void _goNext() {
     if (_navigated || !mounted) return;
     _navigated = true;
-    Navigator.of(context).pushReplacementNamed(widget.userInitialized
+    Navigator.of(context).pushReplacementNamed(widget.asksProfile
+        ? NavigationOptions.profilePickerRoute
+        : widget.userInitialized
         ? NavigationOptions.mainRoute
         : NavigationOptions.onboardingRoute);
   }

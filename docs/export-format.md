@@ -266,10 +266,10 @@ Only goals that belong to a profile are in the file:
   today but columns of each day in `user_tracked_day.json`, and travel there.
   They belong in this file once they apply beyond the day they were set on
   ([#1316](https://github.com/simonoppowa/OpenNutriTracker/issues/1316)).
-- **Device-wide preferences** — theme, accent colour, language, units, kJ /
-  kcal, reminders, the diary day boundary, view toggles, food sources — are
-  shared by every profile on the device, so a restore into one profile should
-  not change them for the others. Reminders also need the system's permission
+- **Preferences** — theme, accent colour, language, units, kJ / kcal,
+  reminders, the diary day boundary, view toggles, food sources — belong to
+  the phone rather than the diary; some of them ONT+ also keeps for each
+  profile. A restore leaves them as they are. Reminders also need the system's permission
   on the new device, and the privacy consents must be given there, not
   carried over in a file. They survive a profile reset; after a reinstall they
   are set once by hand.

@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
+import 'package:opennutritracker/features/profile/presentation/screens/profile_picker_screen.dart';
 import 'package:opennutritracker/core/presentation/widgets/liquid_glass.dart';
-import 'package:opennutritracker/core/utils/glass_menu_setting.dart';
+import 'package:opennutritracker/core/utils/phone_setting.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:logging/logging.dart';
 import 'package:opennutritracker/core/utils/keyboard_resume_restorer.dart';
@@ -119,6 +121,8 @@ Future<void> _bootstrapApp() async {
     ),
   );
   unawaited(GlassMenuSetting.instance.load());
+  // Decides the first screen.
+  await AskProfileSetting.instance.load();
 
   // Drop cached remote-search results that haven't been touched in 90
   // days. Done once per app start; no need to schedule a recurring task.
@@ -408,7 +412,14 @@ class _OpenNutriTrackerAppState extends State<OpenNutriTrackerApp>
       initialRoute: NavigationOptions.splashRoute,
       routes: {
         NavigationOptions.splashRoute: (context) =>
-            SplashScreen(userInitialized: widget.userInitialized),
+            SplashScreen(
+              userInitialized: widget.userInitialized,
+              // Also when a profile was left half set up: the others must
+              // stay in reach.
+              asksProfile:
+                  locator<GetProfilesUsecase>().getProfiles().length > 1 &&
+                  (AskProfileSetting.instance.value || !widget.userInitialized),
+            ),
         NavigationOptions.mainRoute: (context) => const MainScreen(),
         NavigationOptions.onboardingRoute: (context) =>
             const OnboardingScreen(),
@@ -444,6 +455,8 @@ class _OpenNutriTrackerAppState extends State<OpenNutriTrackerApp>
         NavigationOptions.fastingRoute: (context) => const FastingScreen(),
         NavigationOptions.manageProfilesRoute: (context) =>
             const ManageProfilesScreen(),
+        NavigationOptions.profilePickerRoute: (context) =>
+            const ProfilePickerScreen(),
       },
     );
   }

@@ -39,15 +39,22 @@ class DeleteAllUserDataUsecase {
   /// depend on.
   final void Function()? _forgetTipRecord;
 
+  /// Takes the profile's place on the home server away from it first. An
+  /// emptied diary still tied to it would be read as "everything deleted",
+  /// on the server and every other phone.
+  final Future<void> Function()? _leaveHomeServer;
+
   DeleteAllUserDataUsecase(
     this._hiveDBProvider,
     this._reminders,
     this._aiCredentials, {
     CalorieWidgetStore? calorieWidgetStore,
     void Function()? forgetTipRecord,
+    Future<void> Function()? leaveHomeServer,
   }) : _calorieWidgetStore =
            calorieWidgetStore ?? HomeWidgetCalorieStore(),
-       _forgetTipRecord = forgetTipRecord;
+       _forgetTipRecord = forgetTipRecord,
+       _leaveHomeServer = leaveHomeServer;
 
   Future<void> deleteAll() async {
     _log.info('Clearing the active profile\'s Hive boxes on user request');
@@ -56,16 +63,16 @@ class DeleteAllUserDataUsecase {
     // the reminder alive. #764 watched an 08:00 ping survive a delete-all,
     // where only uninstalling the app removed it.
     await _stopScheduledNotifications();
+    await _leaveHomeServer?.call();
 
     // Closing Sentry before the clear stops any in-flight queue from
     // referencing boxes mid-clear. The user can re-enable crash reporting later from
     // Settings; nothing here re-opens the SDK on its own.
     await Sentry.close();
 
-    // Only the active profile's own data is cleared. The shared content
-    // libraries (custom meals, recipes, activity templates) and the shared
-    // app settings belong to every profile, so they're deliberately left
-    // alone — wiping them here would take them from the other profiles too.
+    // Only the active profile's own data is cleared. Its custom meals,
+    // recipes and activity templates stay, as the confirmation says, and so
+    // do the app settings, which belong to every profile.
     //
     // The day boundary is one of those shared settings, so the emptied
     // profile records it straight away, in the same locked step as the

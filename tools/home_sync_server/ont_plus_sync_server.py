@@ -10,6 +10,10 @@ derived from a passphrase only they know (AES-256-GCM), and the server keeps
 that ciphertext, a version number and a little bookkeeping. Merging happens
 on the phones, with the same three-way merge as the phone-to-phone sync.
 
+Several people can use one server: every profile has a diary of its own, with
+its own versions and photos, in profiles/<id>. The one from before profiles
+stays where it always was, in the data folder itself, and has the empty id.
+
 Photos are kept apart, each encrypted on its own under a name the phones
 derive from its content with their key: a phone sends a photo once, and
 every version of the diary only lists the photos it uses. Photos no kept
@@ -20,6 +24,7 @@ Standard library only (Python 3.8+). Usage:
     python3 ont_plus_sync_server.py init  --data /var/lib/ont-plus-sync
     python3 ont_plus_sync_server.py serve --data /var/lib/ont-plus-sync [--port 47474]
     python3 ont_plus_sync_server.py status --data /var/lib/ont-plus-sync
+    python3 ont_plus_sync_server.py remove-profile <id> --data /var/lib/ont-plus-sync
 
 `init` asks for the sync passphrase (the same one you type into ONT+) and
 stores only a key derived from it that proves a phone knows it; the key that
@@ -39,6 +44,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import shutil
 import struct
@@ -59,10 +65,25 @@ MAX_PHOTO = 32 * 1024 * 1024
 IDLE_TIMEOUT = 60
 # What this server can do beyond pull and push; phones without it in the
 # hello keep the photos inside the diary, as before.
-FEATURES = ["photos"]
+FEATURES = ["photos", "profiles"]
 # A photo sent for a push that has not arrived yet must not be taken for
 # an unused one.
 PHOTO_GRACE_SECONDS = int(os.environ.get("ONT_PLUS_PHOTO_GRACE_SECONDS", "3600"))
+
+
+MAX_PROFILES = 50
+MAX_LABEL = 4096
+PROFILE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+def profile_id(value):
+    """The profile in a request: letters, digits, - and _ only, as it names
+    a folder. Empty for the diary from before profiles."""
+    if value is None or value == "":
+        return ""
+    if not isinstance(value, str) or not PROFILE_ID.fullmatch(value):
+        raise ValueError("bad profile id")
+    return value
 
 
 def photo_ids(value):
@@ -139,12 +160,12 @@ class Store:
         with open(self.bundle_path, "rb") as f:
             return f.read()
 
-    def save(self, payload, *, lineage, updated_by, photos=None):
+    def save(self, payload, *, lineage, updated_by, photos=None, label=None):
         """Stores [payload] as the next version, using [photos]; the
         previous one goes to history, of which the newest KEEP_HISTORY are
         kept. Then deletes the photos no kept version uses."""
         current = self.state()
-        os.makedirs(self.history_dir, exist_ok=True)
+        os.makedirs(self.history_dir, mode=0o700, exist_ok=True)
         if current["version"] > 0 and os.path.exists(self.bundle_path):
             kept = os.path.join(self.history_dir, "%08d" % current["version"])
             shutil.copyfile(self.bundle_path, kept + ".bin")
@@ -170,6 +191,11 @@ class Store:
             # The last uploads, newest first: [time, device].
             "uploads": ([[at, updated_by]] + current["uploads"])[:KEEP_UPLOADS],
         }
+        # The profile's name, sealed by the phone. A phone too old to send
+        # one leaves the last.
+        label = label or current.get("label")
+        if label:
+            state["label"] = label
         self._write_atomic(self.bundle_path, payload)
         self._write_atomic(
             self.photo_list_path, json.dumps(photos or []).encode()
@@ -278,12 +304,48 @@ async def write_json(writer, obj):
     await write_frame(writer, json.dumps(obj).encode("utf-8"))
 
 
+class Profiles:
+    """Every profile's own Store: the data folder itself for the one from
+    before profiles (id ""), profiles/<id> for each of the others."""
+
+    def __init__(self, data_dir):
+        self.data_dir = data_dir
+        self.dir = os.path.join(data_dir, "profiles")
+
+    def path(self, profile):
+        profile = profile_id(profile)
+        return os.path.join(self.dir, profile) if profile else self.data_dir
+
+    def store(self, profile):
+        return Store(self.path(profile))
+
+    def ids(self):
+        ids = [""]
+        if os.path.isdir(self.dir):
+            ids += sorted(
+                name for name in os.listdir(self.dir) if PROFILE_ID.fullmatch(name)
+            )
+        return ids
+
+    def list(self):
+        """The profiles that hold a diary, with their state."""
+        found = []
+        for profile in self.ids():
+            state = self.store(profile).state()
+            if state["version"] > 0:
+                found.append({"id": profile, **state})
+        return found
+
+
 class Server:
     def __init__(self, store, max_bundle):
-        self.store = store
+        self.profiles = Profiles(store.data_dir)
         self.max_bundle = max_bundle
         self.auth_key = bytes.fromhex(store.config()["authKey"])
-        self.lock = asyncio.Lock()
+        self.locks = {}
+
+    def lock(self, store):
+        return self.locks.setdefault(store.data_dir, asyncio.Lock())
 
     async def handle(self, reader, writer):
         peer = writer.get_extra_info("peername")
@@ -309,22 +371,32 @@ class Server:
                 await asyncio.sleep(1)  # slows down guessing
                 await write_json(writer, {"ok": False, "error": "auth"})
                 return
+            if op == "profiles":
+                await write_json(
+                    writer, {"ok": True, "profiles": self.profiles.list()}
+                )
+                return
+            profile = profile_id(request.get("profile"))
+            store = self.profiles.store(profile)
+            if op in ("push", "photos_put") and not self.has_room(profile):
+                await write_json(writer, {"ok": False, "error": "full"})
+                return
             if op == "status":
-                await write_json(writer, {"ok": True, **self.store.state()})
+                await write_json(writer, {"ok": True, **store.state()})
             elif op == "pull":
-                await self.pull(writer)
+                await self.pull(store, writer)
             elif op == "push":
-                await self.push(request, reader, writer, peer)
+                await self.push(store, request, reader, writer, peer)
             elif op == "photos_missing":
                 missing = [
                     i for i in photo_ids(request.get("ids"))
-                    if not self.store.has_photo(i)
+                    if not store.has_photo(i)
                 ]
                 await write_json(writer, {"ok": True, "missing": missing})
             elif op == "photos_put":
-                await self.photos_put(request, reader, writer)
+                await self.photos_put(store, request, reader, writer)
             elif op == "photos_get":
-                await self.photos_get(request, writer)
+                await self.photos_get(store, request, writer)
             else:
                 await write_json(writer, {"ok": False, "error": "bad_request"})
         except (asyncio.IncompleteReadError, asyncio.TimeoutError):
@@ -340,19 +412,26 @@ class Server:
             except Exception:
                 pass
 
-    async def pull(self, writer):
-        async with self.lock:
-            state = self.store.state()
-            bundle = self.store.bundle() if state["version"] > 0 else None
+    def has_room(self, profile):
+        ids = self.profiles.ids()
+        return profile in ids or len(ids) <= MAX_PROFILES
+
+    async def pull(self, store, writer):
+        async with self.lock(store):
+            state = store.state()
+            bundle = store.bundle() if state["version"] > 0 else None
         await write_json(writer, {"ok": True, **state})
         if bundle is not None:
             await write_frame(writer, bundle)
 
-    async def push(self, request, reader, writer, peer):
+    async def push(self, store, request, reader, writer, peer):
         replace = bool(request.get("replace"))
         device = str(request.get("device") or "a phone")[:80]
-        async with self.lock:
-            state = self.store.state()
+        label = request.get("label")
+        if not isinstance(label, str) or len(label) > MAX_LABEL:
+            label = None
+        async with self.lock(store):
+            state = store.state()
             fresh = replace or state["version"] == 0
             if not fresh and (
                 request.get("baseVersion") != state["version"]
@@ -366,11 +445,12 @@ class Server:
             await write_json(writer, {"ok": True, "send": True})
             bundle = await read_frame(reader, self.max_bundle)
             lineage = secrets.token_urlsafe(18) if fresh else state["lineage"]
-            saved = self.store.save(
+            saved = store.save(
                 bundle,
                 lineage=lineage,
                 updated_by=device,
                 photos=photo_ids(request.get("photos", [])),
+                label=label,
             )
         log(
             "%s: version %d from %s (%d bytes%s)"
@@ -380,21 +460,21 @@ class Server:
         await write_json(writer, {"ok": True, **saved})
 
 
-    async def photos_put(self, request, reader, writer):
+    async def photos_put(self, store, request, reader, writer):
         """Takes one frame per listed photo, in order."""
         ids = photo_ids(request.get("ids"))
         await write_json(writer, {"ok": True, "send": True})
         for photo_id in ids:
             payload = await read_frame(reader, MAX_PHOTO)
-            self.store.save_photo(photo_id, payload)
+            store.save_photo(photo_id, payload)
         await write_json(writer, {"ok": True, "stored": len(ids)})
 
-    async def photos_get(self, request, writer):
+    async def photos_get(self, store, request, writer):
         """Names the listed photos it has, then sends them, in order."""
-        ids = [i for i in photo_ids(request.get("ids")) if self.store.has_photo(i)]
+        ids = [i for i in photo_ids(request.get("ids")) if store.has_photo(i)]
         await write_json(writer, {"ok": True, "found": ids})
         for photo_id in ids:
-            await write_frame(writer, self.store.photo(photo_id))
+            await write_frame(writer, store.photo(photo_id))
 
 
 def log(message):
@@ -422,10 +502,36 @@ def cmd_init(args):
 
 
 def cmd_status(args):
-    store = Store(args.data)
-    count, size = store.photo_usage()
-    print(json.dumps({**store.state(), "photos": count, "photoBytes": size},
-                     indent=2))
+    profiles = Profiles(args.data)
+
+    def described(profile):
+        store = profiles.store(profile)
+        count, size = store.photo_usage()
+        return {**store.state(), "photos": count, "photoBytes": size}
+
+    print(json.dumps(
+        {
+            **described(""),
+            "profiles": {i: described(i) for i in profiles.ids() if i},
+        },
+        indent=2,
+    ))
+
+
+def cmd_remove_profile(args):
+    if not PROFILE_ID.fullmatch(args.id):
+        sys.exit("Not a profile id. `status` lists them.")
+    path = Profiles(args.data).path(args.id)
+    if not os.path.isdir(path):
+        sys.exit("No profile %s here. `status` lists them." % args.id)
+    state = Store(path).state()
+    if not args.yes:
+        print("%s: version %d, last from %s on %s" % (
+            args.id, state["version"], state["updatedBy"], state["updatedAt"]))
+        if input("Delete it with its history and photos? Type yes: ") != "yes":
+            sys.exit("Nothing deleted.")
+    shutil.rmtree(path)
+    print("Deleted.")
 
 
 def cmd_serve(args):
@@ -440,8 +546,9 @@ def cmd_serve(args):
         )
         state = store.state()
         log(
-            "ONT+ home sync on %s:%d, data in %s (version %d)"
-            % (args.bind, args.port, args.data, state["version"])
+            "ONT+ home sync on %s:%d, data in %s (version %d, %d profiles)"
+            % (args.bind, args.port, args.data, state["version"],
+               len(server.profiles.list()))
         )
         async with listener:
             await listener.serve_forever()
@@ -472,6 +579,14 @@ def main(argv=None):
     p_status = sub.add_parser("status", help="show the stored version")
     p_status.add_argument("--data", required=True)
     p_status.set_defaults(func=cmd_status)
+
+    p_remove = sub.add_parser(
+        "remove-profile", help="delete one profile's diary from the server"
+    )
+    p_remove.add_argument("id")
+    p_remove.add_argument("--data", required=True)
+    p_remove.add_argument("--yes", action="store_true")
+    p_remove.set_defaults(func=cmd_remove_profile)
 
     args = parser.parse_args(argv)
     args.func(args)

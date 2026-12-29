@@ -9,11 +9,15 @@ class DeleteProfileUsecase {
   final HiveDBProvider _hiveDBProvider;
   final SwitchProfileUsecase _switchProfileUsecase;
 
+  /// Forgets what is kept about the profile elsewhere on this phone.
+  final Future<void> Function(String profileId)? _onDeleted;
+
   DeleteProfileUsecase(
     this._profileRepository,
     this._hiveDBProvider,
-    this._switchProfileUsecase,
-  );
+    this._switchProfileUsecase, {
+    Future<void> Function(String profileId)? onDeleted,
+  }) : _onDeleted = onDeleted;
 
   /// Removes [profile] and its entire box-set from disk.
   ///
@@ -37,5 +41,6 @@ class DeleteProfileUsecase {
       await UserImageStorage.delete(imagePath);
     }
     await _profileRepository.deleteProfile(profile.id);
+    await _onDeleted?.call(profile.id);
   }
 }

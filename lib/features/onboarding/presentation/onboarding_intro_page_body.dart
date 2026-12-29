@@ -9,7 +9,11 @@ import 'package:opennutritracker/core/utils/demo/demo_seeder.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
 import 'package:opennutritracker/core/utils/url_const.dart';
 import 'package:opennutritracker/features/profile/presentation/utils/profile_switch_coordinator.dart';
+import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
+import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/features/sync/domain/home_sync.dart';
 import 'package:opennutritracker/features/sync/domain/sync_engine.dart';
+import 'package:opennutritracker/features/sync/presentation/home_server_join_screen.dart';
 import 'package:opennutritracker/features/sync/presentation/phone_sync_screen.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 import 'package:opennutritracker/core/utils/safe_url_launcher.dart';
@@ -192,6 +196,39 @@ class _OnboardingIntroPageBodyState extends State<OnboardingIntroPageBody> {
                   style: Theme.of(context).textTheme.bodySmall,
                   textAlign: TextAlign.center,
                 ),
+                // On a phone already in use, "Add profile" offers it.
+                if (_isNewPhone) ...[
+                  const SizedBox(height: 16.0),
+                  Semantics(
+                    identifier: 'onboarding-home-server',
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _seedingDemo
+                            ? null
+                            : (_acceptedPolicy
+                                  ? _useHomeServer
+                                  : _policyRequiredToSync),
+                        style: _acceptedPolicy
+                            ? null
+                            : OutlinedButton.styleFrom(
+                                foregroundColor: Theme.of(context)
+                                    .colorScheme
+                                    .onSurface
+                                    .withValues(alpha: 0.38),
+                              ),
+                        icon: const Icon(Icons.dns_outlined),
+                        label: Text(S.of(context).homeServerOnboardingLabel),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4.0),
+                  Text(
+                    S.of(context).homeServerOnboardingSubtitle,
+                    style: Theme.of(context).textTheme.bodySmall,
+                    textAlign: TextAlign.center,
+                  ),
+                ],
                 const SizedBox(height: 8.0),
                 TextButton.icon(
                   onPressed: () => _openSources(context),
@@ -290,6 +327,29 @@ class _OnboardingIntroPageBodyState extends State<OnboardingIntroPageBody> {
     Navigator.of(
       context,
     ).pushNamedAndRemoveUntil(NavigationOptions.mainRoute, (route) => false);
+  }
+
+  bool get _isNewPhone =>
+      locator.isRegistered<HomeSync>() &&
+      locator.isRegistered<GetProfilesUsecase>() &&
+      locator<GetProfilesUsecase>().getProfiles().length == 1;
+
+  /// Takes a profile over from the home server in place of the setup
+  /// questions, or goes on with them for a new one there.
+  Future<void> _useHomeServer() async {
+    final isNew = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => HomeServerJoinScreen(
+          onboarding: SyncOnboarding(
+            acceptedDataCollection: _acceptedDataCollection,
+          ),
+        ),
+      ),
+    );
+    if (isNew != true || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(S.of(context).homeServerConnectedNew)),
+    );
   }
 
   Future<void> _launchUrl() async {

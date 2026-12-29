@@ -1,0 +1,288 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:opennutritracker/core/domain/entity/profile_entity.dart';
+import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
+import 'package:opennutritracker/core/presentation/splash_screen.dart';
+import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/features/profile/presentation/screens/profile_picker_screen.dart';
+import 'package:opennutritracker/features/profile/presentation/utils/profile_switch_coordinator.dart';
+import 'package:opennutritracker/features/sync/data/home_sync_client.dart';
+import 'package:opennutritracker/features/sync/data/home_sync_settings.dart';
+import 'package:opennutritracker/features/sync/domain/home_sync.dart';
+import 'package:opennutritracker/features/sync/domain/home_sync_keys.dart';
+import 'package:opennutritracker/features/sync/domain/sync_engine.dart';
+import 'package:opennutritracker/features/sync/presentation/home_server_join_screen.dart';
+import 'package:opennutritracker/features/sync/presentation/server_profiles_screen.dart';
+import 'package:opennutritracker/generated/l10n.dart';
+
+class _NoKeys implements HomeSyncKeyStore {
+  @override
+  Future<void> clear() async {}
+  @override
+  Future<HomeSyncKeys?> read() async => null;
+  @override
+  Future<void> write(HomeSyncKeys keys) async {}
+}
+
+class _Engine extends SyncEngine {
+  @override
+  String get activeProfileId => 'p1';
+}
+
+/// Answers for the server.
+class _Sync extends HomeSync {
+  HomeServerProfiles? found;
+  HomeSyncError? error;
+  final taken = <String>{};
+  final linked = <String>[];
+  String? own;
+  var cleared = 0;
+
+  _Sync()
+    : super(
+        engine: _Engine(),
+        settings: HomeSyncSettingsStore(
+          rootDir: () async => Directory.systemTemp,
+          keys: _NoKeys(),
+        ),
+      );
+
+  @override
+  Future<HomeServerProfiles> serverProfiles() async =>
+      found ?? (throw HomeSyncClientException(error!));
+
+  @override
+  String? get serverProfileId => own;
+
+  @override
+  bool usedByAnother(String serverId) => taken.contains(serverId);
+
+  @override
+  Future<void> saveSettings({
+    required String address,
+    required bool autoSync,
+    String? passphrase,
+  }) async {}
+
+  @override
+  Future<void> clearSettings() async => cleared++;
+
+  @override
+  Future<void> linkTo(String serverId, [String? profileId]) async =>
+      linked.add(serverId);
+}
+
+class _Profiles implements GetProfilesUsecase {
+  @override
+  List<ProfileEntity> getProfiles() => [
+    for (final name in ['Marcell', 'Anna'])
+      ProfileEntity(
+        id: name,
+        name: name,
+        createdAt: DateTime(2026),
+        boxSuffix: name,
+      ),
+  ];
+
+  @override
+  String get activeProfileId => 'Marcell';
+
+  @override
+  ProfileEntity? getActiveProfile() => getProfiles().first;
+}
+
+class _Coordinator implements ProfileSwitchCoordinator {
+  final picked = <String>[];
+
+  @override
+  Future<void> switchTo(BuildContext context, ProfileEntity profile) async =>
+      picked.add(profile.name);
+}
+
+HomeServerProfile _profile(String id, String name) => HomeServerProfile(
+  id: id,
+  name: name,
+  state: HomeServerState(
+    version: 3,
+    updatedAt: DateTime(2025, 12, 27, 16, 45),
+    updatedBy: '$name · Android',
+  ),
+);
+
+void main() {
+  late _Sync sync;
+
+  setUp(() => locator.registerSingleton<HomeSync>(sync = _Sync()));
+  tearDown(locator.reset);
+
+  Future<void> pump(
+    WidgetTester tester,
+    Widget home, {
+    Map<String, WidgetBuilder> routes = const {},
+  }) => tester.pumpWidget(
+    MaterialApp(
+      localizationsDelegates: const [
+        S.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: const [Locale('en')],
+      home: home,
+      routes: routes,
+    ),
+  );
+
+  Future<List<ServerProfileChoice?>> open(
+    WidgetTester tester, {
+    bool newWorksOffline = false,
+    bool forAnother = false,
+  }) async {
+    final choices = <ServerProfileChoice?>[];
+    await pump(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () async => choices.add(
+            await Navigator.of(context).push<ServerProfileChoice>(
+              MaterialPageRoute(
+                builder: (_) => ServerProfilesScreen(
+                  title: 'Title',
+                  intro: 'Intro',
+                  newTitle: 'New',
+                  newSubtitle: 'Fresh',
+                  newWorksOffline: newWorksOffline,
+                  forAnother: forAnother,
+                ),
+              ),
+            ),
+          ),
+          child: const Text('open'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    return choices;
+  }
+
+  bool newEnabled(WidgetTester tester) => tester
+      .widget<ListTile>(find.byKey(const ValueKey('server-profile-new')))
+      .enabled;
+
+  testWidgets('lists who is on the server, without those already here', (
+    tester,
+  ) async {
+    sync
+      ..found = (
+        profiles: [_profile('', 'Marcell'), _profile('a', 'Anna')],
+        canAdd: true,
+      )
+      ..taken.add('');
+    final choices = await open(tester);
+    expect(find.text('Marcell'), findsNothing);
+    expect(find.text('Last synced Dec 27 16:45 from Anna · Android'),
+        findsOneWidget);
+    await tester.tap(find.text('Anna'));
+    await tester.pumpAndSettle();
+    expect(choices.single!.existing!.id, 'a');
+  });
+
+  testWidgets('adding a profile does not offer the one in use', (tester) async {
+    sync
+      ..found = (
+        profiles: [_profile('', 'Marcell'), _profile('a', 'Anna')],
+        canAdd: true,
+      )
+      ..own = '';
+    await open(tester, forAnother: true);
+    expect(find.text('Marcell'), findsNothing);
+    expect(find.text('Anna'), findsOneWidget);
+  });
+
+  testWidgets('a new profile needs a server that keeps several', (
+    tester,
+  ) async {
+    sync.found = (profiles: [_profile('', 'Marcell')], canAdd: false);
+    await open(tester);
+    expect(newEnabled(tester), isFalse);
+    expect(find.textContaining('Update the home server first'), findsOneWidget);
+  });
+
+  testWidgets('away from home a new profile can still be started', (
+    tester,
+  ) async {
+    sync.error = HomeSyncError.unreachable;
+    final choices = await open(tester, newWorksOffline: true);
+    expect(find.byKey(const ValueKey('server-profiles-error')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('server-profile-new')));
+    await tester.pumpAndSettle();
+    expect(choices.single!.existing, isNull);
+  });
+
+  testWidgets('a new phone says why it cannot connect, and forgets it', (
+    tester,
+  ) async {
+    sync.error = HomeSyncError.wrongPassphrase;
+    await pump(
+      tester,
+      const HomeServerJoinScreen(
+        onboarding: SyncOnboarding(acceptedDataCollection: false),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('home-server-connect')));
+    await tester.pumpAndSettle();
+    expect(find.text('Use at least 8 characters.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField).at(0), 'server.local');
+    await tester.enterText(find.byType(TextFormField).at(1), 'not the one');
+    await tester.tap(find.byKey(const ValueKey('home-server-connect')));
+    await tester.pumpAndSettle();
+    expect(find.text("The server didn't accept the passphrase"), findsOneWidget);
+    expect(sync.linked, isEmpty);
+
+    await pump(tester, const SizedBox());
+    expect(sync.cleared, 1);
+  });
+
+  testWidgets("asks who's using ONT+ and opens that profile", (tester) async {
+    final coordinator = _Coordinator();
+    locator
+      ..registerSingleton<GetProfilesUsecase>(_Profiles())
+      ..registerSingleton<ProfileSwitchCoordinator>(coordinator);
+    await pump(tester, const ProfilePickerScreen());
+    expect(find.text("Who's using ONT+?"), findsOneWidget);
+    expect(find.text('Add profile'), findsOneWidget);
+    await tester.tap(find.text('Anna'));
+    await tester.pumpAndSettle();
+    expect(coordinator.picked, ['Anna']);
+  });
+
+  for (final (asks, ready, screen) in [
+    (true, true, 'picker'),
+    (true, false, 'picker'),
+    (false, true, 'main'),
+    (false, false, 'setup'),
+  ]) {
+    testWidgets('starts with $screen (asks: $asks, set up: $ready)', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        SplashScreen(userInitialized: ready, asksProfile: asks),
+        routes: {
+          'main': (_) => const Text('main'),
+          'onboarding': (_) => const Text('setup'),
+          'profilePicker': (_) => const Text('picker'),
+        },
+      );
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text(screen), findsOneWidget);
+    });
+  }
+}

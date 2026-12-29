@@ -727,6 +727,7 @@ class _SettingsSection extends StatefulWidget {
 class _SettingsSectionState extends State<_SettingsSection>
     with AutomaticKeepAliveClientMixin {
   bool _isOpen = false;
+  bool _built = false;
 
   /// Open, it stays when scrolled out of sight: the list would drop it, and
   /// coming back would find it closed.
@@ -737,6 +738,16 @@ class _SettingsSectionState extends State<_SettingsSection>
   Widget build(BuildContext context) {
     super.build(context);
     final theme = Theme.of(context);
+    // Drawn by itself: while one category opens, the others only move.
+    return RepaintBoundary(
+      child: Listener(
+        onPointerDown: _built ? null : (_) => setState(() => _built = true),
+        child: _card(theme),
+      ),
+    );
+  }
+
+  Widget _card(ThemeData theme) {
     return AppCard(
       padding: EdgeInsets.zero,
       // The header's ripple is rounded like the card instead.
@@ -750,6 +761,9 @@ class _SettingsSectionState extends State<_SettingsSection>
           child: ExpansionTile(
             shape: const Border(),
             collapsedShape: const Border(),
+            // Built as the finger comes down, so that opening only has to
+            // move it, and kept from then on.
+            maintainState: _built,
             tilePadding: const EdgeInsets.symmetric(
               horizontal: Dimens.spacing16,
               vertical: Dimens.spacing4,
@@ -813,6 +827,12 @@ class _FoldState extends State<_Fold>
   @override
   bool get wantKeepAlive => _isOpen;
 
+  /// Builds the contents as the finger comes down, out of sight, so that
+  /// opening only has to move them.
+  void _prepare() {
+    if (!_built) setState(() => _built = true);
+  }
+
   void _toggle() {
     setState(() {
       _isOpen = !_isOpen;
@@ -849,24 +869,27 @@ class _FoldState extends State<_Fold>
           child: AppCard(
             padding: EdgeInsets.zero,
             clipped: false,
-            child: ListTile(
-              shape: const RoundedRectangleBorder(
-                borderRadius: Dimens.borderRadiusL,
+            child: Listener(
+              onPointerDown: (_) => _prepare(),
+              child: ListTile(
+                shape: const RoundedRectangleBorder(
+                  borderRadius: Dimens.borderRadiusL,
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: Dimens.spacing16,
+                  vertical: Dimens.spacing4,
+                ),
+                leading: _IconChip(palette: widget.palette, icon: widget.icon),
+                title: Text(
+                  widget.title,
+                  style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                trailing: RotationTransition(
+                  turns: Tween(begin: 0.0, end: 0.5).animate(_size),
+                  child: Icon(Icons.expand_more_rounded, color: accent),
+                ),
+                onTap: _toggle,
               ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: Dimens.spacing16,
-                vertical: Dimens.spacing4,
-              ),
-              leading: _IconChip(palette: widget.palette, icon: widget.icon),
-              title: Text(
-                widget.title,
-                style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              trailing: RotationTransition(
-                turns: Tween(begin: 0.0, end: 0.5).animate(_size),
-                child: Icon(Icons.expand_more_rounded, color: accent),
-              ),
-              onTap: _toggle,
             ),
           ),
         ),
@@ -880,8 +903,9 @@ class _FoldState extends State<_Fold>
                 child: SizeTransition(
                   sizeFactor: _size,
                   alignment: Alignment.topCenter,
-                  child: FadeTransition(
-                    opacity: _size,
+                  // Not faded as well: that draws all of it into a layer of
+                  // its own on every frame. Drawn once, then only moved.
+                  child: RepaintBoundary(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [

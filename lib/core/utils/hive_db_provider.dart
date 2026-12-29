@@ -21,13 +21,17 @@ import 'package:opennutritracker/hive_registrar.g.dart';
 /// Owns every Hive box the app uses.
 ///
 /// Boxes fall into two groups. The **global** ones are shared across every
-/// profile: the Open Food Facts response cache, the profile registry, the
-/// app-wide settings (theme, language, units, notifications, ...), and the
-/// reusable content libraries (custom meals, recipes, activity templates).
+/// profile: the Open Food Facts response cache, the profile registry and the
+/// app-wide settings (theme, language, units, notifications, ...).
 /// The **per-profile** ones are each profile's own private data — the meal,
 /// activity, weight, water and fasting logs, tracked-day totals, the user's
-/// body stats, their favourites, and the personal nutrition goals in
-/// ConfigBox.
+/// body stats, their favourites, their custom meals, recipes and activity
+/// templates, and the personal nutrition goals in ConfigBox.
+///
+/// The three libraries were shared until 2.8.27. Each profile syncs with
+/// the home server on its own, so one person deleting a shared recipe would
+/// have deleted it from everybody's diary; `splitSharedLibraries` gave each
+/// existing profile its own copy.
 ///
 /// Per-profile boxes are named by appending the active profile's
 /// `boxSuffix`. The first profile carries an empty suffix, so it resolves
@@ -77,9 +81,7 @@ class HiveDBProvider extends ChangeNotifier {
   static const appConfigBoxName = 'AppConfigBox';
 
   // The base names of every per-profile box, used when opening, closing,
-  // or deleting a profile's box-set. The custom-meal, recipe and
-  // activity-template libraries are deliberately NOT here — they are shared
-  // content (see the global boxes below), not per-profile data.
+  // or deleting a profile's box-set.
   static const perProfileBoxNames = <String>[
     configBoxName,
     intakeBoxName,
@@ -90,6 +92,9 @@ class HiveDBProvider extends ChangeNotifier {
     waterIntakeBoxName,
     fastingBoxName,
     favouriteMealBoxName,
+    customMealBoxName,
+    recipeBoxName,
+    customActivityTemplateBoxName,
   ];
 
   // Global boxes — opened once, never closed on a profile switch.
@@ -100,11 +105,6 @@ class HiveDBProvider extends ChangeNotifier {
   // it at the real shared box without going through initHiveDB.
   late final Box<ConfigDBO> _appConfigBox;
   Box<ConfigDBO> get appConfigBox => _appConfigBox;
-  // Shared content libraries — reusable definitions, not personal logs, so
-  // every profile draws from the same set.
-  late final Box<MealDBO> customMealBox;
-  late final Box<RecipeDBO> recipeBox;
-  late final Box<CustomActivityTemplateDBO> customActivityTemplateBox;
 
   // Per-profile boxes. Nullable rather than `late` so that a read during
   // the brief close/open window of a profile switch throws a descriptive
@@ -118,6 +118,9 @@ class HiveDBProvider extends ChangeNotifier {
   Box<WaterIntakeDBO>? _waterIntakeBox;
   Box<FastingSessionDBO>? _fastingBox;
   Box<FavouriteMealDBO>? _favouriteMealBox;
+  Box<MealDBO>? _customMealBox;
+  Box<RecipeDBO>? _recipeBox;
+  Box<CustomActivityTemplateDBO>? _customActivityTemplateBox;
 
   late final HiveAesCipher _cipher;
   String _activeProfileId = '';
@@ -141,6 +144,11 @@ class HiveDBProvider extends ChangeNotifier {
       _requireBox(_fastingBox, fastingBoxName);
   Box<FavouriteMealDBO> get favouriteMealBox =>
       _requireBox(_favouriteMealBox, favouriteMealBoxName);
+  Box<MealDBO> get customMealBox =>
+      _requireBox(_customMealBox, customMealBoxName);
+  Box<RecipeDBO> get recipeBox => _requireBox(_recipeBox, recipeBoxName);
+  Box<CustomActivityTemplateDBO> get customActivityTemplateBox =>
+      _requireBox(_customActivityTemplateBox, customActivityTemplateBoxName);
 
   Box<T> _requireBox<T>(Box<T>? box, String name) {
     if (_switching) {
@@ -185,11 +193,6 @@ class HiveDBProvider extends ChangeNotifier {
       cachedOffMealTimestampsBoxName,
     );
     _appConfigBox = await _openEncryptedBox(appConfigBoxName);
-    customMealBox = await _openEncryptedBox(customMealBoxName);
-    recipeBox = await _openEncryptedBox(recipeBoxName);
-    customActivityTemplateBox = await _openEncryptedBox(
-      customActivityTemplateBoxName,
-    );
   }
 
   /// Opens the per-profile box-set for [profileId] / [boxSuffix] and
@@ -241,6 +244,13 @@ class HiveDBProvider extends ChangeNotifier {
     _favouriteMealBox = await _openEncryptedBox(
       boxNameFor(favouriteMealBoxName, suffix),
     );
+    _customMealBox = await _openEncryptedBox(
+      boxNameFor(customMealBoxName, suffix),
+    );
+    _recipeBox = await _openEncryptedBox(boxNameFor(recipeBoxName, suffix));
+    _customActivityTemplateBox = await _openEncryptedBox(
+      boxNameFor(customActivityTemplateBoxName, suffix),
+    );
   }
 
   Future<void> _closeActiveProfileBoxes() async {
@@ -254,6 +264,10 @@ class HiveDBProvider extends ChangeNotifier {
       if (_waterIntakeBox != null) _waterIntakeBox!.close(),
       if (_fastingBox != null) _fastingBox!.close(),
       if (_favouriteMealBox != null) _favouriteMealBox!.close(),
+      if (_customMealBox != null) _customMealBox!.close(),
+      if (_recipeBox != null) _recipeBox!.close(),
+      if (_customActivityTemplateBox != null)
+        _customActivityTemplateBox!.close(),
     ]);
     _configBox = null;
     _intakeBox = null;
@@ -264,6 +278,9 @@ class HiveDBProvider extends ChangeNotifier {
     _waterIntakeBox = null;
     _fastingBox = null;
     _favouriteMealBox = null;
+    _customMealBox = null;
+    _recipeBox = null;
+    _customActivityTemplateBox = null;
   }
 
   /// Opens (or returns the already-open) box for an arbitrary profile

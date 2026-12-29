@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:opennutritracker/core/presentation/widgets/liquid_glass.dart';
-import 'package:opennutritracker/core/utils/glass_menu_setting.dart';
+import 'package:opennutritracker/core/utils/phone_setting.dart';
 import 'package:opennutritracker/features/settings/presentation/log/log_screen.dart';
 import 'package:opennutritracker/core/utils/sentry_config.dart';
 import 'package:opennutritracker/core/utils/env.dart';
@@ -164,6 +164,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _settingsBloc.add(LoadSettingsEvent());
   }
 
+  /// The state the rows were last built from.
+  SettingsState? _shown;
+
   /// Whether a route was covering this screen's own the last time we looked.
   bool _wasCovered = false;
 
@@ -231,9 +234,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       // away and put the user back at the top, out of sight of the row they
       // just changed (#1368). Only the first load shows the spinner; a reload
       // keeps the list until the fresh values arrive.
+      // Nor is one that found everything as it was: opening one category on
+      // the You tab reloads, and would build every other open one again.
       buildWhen: (previous, current) =>
-          !(previous is SettingsLoadedState && current is SettingsLoadingState),
+          !(previous is SettingsLoadedState &&
+              current is SettingsLoadingState) &&
+          !(current is SettingsLoadedState && current == _shown),
       builder: (context, state) {
+        _shown = state;
         if (state is SettingsInitial) {
           _settingsBloc.add(LoadSettingsEvent());
         } else if (state is SettingsLoadingState) {

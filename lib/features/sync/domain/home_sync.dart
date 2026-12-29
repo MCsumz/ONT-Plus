@@ -7,7 +7,9 @@ import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
+import 'package:opennutritracker/core/utils/id_generator.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/features/settings/presentation/bloc/export_import_bloc.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_client.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_settings.dart';
@@ -47,8 +49,12 @@ enum HomeSyncOutcome {
   unreachable,
   wrongPassphrase,
 
-  /// The profile in use is not the one set up for home sync.
-  otherProfile,
+  /// The server holds diaries, and nobody has said yet which of them, or a
+  /// new one, is that of the profile in use.
+  chooseProfile,
+
+  /// The server is from before profiles and holds someone else's diary.
+  serverTooOld,
 
   /// A sync is already running, here or with another phone.
   busy,
@@ -75,6 +81,43 @@ class HomeSyncResult {
       (summary?.changedLocally ?? false);
 }
 
+/// A profile the home server holds a diary of.
+class HomeServerProfile {
+  /// Empty for the diary from before the server knew profiles.
+  final String id;
+
+  /// As its phones named it; empty when they did not.
+  final String name;
+  final HomeServerState state;
+
+  const HomeServerProfile({
+    required this.id,
+    required this.name,
+    required this.state,
+  });
+}
+
+/// The server's profiles, and whether it can take another.
+typedef HomeServerProfiles = ({
+  List<HomeServerProfile> profiles,
+  bool canAdd,
+});
+
+/// The profile a sync runs for. It has to stay the one in use throughout:
+/// everything read and written meanwhile is that of the profile in use.
+class _Run {
+  final String profileId;
+  final ProfileStamp _stamp = ProfileStamp.now();
+
+  _Run(this.profileId);
+
+  void check(SyncEngine engine) {
+    if (!_stamp.isCurrent || engine.activeProfileId != profileId) {
+      throw const SyncException(SyncFailure.profileSwitched);
+    }
+  }
+}
+
 /// Syncs this phone with the ONT+ home server (tools/home_sync_server):
 /// pull the server's data, merge it with this phone's three ways — the
 /// same merge as the phone-to-phone sync, against the state both had at
@@ -83,6 +126,12 @@ class HomeSyncResult {
 ///
 /// Everything sent is sealed with a key from the passphrase; the server
 /// stores ciphertext and can neither read nor alter it unnoticed.
+///
+/// Each profile on this phone syncs with a profile of its own on the server
+/// ([HomeSyncConfig.profiles]), while it is the one in use. Which one is
+/// never guessed: a profile without one gets a new one only when it was
+/// made here or the server is empty, and otherwise waits for the user to
+/// choose ([HomeSyncOutcome.chooseProfile]).
 class HomeSync extends ChangeNotifier {
   static final _log = Logger('HomeSync');
 
@@ -102,6 +151,7 @@ class HomeSync extends ChangeNotifier {
   final SyncEngine _engine;
   final HomeSyncSettingsStore _settings;
   final Future<String> Function() _deviceName;
+  final String Function() _profileName;
   final DateTime Function() _clock;
   final Duration _connectTimeout;
   final Duration _changeDelay;
@@ -109,23 +159,27 @@ class HomeSync extends ChangeNotifier {
   final Duration _serverRetryInterval;
 
   HomeSyncConfig _config = const HomeSyncConfig();
-  HomeSyncStatus _status = const HomeSyncStatus();
+  final _statuses = <String, HomeSyncStatus>{};
   HomeSyncKeys? _keys;
   bool _loaded = false;
   bool _running = false;
+
+  /// The profile is being switched: no sync starts.
+  bool _switching = false;
 
   /// Completes when the sync running now is over.
   Completer<void>? _current;
   Timer? _changeTimer;
   Timer? _serverTimer;
   final _serverWatchers = <Object>{};
-  DateTime? _confirmedAt;
+  final _confirmedAt = <String, DateTime>{};
   final _autoResults = StreamController<HomeSyncResult>.broadcast();
 
   HomeSync({
     SyncEngine? engine,
     HomeSyncSettingsStore? settings,
     Future<String> Function()? deviceName,
+    String Function()? profileName,
     DateTime Function()? clock,
     Duration connectTimeout = const Duration(seconds: 3),
     Duration changeDelay = HomeSync.changeDelay,
@@ -134,6 +188,7 @@ class HomeSync extends ChangeNotifier {
   }) : _engine = engine ?? SyncEngine(),
        _settings = settings ?? HomeSyncSettingsStore(),
        _deviceName = deviceName ?? _defaultDeviceName,
+       _profileName = profileName ?? _defaultProfileName,
        _clock = clock ?? DateTime.now,
        _connectTimeout = connectTimeout,
        _changeDelay = changeDelay,
@@ -141,7 +196,13 @@ class HomeSync extends ChangeNotifier {
        _serverRetryInterval = serverRetryInterval;
 
   HomeSyncConfig get config => _config;
-  HomeSyncStatus get status => _status;
+
+  /// Of the profile in use.
+  HomeSyncStatus get status =>
+      _statuses[_engine.activeProfileId] ?? const HomeSyncStatus();
+
+  /// The server profile of the profile in use; null while there is none.
+  String? get serverProfileId => _config.profiles[_engine.activeProfileId];
   bool get running => _running;
   bool get loaded => _loaded;
   bool get hasPassphrase => _keys != null;
@@ -150,15 +211,16 @@ class HomeSync extends ChangeNotifier {
   Future<void> load() async {
     if (_loaded) return;
     _config = await _settings.readConfig();
-    _status = await _settings.readStatus();
+    _statuses.addAll(
+      await _settings.readStatuses(_config.firstDiaryProfileId),
+    );
     _keys = await _settings.keys.read();
     _loaded = true;
     notifyListeners();
   }
 
   /// Saves the server address and switches; a non-empty [passphrase]
-  /// replaces the stored keys. The profile in use becomes the one that
-  /// syncs with the server.
+  /// replaces the stored keys.
   Future<void> saveSettings({
     required String address,
     required bool autoSync,
@@ -170,12 +232,118 @@ class HomeSync extends ChangeNotifier {
       await _settings.keys.write(keys);
       _keys = keys;
     }
-    _config = HomeSyncConfig(
-      address: address.trim(),
-      autoSync: autoSync,
-      profileId: _engine.activeProfileId,
+    _config = _config.copyWith(address: address.trim(), autoSync: autoSync);
+    await _settings.writeConfig(_config);
+    notifyListeners();
+  }
+
+  /// Which profiles the server holds, to choose from. Throws a
+  /// [HomeSyncClientException] when it cannot be asked.
+  Future<HomeServerProfiles> serverProfiles() async {
+    await load();
+    final keys = _keys;
+    final address = HomeSyncClient.parseAddress(_config.address);
+    if (keys == null || address == null) {
+      throw const HomeSyncClientException(HomeSyncError.unreachable);
+    }
+    final client = HomeSyncClient(
+      host: address.host,
+      port: address.port,
+      authKey: keys.auth,
+      connectTimeout: _connectTimeout,
+    );
+    final found = await client.profiles();
+    final cipher = SyncCipher(keys.encryption);
+    return (
+      profiles: [
+        for (final (:id, :state) in found)
+          HomeServerProfile(id: id, name: _nameOf(state, cipher), state: state),
+      ],
+      canAdd: client.features.contains(HomeSyncClient.profilesFeature),
+    );
+  }
+
+  /// Whether another profile on this phone already syncs with [serverId].
+  bool usedByAnother(String serverId) => _config.profiles.entries.any(
+    (e) => e.value == serverId && e.key != _engine.activeProfileId,
+  );
+
+  /// [profileId], or the profile in use, syncs with the server's [serverId]
+  /// from now on. The first sync adds what either side lacks and deletes
+  /// nothing.
+  Future<void> linkTo(String serverId, [String? profileId]) async {
+    await load();
+    await _current?.future;
+    await _link(profileId ?? _engine.activeProfileId, serverId);
+  }
+
+  /// [profileId], or the profile in use, gets a new profile on the server.
+  Future<void> linkToNew([String? profileId]) async {
+    await load();
+    await _current?.future;
+    await _link(
+      profileId ?? _engine.activeProfileId,
+      IdGenerator.getUniqueID(),
+    );
+  }
+
+  Future<void> _link(String profileId, String serverId) async {
+    // A base from another server profile must not count as a common past.
+    await _engine.forgetServerBase(profileId);
+    _statuses.remove(profileId);
+    _confirmedAt.remove(profileId);
+    await _settings.writeStatuses(_statuses);
+    _config = _config.copyWith(
+      profiles: {..._config.profiles, profileId: serverId},
     );
     await _settings.writeConfig(_config);
+    notifyListeners();
+  }
+
+  /// The profile in use is about to be emptied: it no longer syncs with its
+  /// profile on the server, which keeps its diary.
+  Future<void> leaveServerProfile() async {
+    await _current?.future;
+    await forgetProfile(_engine.activeProfileId);
+  }
+
+  /// [profileId] was deleted from this phone. The server keeps its diary.
+  Future<void> forgetProfile(String profileId) async {
+    await load();
+    if (!_config.profiles.containsKey(profileId)) return;
+    _statuses.remove(profileId);
+    _confirmedAt.remove(profileId);
+    await _settings.writeStatuses(_statuses);
+    _config = _config.copyWith(
+      profiles: {..._config.profiles}..remove(profileId),
+    );
+    await _settings.writeConfig(_config);
+    notifyListeners();
+  }
+
+  /// Before the profile in use changes: sends what it has not sent yet, if
+  /// the server is there, lets a sync under way finish, and starts no other
+  /// until [resumeAfterSwitch].
+  Future<void> pauseForSwitch() async {
+    _changeTimer?.cancel();
+    _changeTimer = null;
+    try {
+      if (_loaded && _succeeded(status.outcome)) {
+        await syncChanges().timeout(const Duration(seconds: 4));
+      }
+    } on TimeoutException {
+      // It goes on; waited for below.
+    }
+    _switching = true;
+    try {
+      await _current?.future.timeout(const Duration(seconds: 5));
+    } on TimeoutException {
+      // It notices the switch itself and stops ([_Run.check]).
+    }
+  }
+
+  void resumeAfterSwitch() {
+    _switching = false;
     notifyListeners();
   }
 
@@ -185,9 +353,10 @@ class HomeSync extends ChangeNotifier {
     await _settings.keys.clear();
     _keys = null;
     _config = const HomeSyncConfig();
-    _status = const HomeSyncStatus();
+    _statuses.clear();
+    _confirmedAt.clear();
     await _settings.writeConfig(_config);
-    await _settings.writeStatus(_status);
+    await _settings.writeStatuses(_statuses);
     notifyListeners();
   }
 
@@ -195,19 +364,16 @@ class HomeSync extends ChangeNotifier {
   /// reload when it changed something here.
   Stream<HomeSyncResult> get autoResults => _autoResults.stream;
 
-  /// Whether syncing by itself is set up, switched on and meant for the
-  /// profile in use.
+  /// Whether syncing by itself is set up, switched on, and the profile in
+  /// use has its place on the server.
   bool get _syncsByItself =>
-      isConfigured &&
-      _config.autoSync &&
-      (_config.profileId == null ||
-          _config.profileId == _engine.activeProfileId);
+      isConfigured && _config.autoSync && serverProfileId != null;
 
   /// When this phone was last known to hold what the server holds: the last
   /// sync, or the last look that found nothing newer.
   DateTime? get confirmedAt {
-    final synced = _status.lastSuccess;
-    final confirmed = _confirmedAt;
+    final synced = status.lastSuccess;
+    final confirmed = _confirmedAt[_engine.activeProfileId];
     if (synced == null || confirmed == null) return synced;
     return confirmed.isAfter(synced) ? confirmed : synced;
   }
@@ -217,9 +383,10 @@ class HomeSync extends ChangeNotifier {
   /// system may have frozen it when the app was left, and it then fails.
   Future<HomeSyncResult?> autoSync() async {
     await load();
-    if (!_syncsByItself) return null;
+    // Also without a place on the server: the sync finds one or asks.
+    if (!isConfigured || !_config.autoSync) return null;
     await _current?.future;
-    if (phoneSyncActive) return null;
+    if (phoneSyncActive || _switching) return null;
     return _quietSync();
   }
 
@@ -304,7 +471,10 @@ class HomeSync extends ChangeNotifier {
   /// server could not be reached or the sync failed.
   Future<bool> _checkServer() async {
     await load();
-    if (!_syncsByItself || _running || phoneSyncActive) return true;
+    if (!_syncsByItself || _running || _switching || phoneSyncActive) {
+      return true;
+    }
+    final profileId = _engine.activeProfileId;
     final keys = _keys;
     final address = HomeSyncClient.parseAddress(_config.address);
     if (keys == null || address == null) return true;
@@ -314,18 +484,20 @@ class HomeSync extends ChangeNotifier {
         host: address.host,
         port: address.port,
         authKey: keys.auth,
+        profile: serverProfileId!,
         connectTimeout: _connectTimeout,
       ).status();
     } on HomeSyncClientException {
       return false;
     }
     if (_serverWatchers.isEmpty || _running) return true;
-    if (state.version == _status.serverVersion && _succeeded(_status.outcome)) {
-      _confirmedAt = _clock();
+    if (_engine.activeProfileId != profileId) return true;
+    if (state.version == status.serverVersion && _succeeded(status.outcome)) {
+      _confirmedAt[profileId] = _clock();
       // A server updated since the last sync now lists its uploads.
-      if (!listEquals(state.uploads, _status.serverUploads)) {
-        _status = _status.withUploads(state.uploads);
-        await _settings.writeStatus(_status);
+      if (!listEquals(state.uploads, status.serverUploads)) {
+        _statuses[profileId] = status.withUploads(state.uploads);
+        await _settings.writeStatuses(_statuses);
       }
       notifyListeners();
       return true;
@@ -350,13 +522,17 @@ class HomeSync extends ChangeNotifier {
 
   /// [quick] saves fetching and merging data this phone already has: when
   /// the server still holds the version of the last sync, only what changed
-  /// here is left to do.
+  /// here is left to do. [receiving] is for a profile not set up here yet,
+  /// which takes everything from the server and has nothing to give;
+  /// [onboarding] for doing so in place of the first-time setup.
   Future<HomeSyncResult> sync({
     HomeSyncMode mode = HomeSyncMode.sync,
     bool quick = false,
+    bool receiving = false,
+    SyncOnboarding? onboarding,
   }) async {
     await load();
-    if (_running || phoneSyncActive) {
+    if (_running || _switching || phoneSyncActive) {
       return const HomeSyncResult(HomeSyncOutcome.busy);
     }
     final keys = _keys;
@@ -364,34 +540,42 @@ class HomeSync extends ChangeNotifier {
     if (keys == null || address == null) {
       return const HomeSyncResult(HomeSyncOutcome.notConfigured);
     }
-    if (_config.profileId != null &&
-        _config.profileId != _engine.activeProfileId) {
-      return const HomeSyncResult(HomeSyncOutcome.otherProfile);
-    }
+    final run = _Run(_engine.activeProfileId);
     _running = true;
     final current = _current = Completer<void>();
     notifyListeners();
     HomeSyncResult result;
     try {
-      final client = HomeSyncClient(
-        host: address.host,
-        port: address.port,
-        authKey: keys.auth,
-        connectTimeout: _connectTimeout,
-      );
-      final cipher = SyncCipher(keys.encryption);
-      result = switch (mode) {
-        HomeSyncMode.sync =>
-          (quick ? await _syncKnownVersion(client, cipher) : null) ??
-              await _sync(client, cipher),
-        HomeSyncMode.replaceServer => await _replaceServer(client, cipher),
-        HomeSyncMode.replaceLocal => await _replaceLocal(client, cipher),
-      };
+      final place = _config.profiles[run.profileId] ?? await _findPlace(run);
+      if (place == null) {
+        result = const HomeSyncResult(HomeSyncOutcome.chooseProfile);
+      } else {
+        final client = HomeSyncClient(
+          host: address.host,
+          port: address.port,
+          authKey: keys.auth,
+          profile: place,
+          connectTimeout: _connectTimeout,
+        );
+        final cipher = SyncCipher(keys.encryption);
+        result = switch (mode) {
+          HomeSyncMode.sync =>
+            (quick ? await _syncKnownVersion(run, client, cipher) : null) ??
+                await _sync(run, client, cipher, receiving, onboarding),
+          HomeSyncMode.replaceServer => await _replaceServer(
+            run,
+            client,
+            cipher,
+          ),
+          HomeSyncMode.replaceLocal => await _replaceLocal(run, client, cipher),
+        };
+      }
     } on HomeSyncClientException catch (e) {
       result = HomeSyncResult(switch (e.error) {
         HomeSyncError.unreachable => HomeSyncOutcome.unreachable,
         HomeSyncError.wrongPassphrase => HomeSyncOutcome.wrongPassphrase,
         HomeSyncError.conflict => HomeSyncOutcome.serverBusy,
+        HomeSyncError.serverTooOld => HomeSyncOutcome.serverTooOld,
         HomeSyncError.protocol => HomeSyncOutcome.failed,
       });
     } on SyncCipherException {
@@ -412,21 +596,45 @@ class HomeSync extends ChangeNotifier {
       _current = null;
       current.complete();
     }
-    await _record(result);
+    await _record(run, result);
     return result;
+  }
+
+  /// A new profile on the server for the profile in use, which has none yet,
+  /// if the server is still empty. Null when it holds any diary: whether
+  /// that is this person's only they know.
+  Future<String?> _findPlace(_Run run) async {
+    final found = await serverProfiles();
+    if (found.profiles.isNotEmpty) return null;
+    run.check(_engine);
+    if (found.canAdd) {
+      await _link(run.profileId, IdGenerator.getUniqueID());
+    } else if (_config.firstDiaryProfileId == null) {
+      await _link(run.profileId, '');
+    } else {
+      throw const HomeSyncClientException(HomeSyncError.serverTooOld);
+    }
+    return _config.profiles[run.profileId];
+  }
+
+  /// Only for the profile the sync ran for.
+  Future<void> _storeBase(_Run run, SyncBaseRecord base) {
+    run.check(_engine);
+    return _engine.storeServerBase(base);
   }
 
   /// The sync when nothing is new on the server: nothing to merge, so this
   /// phone's data is either the same or replaces the server's as its next
   /// version. Null when the server moved on, or that cannot be told.
   Future<HomeSyncResult?> _syncKnownVersion(
+    _Run run,
     HomeSyncClient client,
     SyncCipher cipher,
   ) async {
-    if (!_succeeded(_status.outcome)) return null;
+    if (!_succeeded(status.outcome)) return null;
     final state = await client.status();
     if (state.isEmpty ||
-        state.version != _status.serverVersion ||
+        state.version != status.serverVersion ||
         state.lineage != await _engine.serverLineage()) {
       return null;
     }
@@ -435,6 +643,7 @@ class HomeSync extends ChangeNotifier {
     }
     try {
       return await _upload(
+        run,
         client,
         cipher,
         baseVersion: state.version,
@@ -449,12 +658,22 @@ class HomeSync extends ChangeNotifier {
     }
   }
 
-  Future<HomeSyncResult> _sync(HomeSyncClient client, SyncCipher cipher) async {
+  Future<HomeSyncResult> _sync(
+    _Run run,
+    HomeSyncClient client,
+    SyncCipher cipher,
+    bool receiving,
+    SyncOnboarding? onboarding,
+  ) async {
     for (var attempt = 0; attempt < _maxAttempts; attempt++) {
       final pulled = await client.pull();
       final serverBundle = pulled.bundle;
       if (pulled.state.isEmpty || serverBundle == null) {
+        if (receiving) {
+          return const HomeSyncResult(HomeSyncOutcome.serverEmpty);
+        }
         return _upload(
+          run,
           client,
           cipher,
           baseVersion: 0,
@@ -464,19 +683,21 @@ class HomeSync extends ChangeNotifier {
         );
       }
       final remote = await cipher.decryptInBackground(serverBundle);
+      run.check(_engine);
       final summary = await _engine.apply(
         remote,
         localIsHost: true,
         localNextBaseId: '',
+        onboarding: onboarding,
         server: SyncServerLink(lineage: pulled.state.lineage ?? ''),
       );
       final photos = _photosOn(client);
       await photos?.download(client, remote);
-      final built = await _build(photos);
+      final built = await _build(run, photos);
       final local = built.bundle;
       if (summary.remoteMatchesMerge &&
           await Isolate.run(() => _sameExtras(remote, local))) {
-        await _engine.storeServerBase(summary.pendingBase!);
+        await _storeBase(run, summary.pendingBase!);
         return HomeSyncResult(
           summary.changedLocally
               ? HomeSyncOutcome.synced
@@ -493,9 +714,10 @@ class HomeSync extends ChangeNotifier {
           lineage: pulled.state.lineage,
           device: await _deviceName(),
           photos: built.photos?.values.toSet().toList(),
+          label: built.label(cipher),
         );
         // Only now is the merge what the server holds too.
-        await _engine.storeServerBase(summary.pendingBase!);
+        await _storeBase(run, summary.pendingBase!);
         return HomeSyncResult(
           HomeSyncOutcome.synced,
           summary: summary,
@@ -510,9 +732,11 @@ class HomeSync extends ChangeNotifier {
   }
 
   Future<HomeSyncResult> _replaceServer(
+    _Run run,
     HomeSyncClient client,
     SyncCipher cipher,
   ) => _upload(
+    run,
     client,
     cipher,
     baseVersion: 0,
@@ -522,6 +746,7 @@ class HomeSync extends ChangeNotifier {
   );
 
   Future<HomeSyncResult> _upload(
+    _Run run,
     HomeSyncClient client,
     SyncCipher cipher, {
     required int baseVersion,
@@ -535,7 +760,7 @@ class HomeSync extends ChangeNotifier {
     final sent = await _engine.localBase('');
     if (client.features.isEmpty) await client.status();
     final photos = _photosOn(client);
-    final built = await _build(photos);
+    final built = await _build(run, photos);
     await photos?.upload(client, built.photos!);
     final saved = await client.push(
       await cipher.encryptInBackground(built.bundle),
@@ -544,14 +769,17 @@ class HomeSync extends ChangeNotifier {
       device: await _deviceName(),
       replace: replace,
       photos: built.photos?.values.toSet().toList(),
+      label: built.label(cipher),
     );
-    await _engine.storeServerBase(
+    await _storeBase(
+      run,
       SyncBaseRecord(saved.lineage ?? '', sent.collections),
     );
     return HomeSyncResult(outcome, server: saved);
   }
 
   Future<HomeSyncResult> _replaceLocal(
+    _Run run,
     HomeSyncClient client,
     SyncCipher cipher,
   ) async {
@@ -561,6 +789,7 @@ class HomeSync extends ChangeNotifier {
       return const HomeSyncResult(HomeSyncOutcome.serverEmpty);
     }
     final remote = await cipher.decryptInBackground(serverBundle);
+    run.check(_engine);
     final summary = await _engine.apply(
       remote,
       localIsHost: false,
@@ -571,7 +800,7 @@ class HomeSync extends ChangeNotifier {
       ),
     );
     await _photosOn(client)?.download(client, remote);
-    await _engine.storeServerBase(summary.pendingBase!);
+    await _storeBase(run, summary.pendingBase!);
     return HomeSyncResult(
       HomeSyncOutcome.replacedLocal,
       summary: summary,
@@ -591,17 +820,42 @@ class HomeSync extends ChangeNotifier {
   }
 
   /// This phone's bundle; with [photos], without the photos themselves.
-  Future<({Uint8List bundle, Map<String, String>? photos})> _build(
-    HomeSyncPhotos? photos,
-  ) async {
+  /// Never one mixed from two profiles: the profile in use is still the
+  /// run's when it is done.
+  Future<_Built> _build(_Run run, HomeSyncPhotos? photos) async {
+    run.check(_engine);
+    final Uint8List bundle;
+    Map<String, String>? listed;
     if (photos == null) {
-      return (
-        bundle: await _engine.buildBundle(nextBaseId: SyncStore.newId()),
-        photos: null,
-      );
+      bundle = await _engine.buildBundle(nextBaseId: SyncStore.newId());
+    } else {
+      final built = await photos.buildBundle();
+      bundle = built.bundle;
+      listed = built.photos;
     }
-    final built = await photos.buildBundle();
-    return (bundle: built.bundle, photos: built.photos);
+    final name = _profileName();
+    run.check(_engine);
+    return _Built(bundle, listed, name);
+  }
+
+  /// The name a phone sealed, or for a diary no phone has sent one for yet,
+  /// the one its uploads carry ("Name · Android").
+  static String _nameOf(HomeServerState state, SyncCipher cipher) {
+    final label = state.label;
+    if (label != null) {
+      try {
+        final json = jsonDecode(
+          utf8.decode(cipher.decrypt(base64.decode(label))),
+        );
+        if (json is Map && json['name'] is String) return json['name'] as String;
+      } catch (_) {
+        // Sealed with another passphrase, or damaged.
+      }
+    }
+    final device = state.updatedBy ?? '';
+    final dot = device.lastIndexOf(' · ');
+    final name = dot < 0 ? '' : device.substring(0, dot);
+    return name == 'ONT+' ? '' : name;
   }
 
   /// Whether the server lacks nothing of the parts of a bundle that are not
@@ -639,7 +893,7 @@ class HomeSync extends ChangeNotifier {
     return setEquals(days(server), days(local));
   }
 
-  Future<void> _record(HomeSyncResult result) async {
+  Future<void> _record(_Run run, HomeSyncResult result) async {
     final now = _clock();
     final ok = _succeeded(result.outcome.name);
     // A sync that never started leaves the status as it was.
@@ -649,20 +903,30 @@ class HomeSync extends ChangeNotifier {
     }
     final server = result.server;
     final summary = result.summary;
-    _status = HomeSyncStatus(
+    final before = _statuses[run.profileId] ?? const HomeSyncStatus();
+    _statuses[run.profileId] = HomeSyncStatus(
       lastAttempt: now,
-      lastSuccess: ok ? now : _status.lastSuccess,
+      lastSuccess: ok ? now : before.lastSuccess,
       outcome: result.outcome.name,
-      serverVersion: server?.version ?? _status.serverVersion,
-      serverUpdatedBy: server?.updatedBy ?? _status.serverUpdatedBy,
-      serverUpdatedAt: server?.updatedAt ?? _status.serverUpdatedAt,
-      serverUploads: server == null ? _status.serverUploads : server.uploads,
-      added: ok ? summary?.added ?? 0 : _status.added,
-      updated: ok ? summary?.updated ?? 0 : _status.updated,
-      removed: ok ? summary?.removed ?? 0 : _status.removed,
+      serverVersion: server?.version ?? before.serverVersion,
+      serverUpdatedBy: server?.updatedBy ?? before.serverUpdatedBy,
+      serverUpdatedAt: server?.updatedAt ?? before.serverUpdatedAt,
+      serverUploads: server == null ? before.serverUploads : server.uploads,
+      added: ok ? summary?.added ?? 0 : before.added,
+      updated: ok ? summary?.updated ?? 0 : before.updated,
+      removed: ok ? summary?.removed ?? 0 : before.removed,
     );
-    await _settings.writeStatus(_status);
+    await _settings.writeStatuses(_statuses);
     notifyListeners();
+  }
+
+  static String _defaultProfileName() {
+    try {
+      return locator<GetProfilesUsecase>().getActiveProfile()?.name.trim() ??
+          '';
+    } catch (_) {
+      return '';
+    }
   }
 
   static Future<String> _defaultDeviceName() async {
@@ -680,4 +944,19 @@ class HomeSync extends ChangeNotifier {
         ? 'ONT+ · $platform'
         : '$trimmed · $platform';
   }
+}
+
+/// What a sync sends: the bundle, the photos it lists by path, and whose
+/// diary it is.
+class _Built {
+  final Uint8List bundle;
+  final Map<String, String>? photos;
+  final String _name;
+
+  const _Built(this.bundle, this.photos, this._name);
+
+  /// Sealed, so the server cannot read the name from it.
+  String label(SyncCipher cipher) => base64.encode(
+    cipher.encrypt(utf8.encode(jsonEncode({'name': _name}))),
+  );
 }

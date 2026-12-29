@@ -125,6 +125,8 @@ class _SyncedPhone {
       autoSync: true,
       passphrase: _passphrase,
     );
+    // Phones of one person, all with the server's first diary.
+    await sync.linkTo('');
     return _SyncedPhone(phone, engine, sync);
   }
 
@@ -232,6 +234,59 @@ void main() {
       await Hive.close();
       await server.stop();
       await root.delete(recursive: true);
+    });
+
+    test('two people on one server never see each other', () async {
+      await first.weighIn(DateTime(2026, 12, 18), 80);
+      await first.setSplit(0.60, 0.15, 0.25);
+      expect(await first.sync(), HomeSyncOutcome.uploaded);
+
+      second.phone.use();
+      await second.service.linkToNew();
+      await second.weighIn(DateTime(2026, 12, 18), 62);
+      await second.setSplit(0.40, 0.31, 0.29);
+      expect(await second.sync(), HomeSyncOutcome.uploaded);
+      expect(await first.sync(), HomeSyncOutcome.upToDate);
+      expect(await second.sync(), HomeSyncOutcome.upToDate);
+
+      expect(await first.weights(), [80]);
+      expect(await second.weights(), [62]);
+      expect(await first.split(), [0.60, 0.15, 0.25]);
+      expect(await second.split(), [0.40, 0.31, 0.29]);
+      first.phone.use();
+      expect(first.service.status.serverUploads!.single.device, 'first');
+      second.phone.use();
+      expect(second.service.status.serverUploads!.single.device, 'second');
+    });
+
+    test('a phone not set up yet takes over the profile it chose', () async {
+      first.phone.use();
+      await locator<UpdateProfileUsecase>().updateProfile(
+        ProfileEntity(
+          id: first.phone.profileId,
+          name: 'Anna',
+          createdAt: DateTime(2026),
+          boxSuffix: '',
+        ),
+      );
+      await first.weighIn(DateTime(2026, 12, 18), 62);
+      await first.setSplit(0.40, 0.31, 0.29);
+      await first.sync();
+
+      second.phone.use();
+      await second.phone.db.userBox.clear();
+      final found = await second.service.serverProfiles();
+      expect(found.profiles.single.name, 'Anna');
+      await second.service.linkTo(found.profiles.single.id);
+      final result = await second.service.sync(receiving: true);
+      expect(result.changedLocally, isTrue);
+      expect(await locator<UserRepository>().hasUserData(), isTrue);
+      expect(await second.weights(), [62]);
+      expect(await second.split(), [0.40, 0.31, 0.29]);
+      expect(locator<GetProfilesUsecase>().getActiveProfile()!.name, 'Anna');
+      // Nothing of the empty phone went back.
+      await first.sync();
+      expect(await first.weights(), [62]);
     });
 
     // 2.8.3: the phone that first put its settings on the server did not

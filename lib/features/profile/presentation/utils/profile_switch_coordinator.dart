@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/data/repository/user_repository.dart';
 import 'package:opennutritracker/core/domain/entity/profile_entity.dart';
@@ -13,6 +15,8 @@ import 'package:opennutritracker/features/profile/presentation/bloc/profile_bloc
 import 'package:opennutritracker/features/recipes/presentation/bloc/recipes_bloc.dart';
 import 'package:opennutritracker/features/settings/presentation/bloc/custom_meals_bloc.dart';
 import 'package:opennutritracker/features/settings/presentation/bloc/settings_bloc.dart';
+import 'package:opennutritracker/features/sync/domain/home_sync.dart';
+import 'package:opennutritracker/features/sync/presentation/sync_refresh.dart';
 
 /// Owns the ordering of a profile switch so it lives in exactly one place:
 /// swap the open box-set first, then refresh the cached tab BLoCs, then
@@ -42,7 +46,31 @@ class ProfileSwitchCoordinator {
     // finishing, so they're never stranded on an empty profile.
     final previousProfileId = locator<GetProfilesUsecase>().activeProfileId;
 
-    await _switchProfileUsecase.switchProfile(profile);
+    // The outgoing profile may have something to send first.
+    final waits =
+        previousProfileId != profile.id &&
+        locator.isRegistered<HomeSync>() &&
+        locator<HomeSync>().isConfigured;
+    NavigatorState? waiting;
+    if (waits && context.mounted) {
+      waiting = Navigator.of(context, rootNavigator: true);
+      unawaited(
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => const PopScope(
+            canPop: false,
+            child: Center(child: CircularProgressIndicator()),
+          ),
+        ),
+      );
+    }
+    try {
+      await _switchProfileUsecase.switchProfile(profile);
+    } catch (_) {
+      waiting?.pop();
+      rethrow;
+    }
     final hasUserData = await _userRepository.hasUserData();
     // The widget still shows the outgoing profile. For an empty profile
     // nothing republishes it, and for an onboarded one only the Home
@@ -51,7 +79,15 @@ class ProfileSwitchCoordinator {
     // A Home load already reading the outgoing profile is dropped by the
     // store's generation check.
     await _clearCalorieWidget();
-    if (!context.mounted) return;
+    if (!context.mounted) {
+      waiting?.pop();
+      return;
+    }
+    // Each profile has its own theme and units.
+    if (previousProfileId != profile.id) {
+      await applySavedLook(context);
+      if (!context.mounted) return;
+    }
 
     if (hasUserData) {
       reloadTabBlocs();

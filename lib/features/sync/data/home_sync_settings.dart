@@ -16,37 +16,57 @@ class HomeSyncConfig {
   /// Sync when the app opens and when it is left.
   final bool autoSync;
 
-  /// The profile whose diary syncs with the server; others on this phone
-  /// are left alone, so two people's diaries never mix on the server.
-  final String? profileId;
+  /// Which profile on the server each profile on this phone syncs with, so
+  /// two people's diaries never mix. Empty text is the diary the server
+  /// kept before it knew profiles. One without an entry does not sync.
+  final Map<String, String> profiles;
 
   const HomeSyncConfig({
     this.address = '',
     this.autoSync = true,
-    this.profileId,
+    this.profiles = const {},
   });
 
   HomeSyncConfig copyWith({
     String? address,
     bool? autoSync,
-    String? profileId,
+    Map<String, String>? profiles,
   }) => HomeSyncConfig(
     address: address ?? this.address,
     autoSync: autoSync ?? this.autoSync,
-    profileId: profileId ?? this.profileId,
+    profiles: profiles ?? this.profiles,
   );
+
+  /// The profile that syncs with the server's diary from before profiles.
+  String? get firstDiaryProfileId {
+    for (final MapEntry(:key, :value) in profiles.entries) {
+      if (value.isEmpty) return key;
+    }
+    return null;
+  }
 
   Map<String, dynamic> toJson() => {
     'address': address,
     'autoSync': autoSync,
-    'profileId': profileId,
+    'profiles': profiles,
+    // What versions before 2.8.27 read: the one profile that syncs.
+    'profileId': firstDiaryProfileId ?? '',
   };
 
-  factory HomeSyncConfig.fromJson(Map<String, dynamic> json) => HomeSyncConfig(
-    address: json['address'] as String? ?? '',
-    autoSync: json['autoSync'] as bool? ?? true,
-    profileId: json['profileId'] as String?,
-  );
+  factory HomeSyncConfig.fromJson(Map<String, dynamic> json) {
+    final profiles = json['profiles'];
+    final only = json['profileId'];
+    return HomeSyncConfig(
+      address: json['address'] as String? ?? '',
+      autoSync: json['autoSync'] as bool? ?? true,
+      profiles: profiles is Map
+          ? {
+              for (final MapEntry(:key, :value) in profiles.entries)
+                if (value is String) '$key': value,
+            }
+          : {if (only is String && only.isNotEmpty) only: ''},
+    );
+  }
 }
 
 /// How the last home sync went, for the status in Settings.
@@ -211,15 +231,28 @@ class HomeSyncSettingsStore {
   Future<void> writeConfig(HomeSyncConfig config) =>
       _write('home_sync_config.json', config.toJson());
 
-  Future<HomeSyncStatus> readStatus() async {
-    final json = await _read('home_sync_status.json');
-    return json == null
-        ? const HomeSyncStatus()
-        : HomeSyncStatus.fromJson(json);
+  /// How each profile's last sync went. Before 2.8.27 there was one status,
+  /// that of [firstProfileId].
+  Future<Map<String, HomeSyncStatus>> readStatuses(
+    String? firstProfileId,
+  ) async {
+    final json = await _read('home_sync_statuses.json');
+    if (json != null) {
+      return {
+        for (final MapEntry(:key, :value) in json.entries)
+          if (value is Map<String, dynamic>) key: HomeSyncStatus.fromJson(value),
+      };
+    }
+    final only = await _read('home_sync_status.json');
+    if (only == null || firstProfileId == null) return {};
+    return {firstProfileId: HomeSyncStatus.fromJson(only)};
   }
 
-  Future<void> writeStatus(HomeSyncStatus status) =>
-      _write('home_sync_status.json', status.toJson());
+  Future<void> writeStatuses(Map<String, HomeSyncStatus> statuses) =>
+      _write('home_sync_statuses.json', {
+        for (final MapEntry(:key, :value) in statuses.entries)
+          key: value.toJson(),
+      });
 
   /// The server names of this phone's photos already worked out, per path,
   /// with the size and time of the file they were worked out for.

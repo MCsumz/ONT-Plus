@@ -3,6 +3,7 @@ import 'package:opennutritracker/core/domain/entity/profile_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/delete_profile_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/core/utils/phone_setting.dart';
 import 'package:opennutritracker/features/profile/presentation/screens/profile_editor_screen.dart';
 import 'package:opennutritracker/features/profile/presentation/utils/profile_display_name.dart';
 import 'package:opennutritracker/features/profile/presentation/utils/profile_switch_coordinator.dart';
@@ -79,6 +80,21 @@ class _ManageProfilesScreenState extends State<ManageProfilesScreen> {
                 ],
               ),
             ),
+          if (_profiles.length > 1) ...[
+            const Divider(),
+            ValueListenableBuilder(
+              valueListenable: AskProfileSetting.instance,
+              builder: (context, asks, _) => Semantics(
+                identifier: 'manage-profiles-ask',
+                child: SwitchListTile(
+                  title: Text(s.askProfileTitle),
+                  subtitle: Text(s.askProfileSubtitle),
+                  value: asks,
+                  onChanged: AskProfileSetting.instance.set,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
