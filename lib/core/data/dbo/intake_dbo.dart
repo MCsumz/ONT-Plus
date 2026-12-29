@@ -24,6 +24,14 @@ class IntakeDBO extends HiveObject {
   @HiveField(5)
   DateTime dateTime;
 
+  /// Its place in its meal once the meal was put in order by hand; null
+  /// where it never was, and for what was logged since, which come last.
+  /// Left out of the JSON when null, so that an entry nobody moved reads
+  /// the same to an older ONT+ it syncs with.
+  @HiveField(6)
+  @JsonKey(includeIfNull: false)
+  int? position;
+
   IntakeDBO({
     required this.id,
     required this.unit,
@@ -31,6 +39,7 @@ class IntakeDBO extends HiveObject {
     required this.type,
     required this.meal,
     required this.dateTime,
+    this.position,
   });
 
   factory IntakeDBO.fromIntakeEntity(IntakeEntity entity) {
@@ -41,6 +50,7 @@ class IntakeDBO extends HiveObject {
       type: IntakeTypeDBO.fromIntakeTypeEntity(entity.type),
       meal: MealDBO.fromMealEntity(entity.meal),
       dateTime: entity.dateTime,
+      position: entity.position,
     );
   }
 

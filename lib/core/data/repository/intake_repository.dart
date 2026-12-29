@@ -32,6 +32,9 @@ class IntakeRepository {
     return result == null ? null : IntakeEntity.fromIntakeDBO(result);
   }
 
+  /// Puts the intakes [ids] in that order within their meal.
+  Future<void> arrange(List<String> ids) => _intakeDataSource.arrange(ids);
+
   Future<List<IntakeDBO>> getAllIntakesDBO() async {
     return await _intakeDataSource.getAllIntakes();
   }

@@ -12,6 +12,9 @@ class IntakeEntity extends Equatable {
 
   final MealEntity meal;
 
+  /// Its place in a meal put in order by hand; see [IntakeDBO.position].
+  final int? position;
+
   const IntakeEntity({
     required this.id,
     required this.unit,
@@ -19,6 +22,7 @@ class IntakeEntity extends Equatable {
     required this.type,
     required this.meal,
     required this.dateTime,
+    this.position,
   });
 
   factory IntakeEntity.fromIntakeDBO(IntakeDBO intakeDBO) {
@@ -29,6 +33,7 @@ class IntakeEntity extends Equatable {
       type: IntakeTypeEntity.fromIntakeTypeDBO(intakeDBO.type),
       meal: MealEntity.fromMealDBO(intakeDBO.meal),
       dateTime: intakeDBO.dateTime,
+      position: intakeDBO.position,
     );
   }
 
@@ -51,6 +56,7 @@ class IntakeEntity extends Equatable {
     amount,
     type,
     dateTime,
+    position,
     meal.localImagePath,
     meal.name,
     meal.nutriments,

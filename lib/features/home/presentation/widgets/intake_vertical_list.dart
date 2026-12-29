@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:opennutritracker/core/presentation/widgets/animated_rows.dart';
 import 'package:opennutritracker/core/utils/haptics.dart';
 import 'package:auto_size_text/auto_size_text.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/features/meal_detail/meal_detail_screen.dart';
 import 'package:opennutritracker/core/data/repository/recipe_repository.dart';
@@ -13,6 +16,7 @@ import 'package:opennutritracker/core/presentation/widgets/copy_to_profile_sheet
 import 'package:opennutritracker/core/presentation/widgets/delete_all_dialog.dart';
 import 'package:opennutritracker/core/presentation/widgets/delete_dialog.dart';
 import 'package:opennutritracker/core/presentation/widgets/drag_auto_scroller.dart';
+import 'package:opennutritracker/core/presentation/widgets/entry_drag.dart';
 import 'package:opennutritracker/core/presentation/widgets/intake_card.dart';
 import 'package:opennutritracker/core/presentation/widgets/placeholder_card.dart';
 import 'package:opennutritracker/core/presentation/widgets/share_qr_dialog.dart';
@@ -115,6 +119,166 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
   static final Set<String> _movedIds = {};
 
   final _rowsKey = GlobalKey<AnimatedRowsState<IntakeEntity>>();
+
+  static final _drag = EntryDrag.instance;
+
+  /// Entries that changed section in this very frame.
+  static final Set<String> _carriedIds = {};
+
+  /// Each row, to know how high it is.
+  final _rowKeys = <String, GlobalKey>{};
+
+  /// The order entries were just put in, shown until the reload brings it;
+  /// [_arrived] among them when it came from another section.
+  List<String>? _order;
+  IntakeEntity? _arrived;
+  bool _stored = false;
+
+  /// Entries carried to another section, until the reload drops them.
+  final _sent = <String>{};
+
+  /// The row let go last, and how far from its place.
+  ({String id, Offset from})? _landing;
+
+  /// The entries as shown: what is loaded, with what was just rearranged.
+  List<IntakeEntity> get _shown {
+    final left = {
+      for (final intake in widget.intakeList)
+        if (!_sent.contains(intake.id)) intake.id: intake,
+    };
+    if (_arrived case final arrived?) {
+      left.putIfAbsent(arrived.id, () => arrived);
+    }
+    return [
+      for (final id in _order ?? const <String>[]) ?left.remove(id),
+      ...left.values,
+    ];
+  }
+
+  @override
+  void didUpdateWidget(covariant IntakeVerticalList old) {
+    super.didUpdateWidget(old);
+    final ids = [for (final intake in widget.intakeList) intake.id];
+    if (!DateUtils.isSameDay(widget.day, old.day)) {
+      _sent.clear();
+      _forgetOrder();
+    } else {
+      _sent.removeWhere((id) => !ids.contains(id));
+      if (_order case final order?) {
+        final changed = !listEquals(widget.intakeList, old.intakeList);
+        if (listEquals(ids, order) || (_stored && changed)) _forgetOrder();
+      }
+    }
+    _rowKeys.removeWhere(
+      (id, _) => !ids.contains(id) && id != _arrived?.id,
+    );
+  }
+
+  void _forgetOrder() {
+    _order = null;
+    _arrived = null;
+    _stored = false;
+  }
+
+  /// The rows other than the carried one.
+  List<IntakeEntity> get _others => [
+    for (final intake in _shown)
+      if (intake.id != _drag.entry?.id) intake,
+  ];
+
+  double _heightOf(IntakeEntity intake) =>
+      _rowKeys[intake.id]?.currentContext?.size?.height ?? _drag.size.height;
+
+  Offset? get _rowsOrigin {
+    final box = _rowsKey.currentContext?.findRenderObject();
+    return box is RenderBox && box.hasSize
+        ? box.localToGlobal(Offset.zero)
+        : null;
+  }
+
+  void _onCarriedOver(DragTargetDetails<IntakeEntity> details) {
+    if (!mounted) return;
+    final origin = _rowsOrigin;
+    if (_drag.entry == null || origin == null) return;
+    _drag.moveOver(
+      this,
+      EntryDrag.slotAt(
+        details.offset.dy + _drag.size.height / 2 - origin.dy,
+        [for (final intake in _others) _heightOf(intake)],
+        _drag.size.height,
+      ),
+      () => _onCarriedOver(details),
+    );
+  }
+
+  /// How far [offset], where a row was let go, is from place [slot].
+  ({String id, Offset from})? _landingAt(int slot, Offset offset) {
+    final origin = _rowsOrigin;
+    if (origin == null) return null;
+    final above = _others
+        .take(slot)
+        .fold(0.0, (sum, intake) => sum + _heightOf(intake));
+    return (
+      id: _drag.entry!.id,
+      from: offset - origin - Offset(0, above),
+    );
+  }
+
+  void _onDropped(DragTargetDetails<IntakeEntity> details) {
+    final entry = details.data;
+    final slot = _drag.gapIn(this);
+    if (slot == null) {
+      // Not carried here by hand.
+      if (entry.type != widget.addMealType.getIntakeType()) {
+        _moveIntake(entry, widget.addMealType);
+      }
+      return;
+    }
+    final before = [for (final intake in _shown) intake.id];
+    final order = [for (final intake in _others) intake.id]
+      ..insert(slot, entry.id);
+    final landing = _landingAt(slot, details.offset);
+    final from = _drag.from;
+    final here = identical(from, this);
+    Haptics.saved();
+    setState(() {
+      _landing = landing;
+      if (!here || !listEquals(order, before)) {
+        _order = order;
+        _stored = false;
+        if (!here) _arrived = entry;
+      }
+    });
+    if (!here) {
+      _carriedIds.add(entry.id);
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _carriedIds.remove(entry.id),
+      );
+      if (from is _IntakeVerticalListState && from.mounted) {
+        from._send(entry.id);
+      }
+    }
+    _drag.end();
+    if (_order != null && identical(_order, order)) {
+      // Placed by hand, so no longer sorted by something else.
+      if (widget.sortType case final sort?
+          when sort != DiarySortType.timeAdded) {
+        widget.onSortTypeChanged?.call(DiarySortType.timeAdded);
+      }
+      unawaited(_moveIntake(entry, widget.addMealType, order: order));
+    }
+  }
+
+  void _send(String id) => setState(() => _sent.add(id));
+
+  /// Let go over no section: it goes back to where it was.
+  void _onNotDropped(Offset offset) {
+    if (mounted && identical(_drag.from, this)) {
+      final landing = _landingAt(_drag.home, offset);
+      setState(() => _landing = landing);
+    }
+    _drag.end();
+  }
 
   double get totalKcal {
     return widget.intakeList.fold(
@@ -362,14 +526,18 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
           ),
         ),
         DragTarget<IntakeEntity>(
-          // Dropping an entry on its own section is not a move.
+          // On its own section an entry only changes place. Asked before the
+          // drag has told [EntryDrag] about itself.
           onWillAcceptWithDetails: (details) =>
-              details.data.type != widget.addMealType.getIntakeType(),
-          onAcceptWithDetails: (details) {
-            _moveIntake(details.data, widget.addMealType);
-          },
+              details.data.type != widget.addMealType.getIntakeType() ||
+              _shown.any((intake) => intake.id == details.data.id),
+          onMove: _onCarriedOver,
+          onLeave: (_) => _drag.leave(this),
+          onAcceptWithDetails: _onDropped,
           builder: (context, candidateData, rejectedData) {
-            final isDropTarget = candidateData.isNotEmpty;
+            final isDropTarget = candidateData.any(
+              (intake) => intake?.type != widget.addMealType.getIntakeType(),
+            );
             return AnimatedContainer(
               duration: const Duration(milliseconds: 150),
               margin: const EdgeInsets.symmetric(horizontal: Dimens.spacing8),
@@ -385,18 +553,9 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
               ),
               child: Column(
                 children: [
-                  AnimatedRows<IntakeEntity>(
-                    key: _rowsKey,
-                    items: widget.intakeList,
-                    idOf: (intake) => intake.id,
-                    day: widget.day,
-                    wasMoved: _movedIds.remove,
-                    builder: (context, intakeEntity) => _buildSwipeToDelete(
-                      context,
-                      palette,
-                      intakeEntity,
-                      _buildDraggableIntake(context, palette, intakeEntity),
-                    ),
+                  ListenableBuilder(
+                    listenable: _drag,
+                    builder: (context, _) => _buildRows(context, palette),
                   ),
                   PlaceholderCard(
                     day: widget.day,
@@ -410,6 +569,46 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
             );
           },
         ),
+      ],
+    );
+  }
+
+  Widget _buildRows(BuildContext context, AppPalette palette) {
+    final gap = _drag.gapIn(this);
+    final others = [for (final intake in _others) intake.id];
+    return Column(
+      children: [
+        AnimatedRows<IntakeEntity>(
+          key: _rowsKey,
+          items: _shown,
+          idOf: (intake) => intake.id,
+          day: widget.day,
+          wasMoved: _movedIds.remove,
+          wasCarried: _carriedIds.contains,
+          builder: (context, intake) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              EntryGap(open: gap != null && others.indexOf(intake.id) == gap),
+              EntryPlace(
+                carried: intake.id == _drag.entry?.id,
+                child: KeyedSubtree(
+                  key: _rowKeys.putIfAbsent(intake.id, GlobalKey.new),
+                  child: EntryLanding(
+                    from: _landing?.id == intake.id ? _landing!.from : null,
+                    onLanded: () => setState(() => _landing = null),
+                    child: _buildSwipeToDelete(
+                      context,
+                      palette,
+                      intake,
+                      _buildDraggableIntake(context, intake),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        EntryGap(open: gap == others.length),
       ],
     );
   }
@@ -475,61 +674,70 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
     );
   }
 
-  /// Long-press picks a row up; dropping it on another meal section moves it
-  /// there. The page scrolls while the row is held near the top or bottom.
+  /// Long-press picks a row up; the others make way for it, in its own meal
+  /// section or another. The page scrolls while the row is held near the top
+  /// or bottom.
   Widget _buildDraggableIntake(
     BuildContext context,
-    AppPalette palette,
     IntakeEntity intakeEntity,
   ) {
+    final carried = _drag.entry?.id == intakeEntity.id;
     return LongPressDraggable<IntakeEntity>(
       key: ValueKey(intakeEntity.id),
       data: intakeEntity,
+      // One at a time, whichever section it is in.
+      maxSimultaneousDrags: _drag.entry == null || carried ? 1 : 0,
       onDragStarted: () {
-        DragAutoScroller.instance.start(context);
+        _drag.start(
+          intakeEntity,
+          this,
+          _shown.indexWhere((intake) => intake.id == intakeEntity.id),
+          _rowKeys[intakeEntity.id]?.currentContext?.size ??
+              Size(MediaQuery.sizeOf(context).width, 76),
+        );
+        DragAutoScroller.instance.start(context, onTick: _drag.lookAgain);
         widget.onItemDragCallback?.call(true);
       },
-      onDragUpdate: (details) =>
-          DragAutoScroller.instance.update(details.globalPosition),
+      onDragUpdate: (details) {
+        _drag.sideways.value = details.delta.dx;
+        DragAutoScroller.instance.update(details.globalPosition);
+      },
       // Not onDragEnd: that is skipped once this row has been scrolled away
       // and disposed mid-drag, and the scrolling would never stop.
       onDragCompleted: () {
         DragAutoScroller.instance.stop();
+        _drag.end();
         widget.onItemDragCallback?.call(false);
       },
-      onDraggableCanceled: (_, _) {
+      onDraggableCanceled: (_, offset) {
         DragAutoScroller.instance.stop();
+        _onNotDropped(offset);
         widget.onItemDragCallback?.call(false);
       },
       feedback: Material(
         color: Colors.transparent,
-        child: SizedBox(
-          width: MediaQuery.of(context).size.width,
-          child: Opacity(
-            opacity: 0.85,
-            child: IntakeCard(
-              key: ValueKey('fb-${intakeEntity.id}'),
-              intake: intakeEntity,
-              firstListElement: false,
-              usesImperialUnits: widget.usesImperialUnits,
-              sortType: widget.sortType,
+        child: Builder(
+          // As wide as the row it was, so that it lifts straight off it.
+          builder: (context) => SizedBox(
+            width: _drag.size.width,
+            child: CarriedEntry(
+              child: IntakeCard(
+                key: ValueKey('fb-${intakeEntity.id}'),
+                intake: intakeEntity,
+                // Only so that it keeps its menu button, and its look.
+                onMove: () {},
+                firstListElement: false,
+                usesImperialUnits: widget.usesImperialUnits,
+                sortType: widget.sortType,
+              ),
             ),
           ),
         ),
       ),
-      childWhenDragging: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: Dimens.spacing16,
-          vertical: Dimens.spacing4,
-        ),
-        child: Container(
-          height: 76,
-          decoration: BoxDecoration(
-            color: palette.surfaceMuted,
-            borderRadius: Dimens.borderRadiusM,
-            border: Border.all(color: palette.border, width: Dimens.hairline),
-          ),
-        ),
+      // Closed by [EntryPlace]; the gap shows where it would land.
+      childWhenDragging: SizedBox(
+        height: carried ? _drag.size.height : null,
+        width: double.infinity,
       ),
       child: IntakeCard(
         key: ValueKey(intakeEntity.id),
@@ -684,22 +892,34 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
     );
   }
 
-  Future<void> _moveIntake(IntakeEntity entity, AddMealType target) async {
+  /// Moves [entity] to meal [target], or with its own only to another
+  /// place in [order].
+  Future<void> _moveIntake(
+    IntakeEntity entity,
+    AddMealType target, {
+    List<String>? order,
+  }) async {
+    final elsewhere = entity.type != target.getIntakeType();
     // Only the entry's meal changes, in place: its day and that day's totals
     // stay as they are. The old add-then-delete debited the delete from
     // today's totals even for an entry on a past Diary day.
-    _movedIds.add(entity.id);
+    if (elsewhere) _movedIds.add(entity.id);
     final moved = await locator<MoveIntakeUsecase>().moveIntake(
       entity,
       target.getIntakeType(),
+      order: order,
     );
 
     if (moved == null) _movedIds.remove(entity.id);
+    if (order != null && mounted && identical(order, _order)) {
+      // Not stored, such as deleted meanwhile on another phone: as it was.
+      setState(() => moved == null ? _forgetOrder() : _stored = true);
+    }
 
     locator<HomeBloc>().add(const LoadItemsEvent());
     locator<CalendarDayBloc>().add(RefreshCalendarDayEvent());
 
-    if (moved != null && mounted) {
+    if (elsewhere && moved != null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(

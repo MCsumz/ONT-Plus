@@ -26,9 +26,13 @@ class DragAutoScroller {
   Rect? _viewport;
   double? _pointerY;
   Timer? _timer;
+  VoidCallback? _onTick;
 
-  void start(BuildContext context) {
+  /// [onTick] is called as long as the drag goes on, since the page can also
+  /// move under a finger that rests.
+  void start(BuildContext context, {VoidCallback? onTick}) {
     stop();
+    _onTick = onTick;
     final scrollable = Scrollable.maybeOf(context, axis: Axis.vertical);
     if (scrollable == null) return;
     final box = scrollable.context.findRenderObject();
@@ -46,12 +50,18 @@ class DragAutoScroller {
   void stop() {
     _timer?.cancel();
     _timer = null;
+    _onTick = null;
     _position = null;
     _viewport = null;
     _pointerY = null;
   }
 
   void _tick() {
+    _scroll();
+    _onTick?.call();
+  }
+
+  void _scroll() {
     final position = _position;
     final viewport = _viewport;
     final y = _pointerY;

@@ -41,6 +41,7 @@ class IntakeDataSource {
           type: dbo.type,
           meal: dbo.meal,
           dateTime: dbo.dateTime,
+          position: dbo.position,
         ),
       ),
       (dbo) => isBlankId(dbo.id) ? null : dbo.id,
@@ -97,7 +98,12 @@ class IntakeDataSource {
       copy.value.amount = fields['amount'] ?? copy.value.amount;
       // Moving an entry between meals changes only its section: the day and
       // its totals stay the same, so no tracked-day row needs touching.
-      copy.value.type = fields['type'] ?? copy.value.type;
+      final type = fields['type'] as IntakeTypeDBO?;
+      if (type != null && type != copy.value.type) {
+        copy.value.type = type;
+        // Its place was among the other meal's entries; here it comes last.
+        copy.value.position = null;
+      }
       // An edit from the detail screen can re-pick the unit with the amount.
       copy.value.unit = fields['unit'] ?? copy.value.unit;
       // A photo added to (or taken off) the entry after it was logged; the
@@ -118,6 +124,19 @@ class IntakeDataSource {
     }
     await _intakeBox.putAll({for (final copy in copies) copy.key: copy.value});
     return _intakeBox.get(copies.first.key);
+  }
+
+  /// Puts the intakes [ids] in that order. Only entries that change place
+  /// are written.
+  Future<void> arrange(List<String> ids) async {
+    final places = {for (final (i, id) in ids.indexed) id: i};
+    final changed = <dynamic, IntakeDBO>{};
+    for (final MapEntry(:key, value: dbo) in _intakeBox.toMap().entries) {
+      final place = places[dbo.id];
+      if (place == null || place == dbo.position) continue;
+      changed[key] = dbo..position = place;
+    }
+    if (changed.isNotEmpty) await _intakeBox.putAll(changed);
   }
 
   Future<IntakeDBO?> getIntakeById(String intakeId) async {
@@ -149,7 +168,7 @@ class IntakeDataSource {
       dayStartOffsetHours,
       dayStartOffsetMinutes,
     );
-    return _intakeBox.values
+    final intakes = _intakeBox.values
         .where(
           (intake) =>
               DayBoundaryCalc.isMomentInLogicalDayMinutes(
@@ -160,6 +179,18 @@ class IntakeDataSource {
               intake.type == intakeType,
         )
         .toList();
+    // As put in order by hand, then the rest as they were logged.
+    // `List.sort` may swap equal ones, so those are told apart by index.
+    if (intakes.every((intake) => intake.position == null)) return intakes;
+    const last = 1 << 40;
+    final order = [for (final (i, intake) in intakes.indexed) (i, intake)]
+      ..sort((a, b) {
+        final byPlace = (a.$2.position ?? last).compareTo(
+          b.$2.position ?? last,
+        );
+        return byPlace != 0 ? byPlace : a.$1.compareTo(b.$1);
+      });
+    return [for (final (_, intake) in order) intake];
   }
 
   Future<List<IntakeDBO>> getRecentlyAddedIntake({int number = 100000}) async {
@@ -307,6 +338,7 @@ class IntakeDataSource {
         type: dbo.type,
         meal: rewrite(dbo.meal),
         dateTime: dbo.dateTime,
+        position: dbo.position,
       );
       await box.put(entry.key, updated);
       undo?.add(() => box.put(entry.key, dbo));

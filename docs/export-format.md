@@ -108,6 +108,7 @@ Array of intake records:
     "amount": 120.0,                 // numeric amount in `unit`
     "type": "breakfast",             // breakfast | lunch | dinner | snack
     "dateTime": "2026-05-13T08:15:00.000",
+    "position": 2,                   // place in the meal, only once it was put in order by hand
     "meal": {
       "code": "1234567890123",       // barcode or null
       "name": "Whole Milk",

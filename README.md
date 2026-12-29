@@ -30,7 +30,7 @@
 ## What it does
 
 - **Log fast:** search Open Food Facts, scan a barcode, use your own foods and recipes, or snap a photo
-  for a quick entry. Drag a food to another meal, swipe it away to delete, copy a meal or a whole day
+  for a quick entry. Drag foods into your own order or to another meal, swipe one away to delete, copy a meal or a whole day
   from any day to any other.
 - **See your days:** swipe through days on Home, plan ahead, and spot every day at a glance in the
   Diary: green when you stayed within your goal, red when you went over.

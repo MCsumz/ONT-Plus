@@ -21,6 +21,10 @@ class AnimatedRows<T> extends StatefulWidget {
   /// Whether an entry that is gone was only moved to another list. Its row
   /// closes without sliding out.
   final bool Function(String id)? wasMoved;
+
+  /// Whether an entry that joined or is gone was carried by hand, which
+  /// shows its own way there.
+  final bool Function(String id)? wasCarried;
   final Widget Function(BuildContext context, T item) builder;
 
   const AnimatedRows({
@@ -29,6 +33,7 @@ class AnimatedRows<T> extends StatefulWidget {
     required this.idOf,
     required this.day,
     this.wasMoved,
+    this.wasCarried,
     required this.builder,
   });
 
@@ -113,8 +118,9 @@ class AnimatedRowsState<T> extends State<AnimatedRows<T>> {
     super.didUpdateWidget(oldWidget);
     final listed = _ids(widget.items);
     final before = _ids(oldWidget.items);
-    final joined = listed.difference(before);
-    final removed = before.difference(listed);
+    bool carried(String id) => widget.wasCarried?.call(id) ?? false;
+    final joined = listed.difference(before)..removeWhere(carried);
+    final removed = before.difference(listed)..removeWhere(carried);
     _joined = const [];
     if (!DateUtils.isSameDay(widget.day, oldWidget.day)) {
       _dropLeaving();

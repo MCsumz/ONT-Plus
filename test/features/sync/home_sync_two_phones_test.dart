@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:opennutritracker/core/data/data_source/intake_data_source.dart';
 import 'package:opennutritracker/core/data/data_source/tracked_day_data_source.dart';
 import 'package:opennutritracker/core/data/dbo/tracked_day_dbo.dart';
 import 'package:opennutritracker/core/data/dbo/weight_log_dbo.dart';
@@ -234,6 +235,59 @@ void main() {
       await Hive.close();
       await server.stop();
       await root.delete(recursive: true);
+    });
+
+    test('entries put in order by hand are so on the other phone', () async {
+      Future<List<String>> lunch(_SyncedPhone phone) async {
+        phone.phone.use();
+        return [
+          for (final i in await IntakeDataSource(
+            phone.phone.db,
+          ).getAllIntakesByDate(IntakeTypeDBO.lunch, DateTime(2026, 12, 18)))
+            i.id,
+        ];
+      }
+
+      first.phone.use();
+      for (final id in ['soup', 'bread', 'apple']) {
+        await first.phone.db.intakeBox.add(
+          IntakeDBO(
+            id: id,
+            unit: 'g',
+            amount: 100,
+            type: IntakeTypeDBO.lunch,
+            dateTime: DateTime(2026, 12, 18, 12),
+            meal: MealDBO(
+              code: id,
+              name: id,
+              brands: null,
+              thumbnailImageUrl: null,
+              mainImageUrl: null,
+              url: null,
+              mealQuantity: null,
+              mealUnit: 'g',
+              servingQuantity: null,
+              servingUnit: null,
+              servingSize: null,
+              nutriments: MealNutrimentsDBO.fromJson(const {}),
+              source: MealSourceDBO.custom,
+            ),
+          ),
+        );
+      }
+      await first.sync();
+      await second.sync();
+      expect(await lunch(second), unorderedEquals(['soup', 'bread', 'apple']));
+
+      second.phone.use();
+      await IntakeDataSource(
+        second.phone.db,
+      ).arrange(['apple', 'soup', 'bread']);
+      expect(await second.sync(), isNot(HomeSyncOutcome.upToDate));
+      await first.sync();
+      expect(await lunch(first), ['apple', 'soup', 'bread']);
+      expect(await lunch(second), ['apple', 'soup', 'bread']);
+      expect(await first.sync(), HomeSyncOutcome.upToDate);
     });
 
     test('two people on one server never see each other', () async {
