@@ -14,6 +14,9 @@ class HomeDateBar extends StatelessWidget {
   final VoidCallback onNext;
   final VoidCallback onToday;
   final ValueChanged<DateTime> onPick;
+
+  /// Copies this day to another, or another to this one.
+  final VoidCallback onCopyDay;
   final DateTime firstDay;
   final DateTime lastDay;
 
@@ -27,6 +30,7 @@ class HomeDateBar extends StatelessWidget {
     required this.onNext,
     required this.onToday,
     required this.onPick,
+    required this.onCopyDay,
     required this.firstDay,
     required this.lastDay,
   });
@@ -117,6 +121,15 @@ class HomeDateBar extends StatelessWidget {
                 child: Text(s.homeBackToTodayLabel),
               ),
             ),
+          Semantics(
+            identifier: 'home-copy-day',
+            child: IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: s.copyDayLabel,
+              onPressed: onCopyDay,
+              icon: const Icon(Icons.copy_all_rounded, size: 20),
+            ),
+          ),
           Semantics(
             identifier: 'home-next-day',
             child: IconButton(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:opennutritracker/features/home/presentation/widgets/copy_day_sheet.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
@@ -200,9 +201,28 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
             Dimens.spacing20,
             Dimens.spacing4,
           ),
-          child: Text(
-            DateFormat.yMMMMEEEEd().format(widget.selectedDay),
-            style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  DateFormat.yMMMMEEEEd().format(widget.selectedDay),
+                  style: textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+              ),
+              Semantics(
+                identifier: 'diary-copy-day',
+                child: IconButton(
+                  tooltip: S.of(context).copyDayLabel,
+                  onPressed: () => CopyDaySheet.open(
+                    context,
+                    viewedDay: widget.selectedDay,
+                    usesImperialUnits: widget.usesImperialUnits,
+                  ),
+                  icon: const Icon(Icons.copy_all_rounded),
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: Dimens.spacing8),

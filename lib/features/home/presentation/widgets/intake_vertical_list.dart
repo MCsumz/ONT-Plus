@@ -1,7 +1,5 @@
 import 'package:opennutritracker/core/presentation/widgets/animated_rows.dart';
 import 'package:opennutritracker/core/utils/haptics.dart';
-import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
-import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/features/meal_detail/meal_detail_screen.dart';
@@ -669,26 +667,13 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
       mealType: widget.addMealType,
       usesImperialUnits: widget.usesImperialUnits,
     );
-    if (copies.isEmpty || !context.mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    final done = S.of(context).copyFromDayDone(copies.length);
-    final mealDetail = locator<MealDetailBloc>();
-    for (final copy in copies) {
-      if (!context.mounted) return;
-      await mealDetail.addIntake(
-        context,
-        copy.intake.unit,
-        copy.intake.amount.toString(),
-        copy.type,
-        copy.intake.meal,
-        day,
-      );
-    }
-    locator<HomeBloc>().add(const LoadItemsEvent());
-    locator<DiaryBloc>().add(const LoadDiaryYearEvent());
-    locator<CalendarDayBloc>().add(RefreshCalendarDayEvent());
-    Haptics.saved();
-    messenger.showSnackBar(SnackBar(content: Text(done)));
+    if (!context.mounted) return;
+    await logCopies(
+      context,
+      day: day,
+      copies: copies,
+      done: (s) => s.copyFromDayDone(copies.length),
+    );
   }
 
   void _onPlaceholderCardTapped(BuildContext context) {

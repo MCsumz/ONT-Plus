@@ -1928,5 +1928,17 @@
   "fastingStageDeeperFast": "Deeper fast",
   "fastingStageDeeperFastBody": "Ketones keep rising. Drink plenty of water; this is a long fast.",
   "fastingStageLongFast": "Long fast",
-  "fastingStageLongFastBody": "Listen to your body, keep drinking and break the fast if you feel unwell."
+  "fastingStageLongFastBody": "Listen to your body, keep drinking and break the fast if you feel unwell.",
+  "copyDayLabel": "Copy a day",
+  "@copyDayLabel": { "description": "Home date bar and Diary day header button, and the title of its sheet: copy a day's foods to another day." },
+  "copyDayFromLabel": "From",
+  "@copyDayFromLabel": { "description": "Copy a day: above the day that is copied." },
+  "copyDayToLabel": "To",
+  "@copyDayToLabel": { "description": "Copy a day: above the day it is copied to." },
+  "copyDaySwapLabel": "Swap days",
+  "copyDaySameDay": "Pick two different days.",
+  "copyDayDone": "{count, plural, =1{1 entry copied to {day}} other{{count} entries copied to {day}}}",
+  "@copyDayDone": {
+    "placeholders": { "count": { "type": "int" }, "day": { "type": "String" } }
+  }
 }

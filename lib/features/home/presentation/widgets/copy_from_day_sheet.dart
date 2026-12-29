@@ -1,6 +1,10 @@
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
+import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
+import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
+import 'package:opennutritracker/core/utils/haptics.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
@@ -64,6 +68,260 @@ class CopyFromDaySource {
   }
 }
 
+/// Logs [copies] on [day] and says how many there were, with [done].
+Future<void> logCopies(
+  BuildContext context, {
+  required DateTime day,
+  required List<CopiedIntake> copies,
+  required String Function(S s) done,
+}) async {
+  if (copies.isEmpty) return;
+  final messenger = ScaffoldMessenger.of(context);
+  final message = done(S.of(context));
+  final mealDetail = locator<MealDetailBloc>();
+  for (final copy in copies) {
+    if (!context.mounted) return;
+    await mealDetail.addIntake(
+      context,
+      copy.intake.unit,
+      copy.intake.amount.toString(),
+      copy.type,
+      copy.intake.meal,
+      day,
+    );
+  }
+  locator<HomeBloc>().add(const LoadItemsEvent());
+  locator<DiaryBloc>().add(const LoadDiaryYearEvent());
+  locator<CalendarDayBloc>().add(RefreshCalendarDayEvent());
+  Haptics.saved();
+  messenger.showSnackBar(SnackBar(content: Text(message)));
+}
+
+/// "Yesterday \u00b7 Mon, Dec 28", or just the date further away.
+String relativeDayText(BuildContext context, DateTime day, DateTime today) {
+  final s = S.of(context);
+  final locale = Localizations.localeOf(context).toLanguageTag();
+  final date = DateFormat.MMMEd(locale).format(day);
+  // In UTC, where no day is an hour short.
+  final offset = DateTime.utc(day.year, day.month, day.day)
+      .difference(DateTime.utc(today.year, today.month, today.day))
+      .inDays;
+  return switch (offset) {
+    0 => '${s.homeDayToday} \u00b7 $date',
+    -1 => '${s.homeDayYesterday} \u00b7 $date',
+    1 => '${s.homeDayTomorrow} \u00b7 $date',
+    _ => date,
+  };
+}
+
+/// A day with arrows to step to the ones beside it and a tap to pick one.
+class DayStepper extends StatelessWidget {
+  /// Prefix of the semantics identifiers.
+  final String id;
+
+  /// Null while it is not known yet.
+  final DateTime? day;
+  final DateTime? today;
+  final DateTime? lastDay;
+  final ValueChanged<DateTime> onChanged;
+
+  const DayStepper({
+    super.key,
+    required this.id,
+    required this.day,
+    required this.today,
+    required this.lastDay,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final day = this.day;
+    final today = this.today;
+    final lastDay = this.lastDay;
+    final known = day != null && today != null && lastDay != null;
+    return Row(
+      children: [
+        Semantics(
+          identifier: '$id-previous',
+          child: IconButton(
+            tooltip: s.homePreviousDayLabel,
+            onPressed: known
+                ? () => onChanged(DateUtils.addDaysToDate(day, -1))
+                : null,
+            icon: const Icon(Icons.chevron_left_rounded),
+          ),
+        ),
+        Expanded(
+          child: Semantics(
+            identifier: '$id-pick',
+            child: TextButton.icon(
+              onPressed: known
+                  ? () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: day,
+                        firstDate: DateTime(2000),
+                        lastDate: lastDay,
+                      );
+                      if (picked != null) {
+                        onChanged(DateUtils.dateOnly(picked));
+                      }
+                    }
+                  : null,
+              icon: const Icon(Icons.calendar_today_rounded, size: 18),
+              label: AutoSizeText(
+                known ? relativeDayText(context, day, today) : '',
+                maxLines: 1,
+                minFontSize: 11,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+        ),
+        Semantics(
+          identifier: '$id-next',
+          child: IconButton(
+            tooltip: s.homeNextDayLabel,
+            onPressed: known && day.isBefore(lastDay)
+                ? () => onChanged(DateUtils.addDaysToDate(day, 1))
+                : null,
+            icon: const Icon(Icons.chevron_right_rounded),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A day's entries by meal, each with a box to tick, and one for its meal.
+class DayEntriesPicker extends StatelessWidget {
+  static const meals = [
+    IntakeTypeEntity.breakfast,
+    IntakeTypeEntity.lunch,
+    IntakeTypeEntity.dinner,
+    IntakeTypeEntity.snack,
+  ];
+
+  final Map<IntakeTypeEntity, List<IntakeEntity>> entries;
+
+  /// The ids of the ticked ones.
+  final Set<String> selected;
+  final ValueChanged<Set<String>> onChanged;
+  final bool usesImperialUnits;
+
+  const DayEntriesPicker({
+    super.key,
+    required this.entries,
+    required this.selected,
+    required this.onChanged,
+    required this.usesImperialUnits,
+  });
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    identifier: 'copy-from-day-list',
+    container: true,
+    child: ListView(
+      shrinkWrap: true,
+      children: [
+        for (final meal in meals)
+          if (entries[meal]?.isNotEmpty ?? false)
+            ..._mealGroup(context, meal, entries[meal]!),
+      ],
+    ),
+  );
+
+  List<Widget> _mealGroup(
+    BuildContext context,
+    IntakeTypeEntity meal,
+    List<IntakeEntity> intakes,
+  ) {
+    final theme = Theme.of(context);
+    final chosen = intakes.where((i) => selected.contains(i.id)).length;
+    final kcal = intakes.fold(0.0, (sum, i) => sum + i.totalKcal);
+    return [
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        tristate: true,
+        value: chosen == 0
+            ? false
+            : chosen == intakes.length
+            ? true
+            : null,
+        onChanged: (_) {
+          final ids = intakes.map((i) => i.id).toSet();
+          onChanged(
+            chosen == intakes.length
+                ? selected.difference(ids)
+                : selected.union(ids),
+          );
+        },
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(
+                AddMealExtension.fromIntakeTypeEntity(
+                  meal,
+                ).getTypeName(context),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall,
+              ),
+            ),
+            Text(
+              EnergyDisplay.formatWithUnit(context, kcal),
+              style: theme.textTheme.labelMedium,
+            ),
+          ],
+        ),
+      ),
+      for (final intake in intakes)
+        CheckboxListTile(
+          contentPadding: const EdgeInsets.only(left: Dimens.spacing24),
+          controlAffinity: ListTileControlAffinity.leading,
+          dense: true,
+          value: selected.contains(intake.id),
+          onChanged: (on) => onChanged(
+            on == true
+                ? {...selected, intake.id}
+                : selected.difference({intake.id}),
+          ),
+          title: Text(
+            intake.meal.name ?? '?',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: Row(
+            children: [
+              Flexible(
+                child: MealValueUnitText(
+                  value: intake.amount,
+                  meal: intake.meal,
+                  prefix: _servingsPrefix(context, intake),
+                  usesImperialUnits: usesImperialUnits,
+                ),
+              ),
+              Text(
+                ' · ${EnergyDisplay.formatWithUnit(context, intake.totalKcal)}',
+              ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  /// "2 slices · " for an entry logged in servings, as on its row.
+  static String _servingsPrefix(BuildContext context, IntakeEntity intake) {
+    if (intake.unit != UnitDropdownItem.serving.toString()) return '';
+    final perServing = intake.meal.scalableServingQuantity;
+    if (perServing == null || perServing <= 0) return '';
+    return '${servingCountLabel(S.of(context), intake.meal.servingSize, intake.amount / perServing)} · ';
+  }
+}
+
 /// Logs entries of another day again on this one: a meal's ⋮ → Copy from
 /// another day. Opens on the day before; the entries of the meal it was
 /// opened from start ticked. They go into that meal, or into the meals
@@ -114,19 +372,12 @@ class CopyFromDaySheet extends StatefulWidget {
 }
 
 class _CopyFromDaySheetState extends State<CopyFromDaySheet> {
-  static const _meals = [
-    IntakeTypeEntity.breakfast,
-    IntakeTypeEntity.lunch,
-    IntakeTypeEntity.dinner,
-    IntakeTypeEntity.snack,
-  ];
-
   int? _dayStart;
   late DateTime _target;
-  late DateTime _latest;
+  DateTime? _latest;
   DateTime? _day;
   Map<IntakeTypeEntity, List<IntakeEntity>>? _entries;
-  final _selected = <String>{};
+  Set<String> _selected = {};
   bool _intoOwnMeals = false;
 
   /// Only the answer for the day shown last counts.
@@ -149,7 +400,7 @@ class _CopyFromDaySheetState extends State<CopyFromDaySheet> {
     _target = DateUtils.dateOnly(target);
     _latest = DateUtils.dateOnly(today);
     final before = DateUtils.addDaysToDate(_target, -1);
-    await _show(before.isAfter(_latest) ? _latest : before);
+    await _show(before.isAfter(today) ? DateUtils.dateOnly(today) : before);
   }
 
   Future<void> _show(DateTime day) async {
@@ -157,31 +408,21 @@ class _CopyFromDaySheetState extends State<CopyFromDaySheet> {
     setState(() {
       _day = day;
       _entries = null;
-      _selected.clear();
+      _selected = {};
     });
     final entries = await widget.source.entriesOn(day, _dayStart!);
     if (!mounted || request != _request) return;
     setState(() {
       _entries = entries;
-      _selected.addAll([
+      _selected = {
         for (final intake in entries[_targetMeal] ?? const <IntakeEntity>[])
           intake.id,
-      ]);
+      };
     });
   }
 
-  Future<void> _pickDay() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _day!,
-      firstDate: DateTime(2000),
-      lastDate: _latest,
-    );
-    if (picked != null && mounted) await _show(DateUtils.dateOnly(picked));
-  }
-
   List<IntakeEntity> get _all => [
-    for (final meal in _meals) ...?_entries?[meal],
+    for (final meal in DayEntriesPicker.meals) ...?_entries?[meal],
   ];
 
   void _copy(Iterable<IntakeEntity> intakes, {required bool ownMeals}) {
@@ -189,17 +430,6 @@ class _CopyFromDaySheetState extends State<CopyFromDaySheet> {
       for (final intake in intakes)
         (intake: intake, type: ownMeals ? intake.type : _targetMeal),
     ]);
-  }
-
-  String _dayText(BuildContext context, DateTime day) {
-    final s = S.of(context);
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    final date = DateFormat.MMMEd(locale).format(day);
-    return switch (day.difference(_latest).inDays) {
-      0 => '${s.homeDayToday} · $date',
-      -1 => '${s.homeDayYesterday} · $date',
-      _ => date,
-    };
   }
 
   @override
@@ -229,44 +459,12 @@ class _CopyFromDaySheetState extends State<CopyFromDaySheet> {
             style: theme.textTheme.titleLarge,
           ),
           const SizedBox(height: Dimens.spacing8),
-          Row(
-            children: [
-              Semantics(
-                identifier: 'copy-from-day-previous',
-                child: IconButton(
-                  tooltip: s.homePreviousDayLabel,
-                  onPressed: day == null
-                      ? null
-                      : () => _show(DateUtils.addDaysToDate(day, -1)),
-                  icon: const Icon(Icons.chevron_left_rounded),
-                ),
-              ),
-              Expanded(
-                child: Semantics(
-                  identifier: 'copy-from-day-pick',
-                  child: TextButton.icon(
-                    onPressed: day == null ? null : _pickDay,
-                    icon: const Icon(Icons.calendar_today_rounded, size: 18),
-                    label: AutoSizeText(
-                      day == null ? '' : _dayText(context, day),
-                      maxLines: 1,
-                      minFontSize: 11,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-              ),
-              Semantics(
-                identifier: 'copy-from-day-next',
-                child: IconButton(
-                  tooltip: s.homeNextDayLabel,
-                  onPressed: day == null || !day.isBefore(_latest)
-                      ? null
-                      : () => _show(DateUtils.addDaysToDate(day, 1)),
-                  icon: const Icon(Icons.chevron_right_rounded),
-                ),
-              ),
-            ],
+          DayStepper(
+            id: 'copy-from-day',
+            day: day,
+            today: _latest,
+            lastDay: _latest,
+            onChanged: _show,
           ),
           Flexible(
             child: entries == null
@@ -285,17 +483,12 @@ class _CopyFromDaySheetState extends State<CopyFromDaySheet> {
                       ),
                     ),
                   )
-                : Semantics(
-                    identifier: 'copy-from-day-list',
-                    container: true,
-                    child: ListView(
-                      shrinkWrap: true,
-                      children: [
-                        for (final meal in _meals)
-                          if (entries[meal]?.isNotEmpty ?? false)
-                            ..._mealGroup(context, meal, entries[meal]!),
-                      ],
-                    ),
+                : DayEntriesPicker(
+                    entries: entries,
+                    selected: _selected,
+                    usesImperialUnits: widget.usesImperialUnits,
+                    onChanged: (selected) =>
+                        setState(() => _selected = selected),
                   ),
           ),
           if (all.isNotEmpty) ...[
@@ -360,90 +553,5 @@ class _CopyFromDaySheetState extends State<CopyFromDaySheet> {
         ],
       ),
     );
-  }
-
-  List<Widget> _mealGroup(
-    BuildContext context,
-    IntakeTypeEntity meal,
-    List<IntakeEntity> intakes,
-  ) {
-    final theme = Theme.of(context);
-    final chosen = intakes.where((i) => _selected.contains(i.id)).length;
-    final kcal = intakes.fold(0.0, (sum, i) => sum + i.totalKcal);
-    return [
-      CheckboxListTile(
-        contentPadding: EdgeInsets.zero,
-        controlAffinity: ListTileControlAffinity.leading,
-        tristate: true,
-        value: chosen == 0
-            ? false
-            : chosen == intakes.length
-            ? true
-            : null,
-        onChanged: (_) => setState(() {
-          if (chosen == intakes.length) {
-            _selected.removeAll(intakes.map((i) => i.id));
-          } else {
-            _selected.addAll(intakes.map((i) => i.id));
-          }
-        }),
-        title: Row(
-          children: [
-            Expanded(
-              child: Text(
-                AddMealExtension.fromIntakeTypeEntity(
-                  meal,
-                ).getTypeName(context),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall,
-              ),
-            ),
-            Text(
-              EnergyDisplay.formatWithUnit(context, kcal),
-              style: theme.textTheme.labelMedium,
-            ),
-          ],
-        ),
-      ),
-      for (final intake in intakes)
-        CheckboxListTile(
-          contentPadding: const EdgeInsets.only(left: Dimens.spacing24),
-          controlAffinity: ListTileControlAffinity.leading,
-          dense: true,
-          value: _selected.contains(intake.id),
-          onChanged: (on) => setState(() {
-            on == true ? _selected.add(intake.id) : _selected.remove(intake.id);
-          }),
-          title: Text(
-            intake.meal.name ?? '?',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          subtitle: Row(
-            children: [
-              Flexible(
-                child: MealValueUnitText(
-                  value: intake.amount,
-                  meal: intake.meal,
-                  prefix: _servingsPrefix(context, intake),
-                  usesImperialUnits: widget.usesImperialUnits,
-                ),
-              ),
-              Text(
-                ' · ${EnergyDisplay.formatWithUnit(context, intake.totalKcal)}',
-              ),
-            ],
-          ),
-        ),
-    ];
-  }
-
-  /// "2 slices · " for an entry logged in servings, as on its row.
-  static String _servingsPrefix(BuildContext context, IntakeEntity intake) {
-    if (intake.unit != UnitDropdownItem.serving.toString()) return '';
-    final perServing = intake.meal.scalableServingQuantity;
-    if (perServing == null || perServing <= 0) return '';
-    return '${servingCountLabel(S.of(context), intake.meal.servingSize, intake.amount / perServing)} · ';
   }
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
+import 'package:opennutritracker/features/home/presentation/widgets/copy_day_sheet.dart';
 import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/domain/entity/calories_profile_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
@@ -250,6 +251,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           onNext: () => _moveDay(1),
           onToday: () => _homeBloc.add(const ChangeHomeDayEvent(null)),
           onPick: _showDay,
+          onCopyDay: () => CopyDaySheet.open(
+            context,
+            viewedDay: entryDay,
+            usesImperialUnits: usesImperialUnits,
+          ),
           firstDay: _firstDay,
           lastDay: _lastDay,
         ),
