@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
@@ -27,6 +28,10 @@ enum AppUpdateProblem {
 /// hands them to the system's installer. Nothing is ever forced: a version
 /// can be put off or skipped, and is only downloaded when asked for.
 ///
+/// Once asked for, an update sees itself through: it goes on when its window
+/// is closed, picks up where it stopped after a lost connection, another app
+/// or a restart, and opens the installer as soon as ONT+ is in front.
+///
 /// A download is held to the SHA-256 its release lists before it is opened,
 /// and Android itself only installs it over ONT+ when it is signed with the
 /// same key.
@@ -35,10 +40,21 @@ class AppUpdater extends ChangeNotifier {
   static const _channel = MethodChannel('com.opennutritracker/updates');
 
   /// How often it looks by itself, at most.
-  static const checkEvery = Duration(hours: 12);
+  static const checkEvery = Duration(hours: 24);
+
+  /// After it could not, for example without a connection.
+  static const _checkAgainAfter = Duration(hours: 1);
 
   /// How long "Later" puts a version off.
-  static const postponeFor = Duration(days: 1);
+  static const postponeFor = Duration(days: 3);
+
+  /// How long asking for an update holds, should ONT+ be closed meanwhile.
+  static const _wantedFor = Duration(hours: 12);
+
+  /// How often a download goes on by itself without getting any further.
+  static const _attempts = 5;
+
+  static const _timeout = Duration(seconds: 15);
 
   static final _latestRelease = Uri.parse(
     '${AppConst.sourceCodeUrl.replaceFirst('//github.com/', '//api.github.com/repos/')}'
@@ -50,23 +66,31 @@ class AppUpdater extends ChangeNotifier {
   final http.Client Function() _client;
   final DateTime Function() _now;
   final Future<bool> Function(String path) _install;
+  final Duration _pause;
 
   AppUpdater({
     AppUpdateStore? store,
     http.Client Function()? client,
     DateTime Function()? now,
     Future<bool> Function(String path)? install,
+    Duration pause = const Duration(seconds: 1),
   }) : _store = store ?? AppUpdateStore(),
        _client = client ?? http.Client.new,
        _now = now ?? DateTime.now,
-       _install = install ?? _openInstaller;
+       _install = install ?? _openInstaller,
+       _pause = pause;
 
   AppUpdateState _state = const AppUpdateState();
   String? _version;
   Future<void>? _loading;
   Future<bool>? _checking;
+  Future<void>? _running;
+  DateTime? _checkFailed;
   http.Client? _downloading;
+  bool _cancelled = false;
+  bool _inFront = true;
   double? _progress;
+  bool _isReady = false;
   AppUpdateProblem? _problem;
 
   bool get automatic => _state.automatic;
@@ -76,7 +100,13 @@ class AppUpdater extends ChangeNotifier {
 
   /// 0 to 1 while an update downloads.
   double? get progress => _progress;
+
+  /// Downloaded and checked: only the installation is missing.
+  bool get isReady => _isReady;
   AppUpdateProblem? get problem => _problem;
+
+  /// Asked for, and the installer has not opened yet.
+  bool get isWanted => _isWithin(_state.wantedAt, _wantedFor);
 
   /// The release newer than this app, if there is one.
   AppUpdate? get available {
@@ -87,6 +117,14 @@ class AppUpdater extends ChangeNotifier {
             AppUpdate.isNewer(latest.version, version)
         ? latest
         : null;
+  }
+
+  /// Whether [time] is less than [span] ago. One in the future is not: the
+  /// clock was set back.
+  bool _isWithin(DateTime? time, Duration span) {
+    if (time == null) return false;
+    final age = _now().difference(time);
+    return !age.isNegative && age < span;
   }
 
   /// Reads what is remembered and drops downloads no longer needed.
@@ -100,7 +138,11 @@ class AppUpdater extends ChangeNotifier {
     }
     _state = await _store.read();
     try {
-      await _store.clearDownloads(keep: available?.version);
+      final version = available?.version;
+      await _store.clearDownloads(keep: version);
+      if (version != null) {
+        _isReady = await (await _store.apkOf(version)).exists();
+      }
     } on FileSystemException catch (e) {
       _log.fine('Old downloads stay: $e');
     }
@@ -108,22 +150,22 @@ class AppUpdater extends ChangeNotifier {
   }
 
   /// Looks for a new version when it is time to. True when there is one to
-  /// bring up: not put off, not skipped.
+  /// bring up: not put off, not skipped, not on its way already.
   Future<bool> checkIfDue() async {
     await load();
     if (!automatic || _version == null || _progress != null) return false;
-    final last = lastCheck;
-    final now = _now();
-    // A last check in the future means the clock was set back.
-    if (last == null ||
-        last.isAfter(now) ||
-        now.difference(last) >= checkEvery) {
+    if (!_isWithin(lastCheck, checkEvery) &&
+        !_isWithin(_checkFailed, _checkAgainAfter)) {
       await check();
+      // In the background a message would only be in the way.
       _problem = null;
+      notifyListeners();
     }
+    final now = _now();
     final update = available;
     final until = _state.postponedUntil;
     return update != null &&
+        !isWanted &&
         update.version != _state.skippedVersion &&
         (until == null ||
             !now.isBefore(until) ||
@@ -138,6 +180,7 @@ class AppUpdater extends ChangeNotifier {
 
   Future<bool> _check() async {
     await load();
+    if (_progress != null) return false;
     _problem = null;
     notifyListeners();
     final client = _client();
@@ -150,23 +193,23 @@ class AppUpdater extends ChangeNotifier {
               'User-Agent': AppConst.userAgentAppName,
             },
           )
-          .timeout(const Duration(seconds: 15));
-      final update = response.statusCode == 200
-          ? AppUpdate.fromRelease(
-              jsonDecode(utf8.decode(response.bodyBytes))
-                  as Map<String, dynamic>,
-              _downloads,
-            )
-          : null;
-      if (update == null) {
-        _log.fine('No release in the answer (${response.statusCode})');
-        _problem = AppUpdateProblem.offline;
-        return false;
+          .timeout(_timeout);
+      if (response.statusCode != 200) {
+        throw HttpException('Status ${response.statusCode}');
       }
+      final update = AppUpdate.fromRelease(
+        jsonDecode(utf8.decode(response.bodyBytes)),
+        _downloads,
+      );
+      if (update == null) throw const FormatException('Not a release');
+      _checkFailed = null;
+      if (update.version != _state.latest?.version) _isReady = false;
       await _remember(_state.copyWith(latest: update, lastCheck: _now()));
+      _log.info('The newest release is ${update.version}');
       return true;
     } catch (e) {
-      _log.fine('Could not ask for the newest release: $e');
+      _log.info('Could not ask for the newest release: $e');
+      _checkFailed = _now();
       _problem = AppUpdateProblem.offline;
       return false;
     } finally {
@@ -193,89 +236,159 @@ class AppUpdater extends ChangeNotifier {
     }
   }
 
+  /// Whether ONT+ is open in front. From the background Android does not let
+  /// the installer open, and often stops the download too; both are made up
+  /// for on the way back.
+  Future<void> setInFront(bool inFront) async {
+    _inFront = inFront;
+    if (!inFront) return;
+    await load();
+    if (_inFront && isWanted) await _start();
+  }
+
   /// Downloads [available] unless it already is, and opens the installer.
   Future<void> downloadAndInstall() async {
-    final version = available?.version;
-    final apk = available?.apk;
-    if (version == null || apk == null || _progress != null) return;
-    _problem = null;
+    if (available?.apk == null || _progress != null) return;
+    final running = _start();
+    await _remember(_state.wanted(_now()));
+    await running;
+  }
+
+  /// One at a time: a cancelled one is let finish first.
+  Future<void> _start() async {
+    if (_progress != null) return;
     _progress = 0;
     notifyListeners();
-    final client = _downloading = _client();
+    await _running;
+    // Cancelled again meanwhile.
+    if (_progress == null) return;
+    await (_running = _run());
+  }
+
+  Future<void> _run() async {
+    final version = available?.version;
+    final apk = available?.apk;
+    if (version == null || apk == null) {
+      _progress = null;
+      notifyListeners();
+      return;
+    }
+    _cancelled = false;
+    _problem = null;
     try {
       final file = await _store.apkOf(version);
-      if (!await _isWhole(file, apk)) {
-        await _download(client, apk, file);
-        if (_downloading != client) return;
+      _isReady = await _isWhole(file, apk);
+      if (!_isReady) {
+        await _downloadWithRetries(apk, file);
+        if (_cancelled) return;
         if (!await _isWhole(file, apk)) {
           await file.delete();
+          _log.warning('The download of $version is not the file released');
           _problem = AppUpdateProblem.damaged;
+          await _remember(_state.wanted(null));
           return;
         }
+        _isReady = true;
       }
-      if (_downloading != client) return;
+      if (_cancelled) return;
+      if (!_inFront) {
+        _log.info('$version is ready and waits for ONT+ to be opened');
+        return;
+      }
+      _log.info('Opening the installer for $version');
       if (!await _install(file.path)) _problem = AppUpdateProblem.installer;
+      await _remember(_state.wanted(null));
     } catch (e) {
-      // Closing the client to cancel ends up here too.
-      _log.fine('Download stopped: $e');
-      if (_downloading == client) _problem = AppUpdateProblem.offline;
+      // Still wanted: it goes on the next time ONT+ is opened.
+      if (!_cancelled) _problem = AppUpdateProblem.offline;
     } finally {
-      client.close();
-      if (_downloading == client) {
-        _downloading = null;
-        _progress = null;
-        notifyListeners();
-      }
+      // After a cancelled one the progress may be that of the next.
+      if (!_cancelled) _progress = null;
+      notifyListeners();
     }
   }
 
-  void cancelDownload() {
-    final client = _downloading;
-    if (client == null) return;
-    _downloading = null;
+  Future<void> cancelDownload() async {
+    if (_progress == null) return;
+    _cancelled = true;
     _progress = null;
-    client.close();
-    notifyListeners();
+    _downloading?.close();
+    _log.info('The download was cancelled');
+    await _remember(_state.wanted(null));
   }
 
-  Future<void> _download(
-    http.Client client,
-    AppUpdateFile from,
-    File to,
-  ) async {
-    final response = await client
-        .send(
-          http.Request('GET', from.url)
-            ..headers['User-Agent'] = AppConst.userAgentAppName,
-        )
-        .timeout(const Duration(seconds: 30));
-    if (response.statusCode != 200) {
-      throw HttpException('Status ${response.statusCode}');
-    }
-    final part = File('${to.path}.part');
-    final sink = part.openWrite();
-    var received = 0;
-    var shown = 0;
-    try {
-      await for (final chunk in response.stream.timeout(
-        const Duration(seconds: 30),
-      )) {
-        if (_downloading != client) throw const HttpException('Cancelled');
-        received += chunk.length;
-        if (received > from.size) throw const HttpException('Too long');
-        sink.add(chunk);
-        final percent = received * 100 ~/ from.size;
-        if (percent != shown) {
-          shown = percent;
-          _progress = received / from.size;
-          notifyListeners();
-          // Lets the disk keep up with a fast network.
-          await sink.flush();
-        }
+  /// Downloads [from], going on by itself after an interruption.
+  Future<void> _downloadWithRetries(AppUpdateFile from, File to) async {
+    var failed = 0;
+    while (true) {
+      final before = _progress ?? 0;
+      try {
+        return await _download(from, to);
+      } catch (e) {
+        if (_cancelled) rethrow;
+        _log.info('The download stopped: $e');
+        failed = (_progress ?? 0) > before ? 1 : failed + 1;
+        // In the background it would only stop again.
+        if (!_inFront || failed > _attempts) rethrow;
+        await Future<void>.delayed(_pause * failed);
+        if (_cancelled) rethrow;
       }
-    } finally {
-      await sink.close();
     }
+  }
+
+  /// Downloads [from] to [to] by way of a part file, from where that ends.
+  Future<void> _download(AppUpdateFile from, File to) async {
+    final part = File('${to.path}.part');
+    var received = await part.exists() ? await part.length() : 0;
+    if (received > from.size) {
+      await part.delete();
+      received = 0;
+    }
+    if (received < from.size) {
+      final client = _downloading = _client();
+      IOSink? sink;
+      try {
+        final request = http.Request('GET', from.url)
+          ..headers['User-Agent'] = AppConst.userAgentAppName;
+        if (received > 0) request.headers['Range'] = 'bytes=$received-';
+        final response = await client.send(request).timeout(_timeout);
+        final goesOn =
+            response.statusCode == 206 &&
+            (response.headers['content-range'] ?? '').startsWith(
+              'bytes $received-',
+            );
+        if (!goesOn && response.statusCode != 200) {
+          // The part does not fit the file: from the start next time.
+          if (received > 0 && response.statusCode < 500) await part.delete();
+          throw HttpException('Status ${response.statusCode}');
+        }
+        if (!goesOn) received = 0;
+        sink = part.openWrite(
+          mode: goesOn ? FileMode.append : FileMode.write,
+        );
+        var shown = -1;
+        await for (final chunk in response.stream.timeout(_timeout)) {
+          if (_cancelled) throw const HttpException('Cancelled');
+          received += chunk.length;
+          if (received > from.size) break;
+          sink.add(chunk);
+          final percent = received * 100 ~/ from.size;
+          if (percent != shown) {
+            shown = percent;
+            _progress = received / from.size;
+            notifyListeners();
+            // Lets the disk keep up with a fast network.
+            await sink.flush();
+          }
+        }
+      } finally {
+        client.close();
+        _downloading = null;
+        await sink?.close();
+      }
+      if (received < from.size) throw const HttpException('Not all of it');
+    }
+    // Too long is caught by the check that follows.
     await part.rename(to.path);
   }
 
@@ -283,16 +396,20 @@ class AppUpdater extends ChangeNotifier {
     if (!await file.exists() || await file.length() != expected.size) {
       return false;
     }
-    final digest = await sha256.bind(file.openRead()).first;
-    return digest.toString() == expected.sha256;
+    final path = file.path;
+    // Off the UI's isolate: it is some 110 MB.
+    return await Isolate.run(() => _sha256Of(path)) == expected.sha256;
   }
+
+  static Future<String> _sha256Of(String path) async =>
+      (await sha256.bind(File(path).openRead()).first).toString();
 
   static Future<bool> _openInstaller(String path) async {
     try {
       return await _channel.invokeMethod<bool>('install', {'path': path}) ??
           false;
     } on PlatformException catch (e) {
-      _log.warning('Installer did not open: ${e.message}');
+      _log.warning('The installer did not open: ${e.message}');
       return false;
     } on MissingPluginException {
       return false;

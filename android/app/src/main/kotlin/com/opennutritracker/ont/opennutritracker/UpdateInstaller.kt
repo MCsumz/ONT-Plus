@@ -19,10 +19,13 @@ class UpdateFileProvider : FileProvider()
  */
 object UpdateInstaller {
     fun install(context: Context, path: String): Boolean {
+        val file = File(path)
+        // Downloaded updates only, whatever path is asked for.
+        require(file.canonicalFile.parentFile == File(context.cacheDir, "updates").canonicalFile)
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.updates",
-            File(path),
+            file,
         )
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, "application/vnd.android.package-archive")

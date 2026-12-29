@@ -1958,7 +1958,7 @@
   "appUpdateLater": "Later",
   "appUpdateSkip": "Skip this version",
   "appUpdateAutomatic": "Check automatically",
-  "appUpdateAutomaticHint": "Asks GitHub now and then. Nothing is downloaded or installed until you say so.",
+  "appUpdateAutomaticHint": "Asks GitHub once a day. Nothing is downloaded or installed until you say so.",
   "appUpdateOffline": "GitHub can’t be reached right now. Check your connection and try again.",
   "appUpdateDamaged": "The download was damaged, so it was not installed. Please try again.",
   "appUpdateNoInstaller": "The installer could not be opened. Please try again.",
@@ -1972,5 +1972,9 @@
   "logShareLabel": "Share log",
   "logClearLabel": "Clear log",
   "logCopied": "Log copied",
-  "noCrashReportsNote": "ONT+ sends no crash reports. Errors stay in the log on this phone, and only you decide whether to share it."
+  "noCrashReportsNote": "ONT+ sends no crash reports. Errors stay in the log on this phone, and only you decide whether to share it.",
+  "appUpdateInstallNow": "Install",
+  "appUpdateGoesOn": "You can close this. It goes on by itself, and the installer opens when it is ready.",
+  "supportDonateTitle": "Donate",
+  "supportDonateSubtitle": "Only if you like. ONT+ stays free, and it unlocks nothing."
 }

@@ -46,7 +46,11 @@ void main() {
     await store.dispose();
   });
 
-  Future<void> pumpPage(WidgetTester tester, {bool settle = true}) async {
+  Future<void> pumpPage(
+    WidgetTester tester, {
+    bool settle = true,
+    String donateUrl = '',
+  }) async {
     // Inside the test's zone, so purchase updates run under its fake clock.
     await jar.start();
     await tester.pumpWidget(
@@ -60,6 +64,7 @@ void main() {
         supportedLocales: S.supportedLocales,
         home: SupportScreen(
           tipJar: jar,
+          donateUrl: donateUrl,
           sharePlus: SharePlus.custom(sharePlatform),
           openUrl: (url) async {
             opened.add(url);
@@ -211,6 +216,19 @@ void main() {
 
   // The tip jar sells through the original app's store listing, which a
   // sideloaded ONT+ cannot reach, so it is not offered.
+  testWidgets('a donation is only offered once there is somewhere to leave it',
+      (tester) async {
+    await pumpPage(tester);
+    expect(byId('support-way-donate'), findsNothing);
+
+    await pumpPage(tester, donateUrl: 'https://example.com/tip');
+    await tester.scrollUntilVisible(byId('support-way-donate'), 200);
+    await tester.pumpAndSettle();
+    await tester.tap(byId('support-way-donate'));
+    await tester.pumpAndSettle();
+    expect(opened, ['https://example.com/tip']);
+  });
+
   testWidgets('the tip jar is not offered', (tester) async {
     tester.view.physicalSize = const Size(1080, 4000);
     tester.view.devicePixelRatio = 1;

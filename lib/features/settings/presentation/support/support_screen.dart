@@ -25,12 +25,14 @@ class SupportScreen extends StatefulWidget {
   final TipJarCubit? tipJar;
   final SharePlus? sharePlus;
   final UrlOpener openUrl;
+  final String donateUrl;
 
   const SupportScreen({
     super.key,
     this.tipJar,
     this.sharePlus,
     this.openUrl = tryLaunchExternalUrl,
+    this.donateUrl = AppConst.donateUrl,
   });
 
   @override
@@ -229,6 +231,25 @@ class _SupportScreenState extends State<SupportScreen> {
               ),
             ],
           ),
+          if (widget.donateUrl.isNotEmpty) ...[
+            const SizedBox(height: Dimens.spacing20),
+            SettingsCategoryHeader(
+              palette: palette,
+              label: l10n.supportGroupMoney,
+            ),
+            SettingsGroup(
+              palette: palette,
+              tiles: [
+                way(
+                  identifier: 'support-way-donate',
+                  icon: Icons.volunteer_activism_rounded,
+                  title: l10n.supportDonateTitle,
+                  subtitle: l10n.supportDonateSubtitle,
+                  onTap: () => _open(widget.donateUrl),
+                ),
+              ],
+            ),
+          ],
           // The tip jar sells through the original app's store listing,
           // which a sideloaded ONT+ cannot reach, so it is not offered.
         ],

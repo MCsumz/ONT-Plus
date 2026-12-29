@@ -147,6 +147,12 @@ class AppUpdateSheet extends StatelessWidget {
         s.appUpdateDownloading((progress * 100).floor()),
         textAlign: TextAlign.center,
       ),
+      const SizedBox(height: Dimens.spacing4),
+      Text(
+        s.appUpdateGoesOn,
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
       Semantics(
         identifier: 'app-update-cancel',
         child: TextButton(
@@ -166,7 +172,11 @@ class AppUpdateSheet extends StatelessWidget {
           identifier: 'app-update-install',
           child: FilledButton(
             onPressed: updater.downloadAndInstall,
-            child: Text(s.appUpdateInstall((apk.size / 1000000).round())),
+            child: Text(
+              updater.isReady
+                  ? s.appUpdateInstallNow
+                  : s.appUpdateInstall((apk.size / 1000000).round()),
+            ),
           ),
         )
       else

@@ -34,13 +34,15 @@ Map<String, dynamic> _release({
       'name': 'ONT-Plus-$version-plus.ipa',
       'size': 3,
       'digest': 'sha256:${'a' * 64}',
-      'browser_download_url': '${host}v$version-plus.1/a.ipa',
+      'browser_download_url':
+          '${host}v$version-plus.1/ONT-Plus-$version-plus.ipa',
     },
     {
       'name': 'ONT-Plus-$version-plus.apk',
       'size': _apk.length,
       'digest': digest ?? 'sha256:${sha256.convert(_apk)}',
-      'browser_download_url': '${host}v$version-plus.1/a.apk',
+      'browser_download_url':
+          '${host}v$version-plus.1/ONT-Plus-$version-plus.apk',
     },
   ],
 };
@@ -99,6 +101,7 @@ void main() {
             ),
         client: using ?? client,
         now: () => now,
+        pause: Duration.zero,
         install: (path) async {
           installed.add(path);
           return true;
@@ -125,20 +128,35 @@ void main() {
       for (final other in [
         _release(host: 'https://evil.example/'),
         _release(digest: ''),
+        {..._release(), 'assets': <Object>[]},
       ]) {
         expect(AppUpdate.fromRelease(other, _repo)!.apk, isNull);
       }
     });
   });
 
+  test('anything unexpected is no release', () {
+    for (final bad in <Object?>[
+      null,
+      <Object>[],
+      {'message': 'Not Found'},
+      {..._release(), 'draft': true},
+      {..._release(), 'prerelease': true},
+      {..._release(), 'tag_name': 'v2.8.20'},
+      {..._release(), 'tag_name': 'nightly'},
+    ]) {
+      expect(AppUpdate.fromRelease(bad, _repo), isNull, reason: '$bad');
+    }
+  });
+
   group('checking', () {
-    test('asks GitHub at most every twelve hours, across restarts', () async {
+    test('asks GitHub once a day, across restarts', () async {
       expect(await updater().checkIfDue(), isTrue);
       expect(
         asked.single.toString(),
         'https://api.github.com/repos/MCsumz/ONT-Plus/releases/latest',
       );
-      now = now.add(const Duration(hours: 11));
+      now = now.add(const Duration(hours: 23));
       expect(await updater().checkIfDue(), isTrue);
       expect(asked, hasLength(1));
       now = now.add(const Duration(hours: 1));
@@ -162,10 +180,11 @@ void main() {
       expect(it.available?.version, '2.8.20');
     });
 
-    test('later means tomorrow', () async {
+    test('later means in three days', () async {
       final it = updater();
       await it.checkIfDue();
       await it.postpone();
+      now = now.add(const Duration(days: 2));
       expect(await updater().checkIfDue(), isFalse);
       now = now.add(const Duration(days: 1));
       expect(await updater().checkIfDue(), isTrue);
@@ -183,11 +202,21 @@ void main() {
     });
 
     test('stays quiet without a connection', () async {
+      var tried = 0;
       final it = updater(
-        using: () => MockClient((_) async => throw const SocketException('')),
+        using: () => MockClient((_) async {
+          tried++;
+          throw const SocketException('');
+        }),
       );
       expect(await it.checkIfDue(), isFalse);
       expect(it.problem, isNull);
+      // Not with every glance at the app, but within the hour.
+      await it.checkIfDue();
+      expect(tried, 1);
+      now = now.add(const Duration(hours: 1));
+      await it.checkIfDue();
+      expect(tried, 2);
       expect(await it.check(), isFalse);
       expect(it.problem, AppUpdateProblem.offline);
     });

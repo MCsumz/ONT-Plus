@@ -41,40 +41,48 @@ class AppUpdate {
     this.apk,
   });
 
-  /// The release GitHub's API describes in [json], or null when it isn't one
-  /// with a version. Files are only taken from [downloads], this
-  /// repository's own releases, and only with a checksum to hold them to.
-  static AppUpdate? fromRelease(Map<String, dynamic> json, String downloads) {
-    final version = versionIn(json['tag_name'] as String? ?? '');
-    if (version == null) return null;
-    AppUpdateFile? apk() {
-      for (final asset in json['assets'] as List? ?? const []) {
-        if (asset is! Map) continue;
-        final name = asset['name'] as String? ?? '';
-        final url = asset['browser_download_url'] as String? ?? '';
-        final size = asset['size'];
-        final digest = RegExp(
-          r'^sha256:([0-9a-f]{64})$',
-        ).firstMatch((asset['digest'] as String? ?? '').toLowerCase());
-        if (name.endsWith('.apk') &&
-            url.startsWith(downloads) &&
-            size is int &&
-            digest != null) {
-          return AppUpdateFile(
-            url: Uri.parse(url),
-            size: size,
-            sha256: digest.group(1)!,
-          );
-        }
-      }
+  static final _tag = RegExp(r'^v(\d{1,4}\.\d{1,4}\.\d{1,4})-plus\.\d{1,4}$');
+  static final _digest = RegExp(r'^sha256:([0-9a-f]{64})$');
+
+  /// Far more than ONT+ will ever be: nothing larger is downloaded.
+  static const _maxSize = 500 * 1024 * 1024;
+
+  /// The release GitHub's API describes in [json]. Anything unexpected is no
+  /// release: a draft, a preview, another kind of tag. Its APK is only taken
+  /// under the name ONT+ publishes it by, from [downloads], this
+  /// repository's own releases, and with a checksum to hold it to.
+  static AppUpdate? fromRelease(Object? json, String downloads) {
+    if (json is! Map || json['draft'] == true || json['prerelease'] == true) {
       return null;
     }
-
+    final tag = json['tag_name'];
+    final version = tag is String ? _tag.firstMatch(tag)?.group(1) : null;
+    if (version == null) return null;
+    final notes = json['body'];
     return AppUpdate(
       version: version,
-      notes: json['body'] as String? ?? '',
-      apk: apk(),
+      notes: notes is String ? notes : '',
+      apk: _apkIn(json['assets'], '$downloads$tag/', version),
     );
+  }
+
+  static AppUpdateFile? _apkIn(Object? assets, String folder, String version) {
+    if (assets is! List) return null;
+    final name = 'ONT-Plus-$version-plus.apk';
+    for (final asset in assets) {
+      if (asset is! Map || asset['name'] != name) continue;
+      final size = asset['size'];
+      final digest = asset['digest'];
+      final sha256 =
+          digest is String ? _digest.firstMatch(digest)?.group(1) : null;
+      if (sha256 == null || size is! int || size <= 0 || size > _maxSize) {
+        return null;
+      }
+      final url = '$folder$name';
+      if (asset['browser_download_url'] != url) return null;
+      return AppUpdateFile(url: Uri.parse(url), size: size, sha256: sha256);
+    }
+    return null;
   }
 
   Map<String, dynamic> toJson() => {

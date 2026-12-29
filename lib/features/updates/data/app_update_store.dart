@@ -19,12 +19,16 @@ class AppUpdateState {
   /// The newest release as of [lastCheck].
   final AppUpdate? latest;
 
+  /// When its installation was asked for, while that has not opened yet.
+  final DateTime? wantedAt;
+
   const AppUpdateState({
     this.automatic = true,
     this.lastCheck,
     this.postponedUntil,
     this.skippedVersion,
     this.latest,
+    this.wantedAt,
   });
 
   AppUpdateState copyWith({
@@ -39,6 +43,16 @@ class AppUpdateState {
     postponedUntil: postponedUntil ?? this.postponedUntil,
     skippedVersion: skippedVersion ?? this.skippedVersion,
     latest: latest ?? this.latest,
+    wantedAt: wantedAt,
+  );
+
+  AppUpdateState wanted(DateTime? at) => AppUpdateState(
+    automatic: automatic,
+    lastCheck: lastCheck,
+    postponedUntil: postponedUntil,
+    skippedVersion: skippedVersion,
+    latest: latest,
+    wantedAt: at,
   );
 
   Map<String, dynamic> toJson() => {
@@ -47,6 +61,7 @@ class AppUpdateState {
     'postponedUntil': postponedUntil?.toIso8601String(),
     'skippedVersion': skippedVersion,
     'latest': latest?.toJson(),
+    'wantedAt': wantedAt?.toIso8601String(),
   };
 
   factory AppUpdateState.fromJson(Map<String, dynamic> json) {
@@ -57,6 +72,7 @@ class AppUpdateState {
       postponedUntil: date('postponedUntil'),
       skippedVersion: json['skippedVersion'] as String?,
       latest: AppUpdate.fromJson(json['latest']),
+      wantedAt: date('wantedAt'),
     );
   }
 }
@@ -73,10 +89,14 @@ class AppUpdateStore {
   }) : _supportDir = supportDir ?? getApplicationSupportDirectory,
        _cacheDir = cacheDir ?? getTemporaryDirectory;
 
+  /// The last write, done or not.
+  Future<void> _written = Future.value();
+
   Future<File> get _file async =>
       File('${(await _supportDir()).path}/ont_updates.json');
 
   Future<AppUpdateState> read() async {
+    await _written;
     try {
       return AppUpdateState.fromJson(
         jsonDecode(await (await _file).readAsString()) as Map<String, dynamic>,
@@ -86,7 +106,14 @@ class AppUpdateStore {
     }
   }
 
-  Future<void> write(AppUpdateState state) async {
+  /// One after the other, so that the last one asked for is what stays.
+  Future<void> write(AppUpdateState state) {
+    final written = _written.then((_) => _write(state));
+    _written = written.catchError((_) {});
+    return written;
+  }
+
+  Future<void> _write(AppUpdateState state) async {
     final file = await _file;
     await file.parent.create(recursive: true);
     final tmp = File('${file.path}.tmp');
@@ -105,12 +132,13 @@ class AppUpdateStore {
     return File('${dir.path}/ONT-Plus-$version.apk');
   }
 
-  /// Drops every download but the one of [keep].
+  /// Drops every download but the one of [keep], whole or begun.
   Future<void> clearDownloads({String? keep}) async {
     final dir = await _downloads;
     if (!await dir.exists()) return;
     await for (final file in dir.list()) {
-      if (keep != null && file.path.endsWith('ONT-Plus-$keep.apk')) continue;
+      final name = file.uri.pathSegments.lastWhere((part) => part.isNotEmpty);
+      if (keep != null && name.startsWith('ONT-Plus-$keep.apk')) continue;
       await file.delete(recursive: true);
     }
   }
