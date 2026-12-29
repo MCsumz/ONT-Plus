@@ -132,14 +132,21 @@ class AppUpdateStore {
     return File('${dir.path}/ONT-Plus-$version.apk');
   }
 
-  /// Drops every download but the one of [keep], whole or begun.
-  Future<void> clearDownloads({String? keep}) async {
+  /// Drops every download but the one of [keep], whole or begun. True when
+  /// that one is there as a whole.
+  Future<bool> clearDownloads({String? keep}) async {
     final dir = await _downloads;
-    if (!await dir.exists()) return;
+    if (!await dir.exists()) return false;
+    final wanted = 'ONT-Plus-$keep.apk';
+    var isWhole = false;
     await for (final file in dir.list()) {
       final name = file.uri.pathSegments.lastWhere((part) => part.isNotEmpty);
-      if (keep != null && name.startsWith('ONT-Plus-$keep.apk')) continue;
-      await file.delete(recursive: true);
+      if (keep != null && name == wanted) {
+        isWhole = true;
+      } else if (keep == null || name != '$wanted.part') {
+        await file.delete(recursive: true);
+      }
     }
+    return isWhole;
   }
 }

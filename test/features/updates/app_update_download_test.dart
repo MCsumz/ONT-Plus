@@ -1,7 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:opennutritracker/features/updates/data/app_update_store.dart';
 import 'package:opennutritracker/features/updates/domain/app_update.dart';
 import 'package:opennutritracker/features/updates/domain/app_updater.dart';
@@ -221,5 +224,72 @@ void main() {
     await updater().setInFront(true);
     expect(installed, isEmpty);
     expect(ranges, hasLength(1));
+  });
+
+  group('downloads do not pile up', () {
+    List<String> kept() => [
+      for (final f in Directory('${dir.path}/updates').listSync())
+        f.uri.pathSegments.last,
+    ];
+
+    void opensAs(String version) => PackageInfo.setMockInitialValues(
+      appName: 'ONT+',
+      packageName: 'x.develop',
+      version: '$version-plus',
+      buildNumber: '1',
+      buildSignature: '',
+    );
+
+    setUp(() async {
+      await found();
+      final it = updater();
+      await it.load();
+      await it.downloadAndInstall();
+      File('${dir.path}/updates/ONT-Plus-2.8.18.apk.part').createSync();
+      expect(kept(), hasLength(2));
+    });
+
+    test('installed, all are gone when the new version first opens', () async {
+      opensAs('2.8.20');
+      await updater().setInFront(true);
+      expect(kept(), isEmpty);
+      expect(installed, hasLength(1));
+    });
+
+    test('not installed yet, only that one is kept', () async {
+      final it = updater();
+      await it.load();
+      expect(kept(), ['ONT-Plus-2.8.20.apk']);
+      expect(it.isReady, isTrue);
+    });
+
+    test('skipped, it is not kept either', () async {
+      final it = updater();
+      await it.load();
+      await it.skip();
+      expect(kept(), isEmpty);
+      expect(it.isReady, isFalse);
+    });
+
+    test('a newer one found drops it right away', () async {
+      final it = AppUpdater(
+        store: store,
+        client: () => MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'tag_name': 'v2.8.21-plus.1',
+              'assets': <Object>[],
+            }),
+            200,
+          ),
+        ),
+      );
+      await it.load();
+      expect(it.isReady, isTrue);
+      expect(await it.check(), isTrue);
+      expect(it.available?.version, '2.8.21');
+      expect(kept(), isEmpty);
+      expect(it.isReady, isFalse);
+    });
   });
 }

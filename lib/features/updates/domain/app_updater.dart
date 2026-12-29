@@ -137,16 +137,21 @@ class AppUpdater extends ChangeNotifier {
       _version = AppUpdate.versionIn(info.version);
     }
     _state = await _store.read();
+    await _tidy();
+    notifyListeners();
+  }
+
+  /// Leaves no download but the one still of use, so they never pile up: none
+  /// once it is installed, was skipped or a newer one is out.
+  Future<void> _tidy() async {
+    final version = available?.version;
+    final isSkipped = version == _state.skippedVersion && !isWanted;
+    final keep = isSkipped ? null : version;
     try {
-      final version = available?.version;
-      await _store.clearDownloads(keep: version);
-      if (version != null) {
-        _isReady = await (await _store.apkOf(version)).exists();
-      }
+      _isReady = await _store.clearDownloads(keep: keep);
     } on FileSystemException catch (e) {
       _log.fine('Old downloads stay: $e');
     }
-    notifyListeners();
   }
 
   /// Looks for a new version when it is time to. True when there is one to
@@ -203,8 +208,9 @@ class AppUpdater extends ChangeNotifier {
       );
       if (update == null) throw const FormatException('Not a release');
       _checkFailed = null;
-      if (update.version != _state.latest?.version) _isReady = false;
+      final isNew = update.version != _state.latest?.version;
       await _remember(_state.copyWith(latest: update, lastCheck: _now()));
+      if (isNew && _progress == null) await _tidy();
       _log.info('The newest release is ${update.version}');
       return true;
     } catch (e) {
@@ -223,8 +229,11 @@ class AppUpdater extends ChangeNotifier {
   Future<void> postpone() =>
       _remember(_state.copyWith(postponedUntil: _now().add(postponeFor)));
 
-  Future<void> skip() =>
-      _remember(_state.copyWith(skippedVersion: available?.version));
+  Future<void> skip() async {
+    await _remember(_state.copyWith(skippedVersion: available?.version));
+    if (_progress == null) await _tidy();
+    notifyListeners();
+  }
 
   Future<void> _remember(AppUpdateState state) async {
     _state = state;

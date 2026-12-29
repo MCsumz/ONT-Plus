@@ -55,7 +55,7 @@ class _MemoryStore extends AppUpdateStore {
   @override
   Future<void> write(AppUpdateState state) async => this.state = state;
   @override
-  Future<void> clearDownloads({String? keep}) async {}
+  Future<bool> clearDownloads({String? keep}) async => false;
 }
 
 void main() {

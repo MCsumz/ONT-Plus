@@ -31,7 +31,7 @@ class AppConst {
       "https://play.google.com/store/apps/details?id=com.opennutritracker.ont.opennutritracker";
   static const translateUrl = "$sourceCodeUrl/tree/main/lib/l10n";
   /// Where to leave a donation. Empty: the Support page does not offer one.
-  static const donateUrl = "";
+  static const donateUrl = "https://www.paypal.me/MCsumzz";
   static const newIssueUrl = "$sourceCodeUrl/issues/new/choose";
   static const contributingUrl = "$sourceCodeUrl/blob/main/CONTRIBUTING.md";
 

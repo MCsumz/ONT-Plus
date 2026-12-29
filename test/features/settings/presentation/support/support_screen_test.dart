@@ -221,12 +221,12 @@ void main() {
     await pumpPage(tester);
     expect(byId('support-way-donate'), findsNothing);
 
-    await pumpPage(tester, donateUrl: 'https://example.com/tip');
+    await pumpPage(tester, donateUrl: AppConst.donateUrl);
     await tester.scrollUntilVisible(byId('support-way-donate'), 200);
     await tester.pumpAndSettle();
     await tester.tap(byId('support-way-donate'));
     await tester.pumpAndSettle();
-    expect(opened, ['https://example.com/tip']);
+    expect(opened, ['https://www.paypal.me/MCsumzz']);
   });
 
   testWidgets('the tip jar is not offered', (tester) async {
