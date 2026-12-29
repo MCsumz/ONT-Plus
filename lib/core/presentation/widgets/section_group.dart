@@ -61,9 +61,14 @@ class SectionGroup extends StatelessWidget {
       }
       rows.add(tiles[i]);
     }
-    return AppCard(
-      padding: const EdgeInsets.symmetric(vertical: Dimens.spacing4),
-      child: Column(mainAxisSize: MainAxisSize.min, children: rows),
+    // The rows' ripples have round corners of their own, inside the card's.
+    // Drawn by itself, so that touching a row leaves the other groups alone.
+    return RepaintBoundary(
+      child: AppCard(
+        clipped: false,
+        padding: const EdgeInsets.symmetric(vertical: Dimens.spacing4),
+        child: Column(mainAxisSize: MainAxisSize.min, children: rows),
+      ),
     );
   }
 }

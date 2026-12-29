@@ -713,7 +713,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ];
 
           if (widget.embedded) {
-            return Column(mainAxisSize: MainAxisSize.min, children: children);
+            return _BuiltInSteps(children: children);
           }
           return ListView(
             padding: const EdgeInsets.fromLTRB(
@@ -1644,6 +1644,36 @@ class _AccentTrailingSwatch extends StatelessWidget {
       width: 24,
       height: 24,
       decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+  }
+}
+
+/// A column whose [children] first come a few per frame, from the top. All
+/// settings at once take longer than a frame, which made opening them stutter.
+class _BuiltInSteps extends StatefulWidget {
+  final List<Widget> children;
+
+  const _BuiltInSteps({required this.children});
+
+  @override
+  State<_BuiltInSteps> createState() => _BuiltInStepsState();
+}
+
+class _BuiltInStepsState extends State<_BuiltInSteps> {
+  /// A category's header, its rows and the gap below them.
+  static const _step = 3;
+  int _built = _step;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_built < widget.children.length) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _built += _step);
+      });
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: widget.children.take(_built).toList(),
     );
   }
 }

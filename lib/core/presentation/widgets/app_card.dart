@@ -19,6 +19,10 @@ class AppCard extends StatelessWidget {
   final VoidCallback? onTap;
   final bool bordered;
 
+  /// Keeps [child] and its touch ripples within the round corners. Costly on
+  /// a card taller than the screen, so off where nothing reaches into them.
+  final bool clipped;
+
   const AppCard({
     super.key,
     this.child,
@@ -29,6 +33,7 @@ class AppCard extends StatelessWidget {
     this.height,
     this.onTap,
     this.bordered = true,
+    this.clipped = true,
   });
 
   @override
@@ -36,16 +41,19 @@ class AppCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = isDark ? AppPalette.dark : AppPalette.light;
     final radius = BorderRadius.circular(borderRadius);
-    final tile = Container(
+    final fill = color ?? palette.surface;
+    final shadow =
+        BoxShadow(color: palette.shadow, blurRadius: 18, offset: const Offset(0, 6));
+    final isOpaque = fill.a == 1;
+    final box = Container(
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: color ?? palette.surface,
+        color: fill,
         borderRadius: radius,
         border: bordered ? Border.all(color: palette.border, width: Dimens.hairline) : null,
-        boxShadow: [
-          BoxShadow(color: palette.shadow, blurRadius: 18, offset: const Offset(0, 6)),
-        ],
+        // A see-through card shows the shadow below it, so it needs all of it.
+        boxShadow: isOpaque ? null : [shadow],
       ),
       // A transparent Material directly below the colored decoration so any
       // descendant ListTile/InkWell paints on this ancestor rather than
@@ -65,13 +73,16 @@ class AppCard extends StatelessWidget {
           : Material(
               color: Colors.transparent,
               borderRadius: radius,
-              clipBehavior: Clip.antiAlias,
+              clipBehavior: clipped ? Clip.antiAlias : Clip.none,
               child: Padding(
                 padding: padding ?? EdgeInsets.zero,
                 child: child,
               ),
             ),
     );
+    final tile = isOpaque
+        ? CustomPaint(painter: _EdgeShadow(shadow, borderRadius), child: box)
+        : box;
     if (onTap == null) return tile;
     return PressScale(
       child: Material(
@@ -81,4 +92,48 @@ class AppCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The shadow of an opaque card, without the part the card covers. Blurring
+/// is among the dearest things to draw, and on a card taller than the screen
+/// all of it was: every pixel of every frame, then painted over.
+class _EdgeShadow extends CustomPainter {
+  final BoxShadow shadow;
+  final double radius;
+
+  const _EdgeShadow(this.shadow, this.radius);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final card = Offset.zero & size;
+    final paint = shadow.toPaint();
+    final shape = RRect.fromRectAndRadius(
+      card.shift(shadow.offset).inflate(shadow.spreadRadius),
+      Radius.circular(radius),
+    );
+    // Between the round corners the card covers its whole width; a pixel
+    // less, as its edge can fall inside one.
+    final covered = Rect.fromLTRB(1, radius, size.width - 1, size.height - radius);
+    if (covered.height < radius || covered.width <= 0) {
+      canvas.drawRRect(shape, paint);
+      return;
+    }
+    final reach = shape.outerRect.inflate(shadow.blurRadius * 2);
+    for (final strip in [
+      Rect.fromLTRB(reach.left, reach.top, reach.right, covered.top),
+      Rect.fromLTRB(reach.left, covered.top, covered.left, covered.bottom),
+      Rect.fromLTRB(covered.right, covered.top, reach.right, covered.bottom),
+      Rect.fromLTRB(reach.left, covered.bottom, reach.right, reach.bottom),
+    ]) {
+      canvas
+        ..save()
+        ..clipRect(strip, doAntiAlias: false)
+        ..drawRRect(shape, paint)
+        ..restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_EdgeShadow old) =>
+      old.shadow != shadow || old.radius != radius;
 }

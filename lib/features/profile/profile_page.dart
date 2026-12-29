@@ -346,31 +346,7 @@ class _ProfilePageState extends State<ProfilePage> {
           ],
         ),
         const SizedBox(height: Dimens.spacing24),
-        // The full settings surface lives inline so You is the single home for
-        // identity, goals and app preferences — but collapsed by default so the
-        // tab stays scannable. Reuses SettingsScreen unchanged; the pushed route
-        // still works for any other caller.
-        AppCard(
-          padding: EdgeInsets.zero,
-          child: Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              shape: const Border(),
-              collapsedShape: const Border(),
-              tilePadding: const EdgeInsets.symmetric(
-                horizontal: Dimens.spacing16,
-                vertical: Dimens.spacing4,
-              ),
-              leading: Icon(Icons.settings_rounded, color: palette.textMuted),
-              title: Text(
-                S.of(context).settingsLabel,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              childrenPadding: const EdgeInsets.only(bottom: Dimens.spacing8),
-              children: const [SettingsScreen(embedded: true)],
-            ),
-          ),
-        ),
+        _SettingsSection(palette: palette),
       ],
     );
   }
@@ -649,6 +625,73 @@ class _ProfilePageState extends State<ProfilePage> {
             '$stones ${S.of(context).stLabel} ${pounds.toStringAsFixed(1)} ${S.of(context).lbsLabel}';
     }
     return S.of(context).profileTargetWeightToGo(formatted);
+  }
+}
+
+/// The full settings surface lives inline so You is the single home for
+/// identity, goals and app preferences — but collapsed by default so the
+/// tab stays scannable. Reuses SettingsScreen unchanged; the pushed route
+/// still works for any other caller.
+class _SettingsSection extends StatefulWidget {
+  final AppPalette palette;
+
+  const _SettingsSection({required this.palette});
+
+  @override
+  State<_SettingsSection> createState() => _SettingsSectionState();
+}
+
+class _SettingsSectionState extends State<_SettingsSection>
+    with AutomaticKeepAliveClientMixin {
+  bool _isOpen = false;
+
+  /// Open, it stays when scrolled out of sight: the list would drop it, and
+  /// coming back would find it closed or build some forty rows at once.
+  @override
+  bool get wantKeepAlive => _isOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final theme = Theme.of(context);
+    return AppCard(
+      padding: EdgeInsets.zero,
+      // The header's ripple is rounded like the card instead.
+      clipped: false,
+      child: Theme(
+        data: theme.copyWith(dividerColor: Colors.transparent),
+        child: ListTileTheme.merge(
+          shape: const RoundedRectangleBorder(
+            borderRadius: Dimens.borderRadiusL,
+          ),
+          child: ExpansionTile(
+            shape: const Border(),
+            collapsedShape: const Border(),
+            tilePadding: const EdgeInsets.symmetric(
+              horizontal: Dimens.spacing16,
+              vertical: Dimens.spacing4,
+            ),
+            leading:
+                Icon(Icons.settings_rounded, color: widget.palette.textMuted),
+            title: Text(
+              S.of(context).settingsLabel,
+              style: theme.textTheme.titleMedium,
+            ),
+            childrenPadding: const EdgeInsets.only(bottom: Dimens.spacing8),
+            onExpansionChanged: (isOpen) {
+              _isOpen = isOpen;
+              updateKeepAlive();
+            },
+            children: [
+              ListTileTheme.merge(
+                shape: theme.listTileTheme.shape,
+                child: const SettingsScreen(embedded: true),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

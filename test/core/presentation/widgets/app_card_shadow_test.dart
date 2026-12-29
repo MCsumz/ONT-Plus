@@ -1,0 +1,82 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
+import 'package:opennutritracker/core/styles/app_palette.dart';
+import 'package:opennutritracker/core/styles/dimens.dart';
+
+// AppCard draws its shadow only where the card does not cover it. That must
+// not be visible: the pixels are those of a plain decoration with a shadow.
+void main() {
+  Future<List<int>> pixelsOf(WidgetTester tester, Widget card) async {
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RepaintBoundary(
+          key: key,
+          child: ColoredBox(
+            color: AppPalette.light.surface,
+            // Off the pixel grid, where edges are the most delicate.
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(50.3, 60.6, 50.4, 60.2),
+              child: card,
+            ),
+          ),
+        ),
+      ),
+    );
+    final boundary =
+        key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    return (await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: 1.5);
+      final data = await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
+      image.dispose();
+      return data!.buffer.asUint8List();
+    }))!;
+  }
+
+  for (final (name, color) in [
+    ('an opaque card', AppPalette.light.surface),
+    ('a see-through card', AppPalette.light.surface.withValues(alpha: 0.4)),
+  ]) {
+    testWidgets('$name has its whole shadow', (tester) async {
+      final palette = AppPalette.light;
+      // Tests draw shadows without their blur otherwise.
+      debugDisableShadows = false;
+      final plain = await pixelsOf(
+        tester,
+        Container(
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: Dimens.borderRadiusL,
+            border: Border.all(color: palette.border),
+            boxShadow: [
+              BoxShadow(
+                color: palette.shadow,
+                blurRadius: 18,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: const SizedBox.expand(),
+        ),
+      );
+      final card = await pixelsOf(
+        tester,
+        AppCard(color: color, child: const SizedBox.expand()),
+      );
+      debugDisableShadows = true;
+      var worst = 0;
+      for (var i = 0; i < plain.length; i++) {
+        final off = (plain[i] - card[i]).abs();
+        if (off > worst) worst = off;
+      }
+      // One step of 255 for rounding.
+      expect(worst, lessThanOrEqualTo(1));
+    });
+  }
+}
