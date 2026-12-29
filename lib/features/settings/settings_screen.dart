@@ -79,13 +79,20 @@ class SettingsScreenArguments {
   const SettingsScreenArguments({this.openAiAssist = false});
 }
 
+/// The categories of [SettingsScreen], in the order it shows them.
+enum SettingsPart { units, goals, display, appearance, notifications, data, about }
+
 class SettingsScreen extends StatefulWidget {
   /// When true, renders the settings list inline (no Scaffold/AppBar, the list
   /// shrink-wraps) so it can be hosted inside the You tab's scroll. The pushed
   /// route uses the default (full-screen) form.
   final bool embedded;
 
-  const SettingsScreen({super.key, this.embedded = false});
+  /// Only these categories, without their headings: the You tab shows each
+  /// in a group of its own. All of them when null.
+  final Set<SettingsPart>? parts;
+
+  const SettingsScreen({super.key, this.embedded = false, this.parts});
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -720,9 +727,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
             const SizedBox(height: Dimens.spacing24),
-            AppBannerVersion(versionNumber: state.versionNumber),
+            AppBannerVersion(versionNumber: state.versionNumber, links: true),
           ];
 
+          if (widget.parts case final parts?) {
+            return _BuiltInSteps(children: _onlyParts(children, parts));
+          }
           if (widget.embedded) {
             return _BuiltInSteps(children: children);
           }
@@ -744,6 +754,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
       appBar: AppBar(title: Text(S.of(context).settingsLabel)),
       body: body,
     );
+  }
+
+  /// What [parts] are made of in [children], each without its heading and
+  /// the gap below it.
+  static List<Widget> _onlyParts(
+    List<Widget> children,
+    Set<SettingsPart> parts,
+  ) {
+    final starts = [
+      for (final (i, child) in children.indexed)
+        if (child is SettingsCategoryHeader) i,
+    ];
+    assert(starts.length == SettingsPart.values.length);
+    return [
+      for (final (n, part) in SettingsPart.values.indexed)
+        if (parts.contains(part))
+          ...children
+              .sublist(
+                starts[n] + 1,
+                n + 1 < starts.length ? starts[n + 1] : children.length,
+              )
+              .where((child) => n + 1 == starts.length || child is! SizedBox),
+    ];
   }
 
   String _formatNotificationTime(int hour, int minute) {

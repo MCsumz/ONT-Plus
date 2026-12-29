@@ -344,7 +344,57 @@ class _ProfilePageState extends State<ProfilePage> {
           ],
         ),
         const SizedBox(height: Dimens.spacing24),
-        _SettingsSection(palette: palette),
+        SectionHeader(label: S.of(context).settingsLabel, palette: palette),
+        const SizedBox(height: Dimens.spacing12),
+        for (final (part, icon, title) in [
+          (
+            SettingsPart.units,
+            Icons.straighten_rounded,
+            S.of(context).settingsCategoryUnits,
+          ),
+          (
+            SettingsPart.goals,
+            Icons.track_changes_rounded,
+            S.of(context).settingsCategoryGoals,
+          ),
+          (
+            SettingsPart.display,
+            Icons.dashboard_customize_rounded,
+            S.of(context).settingsCategoryDisplay,
+          ),
+          (
+            SettingsPart.appearance,
+            Icons.palette_rounded,
+            S.of(context).settingsCategoryAppearance,
+          ),
+          (
+            SettingsPart.notifications,
+            Icons.notifications_rounded,
+            S.of(context).settingsNotificationsLabel,
+          ),
+          (
+            SettingsPart.data,
+            Icons.storage_rounded,
+            S.of(context).settingsCategoryData,
+          ),
+        ])
+          Padding(
+            padding: const EdgeInsets.only(bottom: Dimens.spacing12),
+            child: _SettingsSection(
+              key: ValueKey(part),
+              palette: palette,
+              part: part,
+              icon: icon,
+              title: title,
+            ),
+          ),
+        const SizedBox(height: Dimens.spacing12),
+        SectionHeader(
+          label: S.of(context).settingsCategoryAbout,
+          palette: palette,
+        ),
+        const SizedBox(height: Dimens.spacing12),
+        const _AboutSection(),
       ],
     );
   }
@@ -626,14 +676,22 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 }
 
-/// The full settings surface lives inline so You is the single home for
-/// identity, goals and app preferences — but collapsed by default so the
-/// tab stays scannable. Reuses SettingsScreen unchanged; the pushed route
-/// still works for any other caller.
+/// One category of Settings in a group of its own, closed until opened, so
+/// the tab stays easy to take in and only what is opened gets built.
+/// Reuses SettingsScreen; the pushed route still shows all of it.
 class _SettingsSection extends StatefulWidget {
   final AppPalette palette;
+  final SettingsPart part;
+  final IconData icon;
+  final String title;
 
-  const _SettingsSection({required this.palette});
+  const _SettingsSection({
+    super.key,
+    required this.palette,
+    required this.part,
+    required this.icon,
+    required this.title,
+  });
 
   @override
   State<_SettingsSection> createState() => _SettingsSectionState();
@@ -644,7 +702,7 @@ class _SettingsSectionState extends State<_SettingsSection>
   bool _isOpen = false;
 
   /// Open, it stays when scrolled out of sight: the list would drop it, and
-  /// coming back would find it closed or build some forty rows at once.
+  /// coming back would find it closed.
   @override
   bool get wantKeepAlive => _isOpen;
 
@@ -669,12 +727,8 @@ class _SettingsSectionState extends State<_SettingsSection>
               horizontal: Dimens.spacing16,
               vertical: Dimens.spacing4,
             ),
-            leading:
-                Icon(Icons.settings_rounded, color: widget.palette.textMuted),
-            title: Text(
-              S.of(context).settingsLabel,
-              style: theme.textTheme.titleMedium,
-            ),
+            leading: Icon(widget.icon, color: widget.palette.textMuted),
+            title: Text(widget.title, style: theme.textTheme.titleMedium),
             childrenPadding: const EdgeInsets.only(bottom: Dimens.spacing8),
             onExpansionChanged: (isOpen) {
               _isOpen = isOpen;
@@ -683,12 +737,37 @@ class _SettingsSectionState extends State<_SettingsSection>
             children: [
               ListTileTheme.merge(
                 shape: theme.listTileTheme.shape,
-                child: const SettingsScreen(embedded: true),
+                child: SettingsScreen(embedded: true, parts: {widget.part}),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// About, always open at the end of the tab: who makes ONT+, and where to
+/// report a problem or donate.
+class _AboutSection extends StatefulWidget {
+  const _AboutSection();
+
+  @override
+  State<_AboutSection> createState() => _AboutSectionState();
+}
+
+class _AboutSectionState extends State<_AboutSection>
+    with AutomaticKeepAliveClientMixin {
+  /// Built once: scrolled past, it would load the settings again each time.
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return const SettingsScreen(
+      embedded: true,
+      parts: {SettingsPart.about},
     );
   }
 }

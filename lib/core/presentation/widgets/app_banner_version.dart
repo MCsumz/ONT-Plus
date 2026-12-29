@@ -7,7 +7,14 @@ import 'package:opennutritracker/generated/l10n.dart';
 class AppBannerVersion extends StatelessWidget {
   final String versionNumber;
 
-  const AppBannerVersion({super.key, required this.versionNumber});
+  /// With buttons to report a problem and, once there is a link, to donate.
+  final bool links;
+
+  const AppBannerVersion({
+    super.key,
+    required this.versionNumber,
+    this.links = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -60,6 +67,38 @@ class AppBannerVersion extends StatelessWidget {
                 ).colorScheme.onSurface.withValues(alpha: 0.6),
               ),
         ),
+        if (links)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                Semantics(
+                  identifier: 'about-report',
+                  child: TextButton.icon(
+                    onPressed: () => openUrlOrShowError(
+                      context,
+                      AppConst.newIssueUrl,
+                    ),
+                    icon: const Icon(Icons.bug_report_outlined, size: 18),
+                    label: Text(S.of(context).supportReportTitle),
+                  ),
+                ),
+                if (AppConst.donateUrl.isNotEmpty)
+                  Semantics(
+                    identifier: 'about-donate',
+                    child: TextButton.icon(
+                      onPressed: () => openUrlOrShowError(
+                        context,
+                        AppConst.donateUrl,
+                      ),
+                      icon: const Icon(Icons.favorite_border, size: 18),
+                      label: Text(S.of(context).supportDonateTitle),
+                    ),
+                  ),
+              ],
+            ),
+          ),
       ],
     );
   }

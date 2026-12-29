@@ -1,29 +1,19 @@
-import 'dart:async';
+import '../../../fixture/settings_fakes.dart';
 import '../../../fixture/user_entity_fixtures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:opennutritracker/core/presentation/widgets/glass_nav_bar.dart';
-import 'package:opennutritracker/core/domain/entity/app_theme_entity.dart';
 import 'package:opennutritracker/core/domain/entity/body_weight_unit_entity.dart';
 import 'package:opennutritracker/core/domain/entity/profile_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_bmi_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
-import 'package:opennutritracker/core/utils/ai_credential_storage.dart';
-import 'package:opennutritracker/features/add_meal/domain/usecase/probe_ai_endpoint_usecase.dart';
-import 'package:opennutritracker/features/add_meal/domain/usecase/run_ai_endpoint_probe_usecase.dart';
-import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
-import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
-import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
 import 'package:opennutritracker/features/profile/presentation/bloc/profile_bloc.dart';
 import 'package:opennutritracker/features/profile/profile_page.dart';
-import 'package:opennutritracker/features/settings/presentation/bloc/settings_bloc.dart';
 import 'package:opennutritracker/features/settings/settings_screen.dart';
-import 'package:opennutritracker/features/trends/presentation/bloc/trends_bloc.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 class _FakeProfileBloc extends Bloc<ProfileEvent, ProfileState>
     implements ProfileBloc {
@@ -92,67 +82,26 @@ Widget _hostedLikeMainScreen() => MaterialApp(
   ),
 );
 
-class _DrivenSettingsBloc extends Fake implements SettingsBloc {
-  final _controller = StreamController<SettingsState>.broadcast();
-  final List<SettingsEvent> events = [];
-
-  SettingsState _state = _loaded();
-
-  @override
-  SettingsState get state => _state;
-
-  @override
-  Stream<SettingsState> get stream => _controller.stream;
-
-  @override
-  void add(SettingsEvent event) {
-    events.add(event);
-    Future.microtask(() { push(SettingsLoadingState()); Future.microtask(() => push(_loaded())); });
-  }
-
-  void push(SettingsState state) {
-    _state = state;
-    _controller.add(state);
-  }
-
-  Future<void> dispose() => _controller.close();
-}
-
-SettingsLoadedState _loaded() =>
-    const SettingsLoadedState('1.0.0', false, AppThemeEntity.system, false);
 
 
-class _FakeHomeBloc extends Fake implements HomeBloc {}
 
-class _FakeDiaryBloc extends Fake implements DiaryBloc {}
-
-class _FakeCalendarDayBloc extends Fake implements CalendarDayBloc {}
-
-class _FakeTrendsBloc extends Fake implements TrendsBloc {}
-
-class _EmptyStorage implements FlutterSecureStorage {
-  @override
-  Future<String?> read({
-    required String key,
-    AppleOptions? iOptions,
-    AndroidOptions? aOptions,
-    LinuxOptions? lOptions,
-    WebOptions? webOptions,
-    AppleOptions? mOptions,
-    WindowsOptions? wOptions,
-  }) async => null;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _FakeProber extends Fake implements AiEndpointProber {}
-
+Finder _byId(String id) => find.byWidgetPredicate(
+  (w) => w is Semantics && w.properties.identifier == id,
+);
 
 void main() {
-  testWidgets('open settings stay open and built when scrolled out of sight', (
-    tester,
-  ) async {
+  late ScrollPosition scroll;
+
+  /// About is built once near, and makes the list longer.
+  Future<void> toEnd(WidgetTester tester) async {
+    for (var end = -1.0; end != scroll.maxScrollExtent;) {
+      end = scroll.maxScrollExtent;
+      scroll.jumpTo(end);
+      await tester.pumpAndSettle();
+    }
+  }
+
+  Future<void> pumpYou(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1220, 2712);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -161,37 +110,94 @@ void main() {
         userBMI: const UserBMIEntity(bmiValue: 24.7, nutritionalStatus: UserNutritionalStatus.normalWeight),
         userEntity: UserEntityFixtures.youngSedentaryMaleWantingToMaintainWeight,
         bodyWeightUnit: BodyWeightUnit.kg, usesImperialHeightUnits: false, effectiveWaterGoalMl: 2000));
-    final getIt = GetIt.instance;
-    final settings = _DrivenSettingsBloc();
-    getIt.registerSingleton<ProfileBloc>(p);
-    getIt.registerSingleton<GetProfilesUsecase>(_SingleProfileGetProfilesUsecase());
-    getIt.registerSingleton<SettingsBloc>(settings);
-    getIt.registerSingleton<HomeBloc>(_FakeHomeBloc());
-    getIt.registerSingleton<DiaryBloc>(_FakeDiaryBloc());
-    getIt.registerSingleton<CalendarDayBloc>(_FakeCalendarDayBloc());
-    getIt.registerSingleton<TrendsBloc>(_FakeTrendsBloc());
-    final credentials = AiCredentialStorage(_EmptyStorage());
-    getIt.registerSingleton<AiCredentialStorage>(credentials);
-    getIt.registerSingleton<AiEndpointProbeRunner>(AiEndpointProbeRunner(credentials, _FakeProber()));
+    GetIt.instance.registerSingleton<ProfileBloc>(p);
+    GetIt.instance.registerSingleton<GetProfilesUsecase>(_SingleProfileGetProfilesUsecase());
+    registerSettingsFakes();
     await tester.pumpWidget(_hostedLikeMainScreen());
     await tester.pumpAndSettle();
-    final scroll = tester
+    scroll = tester
         .state<ScrollableState>(find.byType(Scrollable).first)
         .position;
-    scroll.jumpTo(scroll.maxScrollExtent);
-    await tester.pumpAndSettle();
+    await toEnd(tester);
+  }
 
-    await tester.tap(find.text('Settings'));
+  testWidgets('each part of Settings opens on its own', (tester) async {
+    await pumpYou(tester);
+    for (final group in [
+      'Data',
+      'Daily Reminder',
+      'Appearance',
+      'Display',
+      'Goals & nutrition',
+      'Units & energy',
+    ]) {
+      await tester.scrollUntilVisible(
+        find.widgetWithText(ExpansionTile, group),
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.widgetWithText(ExpansionTile, group), findsOneWidget);
+    }
+    // Closed, nothing of them is built.
+    expect(_byId('settings-food-units'), findsNothing);
+
+    await tester.tap(find.text('Units & energy'));
     await tester.pumpAndSettle();
-    // Built a few per frame, in the end all of them.
+    expect(_byId('settings-food-units'), findsOneWidget);
+    // Without a heading of its own: the group's title is it.
+    expect(find.text('Units & energy'), findsOneWidget);
+    // The others stay closed.
+    expect(_byId('settings-theme'), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is SettingsScreen && w.parts?.single == SettingsPart.units,
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('About is open at the end, with the author and the links', (
+    tester,
+  ) async {
+    await pumpYou(tester);
     expect(find.text('Sources & References'), findsOneWidget);
-    final settingsState = tester.state(find.byType(SettingsScreen));
+    expect(_byId('settings-support'), findsOneWidget);
+    expect(find.textContaining('Marcell Marko'), findsOneWidget);
+    expect(_byId('about-report'), findsOneWidget);
+    expect(_byId('about-donate'), findsOneWidget);
+    // The last thing on the tab.
+    final list = tester.getRect(find.byType(Scrollable).first);
+    expect(
+      tester.getRect(_byId('about-donate')).bottom,
+      greaterThan(list.bottom - 300),
+    );
+  });
+
+  testWidgets('open settings stay open and built when scrolled out of sight', (
+    tester,
+  ) async {
+    await pumpYou(tester);
+    await tester.scrollUntilVisible(
+      find.widgetWithText(ExpansionTile, 'Data'),
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    // Clear of the bar over the end of the list.
+    await tester.ensureVisible(find.text('Data'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Data'));
+    await tester.pumpAndSettle();
+    final data = find.byWidgetPredicate(
+      (w) => w is SettingsScreen && w.parts?.single == SettingsPart.data,
+    );
+    final settingsState = tester.state(data);
+    final at = scroll.pixels;
 
     scroll.jumpTo(0);
     await tester.pumpAndSettle();
-    expect(find.byType(SettingsScreen), findsNothing);
-    scroll.jumpTo(scroll.maxScrollExtent);
+    expect(data, findsNothing);
+    scroll.jumpTo(at);
     await tester.pumpAndSettle();
-    expect(tester.state(find.byType(SettingsScreen)), same(settingsState));
+    expect(tester.state(data), same(settingsState));
   });
 }

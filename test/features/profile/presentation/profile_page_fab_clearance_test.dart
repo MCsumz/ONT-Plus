@@ -14,6 +14,7 @@ import 'package:opennutritracker/features/profile/presentation/bloc/profile_bloc
 import 'package:opennutritracker/features/profile/profile_page.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
+import '../../../fixture/settings_fakes.dart';
 import '../../../fixture/user_entity_fixtures.dart';
 
 class _FakeProfileBloc extends Bloc<ProfileEvent, ProfileState>
@@ -104,6 +105,7 @@ void main() {
     locator.registerSingleton<GetProfilesUsecase>(
       _SingleProfileGetProfilesUsecase(),
     );
+    registerSettingsFakes();
   });
 
   tearDown(() async {
@@ -123,11 +125,19 @@ void main() {
 
     final list = find.byType(Scrollable).first;
     final position = tester.state<ScrollableState>(list).position;
-    position.jumpTo(position.maxScrollExtent);
-    await tester.pumpAndSettle();
+    // About is built once near, and makes the list longer.
+    for (var end = -1.0; end != position.maxScrollExtent;) {
+      end = position.maxScrollExtent;
+      position.jumpTo(end);
+      await tester.pumpAndSettle();
+    }
 
-    // Collapsed, the Settings row is the last thing in the list.
-    final lastRow = tester.getRect(find.byType(ExpansionTile));
+    // About's links are the last thing in the list.
+    final lastRow = tester.getRect(
+      find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.identifier == 'about-donate',
+      ),
+    );
     final fab = tester.getRect(find.byType(FloatingActionButton));
     final bar = tester.getRect(find.byType(GlassNavBar));
 
