@@ -104,6 +104,14 @@ class _DashboardWidgetState extends State<DashboardWidget> {
 
   final _suppliedIcon = GlobalKey();
 
+  /// Food logged or removed, not another day.
+  static int _flow(_Figures from, _Figures to) {
+    final more = to.supplied - from.supplied;
+    // Less than one is the same sum, added up in another order.
+    if (to.day != from.day || more.abs() < 0.5) return 0;
+    return more > 0 ? 1 : -1;
+  }
+
   /// How often the goal was reached, and on which days: each only once.
   int _reached = 0;
   final _reachedOn = <DateTime?>{};
@@ -211,11 +219,12 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                         ),
                         builder: (context, seen) => EnergyFlow<_Figures>(
                         value: seen,
-                        flows: (from, to) =>
-                            to.day == from.day && to.supplied > from.supplied,
+                        flow: _flow,
                         source: _suppliedIcon,
                         from: palette.supplied,
-                        to: Theme.of(context).colorScheme.primary,
+                        to: seen.left < 0
+                            ? palette.ringOver
+                            : Theme.of(context).colorScheme.primary,
                         radius: _ringRadius,
                         onArrived: _onArrived,
                         builder: (context, shown) {

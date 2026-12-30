@@ -38,11 +38,14 @@ void main() {
       expect(arrivals, hasLength(1));
     });
 
-    testWidgets('removed food goes through at once', (tester) async {
+    testWidgets('for removed food the ring goes down while drops flow back',
+        (tester) async {
       await tester.pumpWidget(flow(5));
       await tester.pumpWidget(flow(2));
       expect(find.text('2'), findsOneWidget);
-      expect(tester.hasRunningAnimations, isFalse);
+      expect(tester.hasRunningAnimations, isTrue);
+      await tester.pumpAndSettle();
+      expect(arrivals, isEmpty);
     });
 
     testWidgets('food removed while drops fly is not shown too late',
@@ -60,9 +63,11 @@ void main() {
     testWidgets('with animations off everything shows at once',
         (tester) async {
       await tester.pumpWidget(flow(1, still: true));
-      await tester.pumpWidget(flow(5, still: true));
-      expect(find.text('5'), findsOneWidget);
-      expect(tester.hasRunningAnimations, isFalse);
+      for (final value in [5, 2]) {
+        await tester.pumpWidget(flow(value, still: true));
+        expect(find.text('$value'), findsOneWidget);
+        expect(tester.hasRunningAnimations, isFalse);
+      }
     });
   });
 
@@ -131,7 +136,7 @@ class _FlowState extends State<_Flow> {
           SizedBox(key: _source, width: 20, height: 20),
           EnergyFlow<int>(
             value: widget.value,
-            flows: (from, to) => to > from,
+            flow: (from, to) => to.compareTo(from),
             source: _source,
             from: Colors.teal,
             to: Colors.green,

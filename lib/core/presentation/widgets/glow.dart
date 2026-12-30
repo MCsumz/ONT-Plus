@@ -13,9 +13,9 @@ import 'package:opennutritracker/core/styles/dimens.dart';
 double _part(double t, double from, double to, [Curve curve = Curves.linear]) =>
     curve.transform(((t - from) / (to - from)).clamp(0.0, 1.0));
 
-/// Gives its [builder] a slow breath to glow with: 0 to 1, then a rest in
-/// which nothing is drawn anew. It holds its breath on a tab that is not
-/// open and under another page, and stays at 0 with animations off.
+/// Gives its [builder] a slow breath to glow with: 0 to 1, over and over
+/// without a stop, so 1 has to look like 0. It holds its breath on a tab that
+/// is not open and under another page, and stays at 0 with animations off.
 class Breathing extends StatefulWidget {
   final Widget Function(BuildContext context, Animation<double> breath) builder;
 
@@ -27,33 +27,47 @@ class Breathing extends StatefulWidget {
 
 class _BreathingState extends State<Breathing>
     with SingleTickerProviderStateMixin {
+  static const _length = Duration(milliseconds: 3400);
+
   late final AnimationController _breath;
-  Timer? _rest;
+
+  /// Starts the next breath. Not [AnimationController.repeat]: a test that
+  /// waits for the screen to settle would wait forever.
+  Timer? _next;
+
+  /// Where this breath began, 0 to 1.
+  double _start = 0;
+
+  void _breathe([double from = 0]) {
+    _start = from;
+    _breath.forward(from: from);
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (!status.isCompleted) return;
+    // It ends somewhere within a frame and goes on with the next one; without
+    // both of them it would stand still for a moment each time.
+    final over = (_breath.lastElapsedDuration ?? Duration.zero) -
+        _length * (1 - _start) +
+        const Duration(milliseconds: 16);
+    final from = (over.inMicroseconds / _length.inMicroseconds).clamp(0.0, 0.1);
+    _next = Timer(Duration.zero, () => _breathe(from));
+  }
 
   @override
   void initState() {
     super.initState();
-    _breath = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 3400),
-    )..addStatusListener((status) {
-        if (!status.isCompleted) return;
-        _rest = Timer(
-          const Duration(milliseconds: 200),
-          () => _breath.forward(from: 0),
-        );
-      });
+    _breath = AnimationController(vsync: this, duration: _length)
+      ..addStatusListener(_onStatus);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (Visibility.of(context) && !motionOff(context)) {
-      if (!_breath.isAnimating && !(_rest?.isActive ?? false)) {
-        _breath.forward(from: 0);
-      }
+      if (!_breath.isAnimating && !(_next?.isActive ?? false)) _breathe();
     } else {
-      _rest?.cancel();
+      _next?.cancel();
       _breath
         ..stop()
         ..value = 0;
@@ -62,7 +76,7 @@ class _BreathingState extends State<Breathing>
 
   @override
   void dispose() {
-    _rest?.cancel();
+    _next?.cancel();
     _breath.dispose();
     super.dispose();
   }
@@ -139,7 +153,8 @@ class RingShader {
 /// Brings a progress ring to life. When first seen the ring is drawn from
 /// the top with a glowing head, which is gone once it is there. From then on
 /// a new [percent] only slides on from where the ring is, and when
-/// [rippleValue] goes up, ripples run outwards and it lights up. Otherwise
+/// [rippleValue] goes up, ripples run outwards and it lights up; when it
+/// goes down, they run back into the ring. Otherwise
 /// it stands by: an even halo breathes around it, and a light glides along
 /// it. Nothing marks its end, so a full ring is a plain circle.
 ///
@@ -198,6 +213,9 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
   late final Animation<double> _moved;
   late double _from;
 
+  /// The way the ripples run.
+  bool _inwards = false;
+
   final _halo = _RingLight(inside: false);
   final _inner = _RingLight(inside: true);
 
@@ -236,9 +254,11 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
         _move.forward(from: 0);
       }
     }
-    if (widget.rippleValue > old.rippleValue &&
+    // Less than one is the same sum, added up in another order.
+    if ((widget.rippleValue - old.rippleValue).abs() >= 0.5 &&
         widget.rippleScope == old.rippleScope &&
         !motionOff(context)) {
+      _inwards = widget.rippleValue < old.rippleValue;
       _ripple.forward(from: 0);
     }
   }
@@ -301,6 +321,7 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
                       _move,
                       () => _tip,
                       _inner,
+                      _inwards,
                     ),
                   ),
                 ),
@@ -365,12 +386,9 @@ class _RingLight {
       ring.color.g,
       ring.color.b,
       glow,
-      // The light runs along the ring once with each breath. It lights up at
-      // the start and goes out at the end, so nothing stops or jumps at a
-      // rest.
+      // The light runs along the ring once with each breath, one round right
+      // after the other.
       breath,
-      _part(breath, 0, 0.16, Curves.easeInOut) *
-          (1 - _part(breath, 0.84, 1, Curves.easeInOut)),
       inside ? 1.0 : 0.0,
     ]) {
       shader.setFloat(i++, value);
@@ -515,6 +533,9 @@ class _GlowPainter extends CustomPainter {
   final double Function() tip;
   final _RingLight light;
 
+  /// Ripples run into the ring instead of away from it.
+  final bool inwards;
+
   _GlowPainter(
     this.ring,
     this.t,
@@ -523,6 +544,7 @@ class _GlowPainter extends CustomPainter {
     Listenable move,
     this.tip,
     this.light,
+    this.inwards,
   ) : super(
         repaint: Listenable.merge([
           t,
@@ -646,14 +668,16 @@ class _GlowPainter extends CustomPainter {
     for (final start in const [0.0, 0.22]) {
       final v = _part(ripple.value, start, start + 0.78);
       if (v <= 0 || v >= 1) continue;
-      final out = Curves.easeOutCubic.transform(v);
+      // How far out it is, 0 to 1; the further, the fainter.
+      final far = inwards ? 1 - v : v;
+      final out = Curves.easeOutCubic.transform(far);
       canvas.drawCircle(
         centre,
         ring.radius + ring.strokeWidth / 2 + 30 * out,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 3 * (1 - v) + 0.5
-          ..color = ring.color.withValues(alpha: 0.5 * (1 - v)),
+          ..strokeWidth = 3 * (1 - far) + 0.5
+          ..color = ring.color.withValues(alpha: 0.5 * (1 - far)),
       );
     }
   }

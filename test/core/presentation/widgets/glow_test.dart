@@ -30,6 +30,31 @@ double _shown(WidgetTester tester) => double.parse(
           .substring('at '.length),
     );
 
+/// How far out the ripples of [_ring] are.
+List<double> _ripples(WidgetTester tester) {
+  final circles = <double>[];
+  for (final element in find.byType(CustomPaint).evaluate()) {
+    final painter = (element.widget as CustomPaint).painter;
+    if (painter.runtimeType.toString() != '_GlowPainter') continue;
+    painter!.paint(_Circles(circles), const Size.square(180));
+  }
+  // Beyond the ring itself.
+  return [for (final radius in circles) if (radius > 90) radius];
+}
+
+class _Circles extends Fake implements Canvas {
+  final List<double> radii;
+
+  _Circles(this.radii);
+
+  @override
+  void drawCircle(Offset centre, double radius, Paint paint) =>
+      radii.add(radius);
+
+  @override
+  void drawArc(Rect rect, double start, double sweep, bool wedge, Paint p) {}
+}
+
 Widget _bare() => const Center(
       child: GlowRing(
         percent: 0.5,
@@ -87,7 +112,7 @@ void main() {
     expect(find.text('1200').hitTestable(), findsOneWidget);
   });
 
-  testWidgets('stands by with breaths and rests, only while its tab is open',
+  testWidgets('stands by without a pause, only while its tab is open',
       (tester) async {
     Widget tab(int open) => MaterialApp(
           home: SlidingTabs(
@@ -97,10 +122,14 @@ void main() {
         );
     await tester.pumpWidget(tab(0));
     await tester.pumpAndSettle();
-    // Resting; the next breath comes by itself.
-    expect(tester.hasRunningAnimations, isFalse);
-    await tester.pump(const Duration(milliseconds: 1300));
-    expect(tester.hasRunningAnimations, isTrue);
+    // From here on it breathes on and on.
+    var still = 0;
+    for (var i = 0; i < 500; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      if (!tester.hasRunningAnimations) still++;
+    }
+    // One breath hands over to the next between two frames.
+    expect(still, lessThanOrEqualTo(3));
 
     await tester.pumpWidget(tab(1));
     await tester.pump(const Duration(milliseconds: 400));
@@ -143,13 +172,49 @@ void main() {
     expect(tester.hasRunningAnimations, isTrue);
     await tester.pumpAndSettle();
 
-    // Another day with more on it, and an entry removed.
+    // Another day with more on it.
     await tester.pumpWidget(_ring(value: 1500, scope: 2));
     await tester.pump();
-    expect(tester.hasRunningAnimations, isFalse);
-    await tester.pumpWidget(_ring(value: 700, scope: 2));
+    expect(_ripples(tester), isEmpty);
+  });
+
+  testWidgets('ripples run back into it when something is removed',
+      (tester) async {
+    await tester.pumpWidget(_ring(value: 900, scope: 1));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(_ring(value: 500, scope: 1));
+    await tester.pump(const Duration(milliseconds: 300));
+    final before = _ripples(tester).first;
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(_ripples(tester).first, lessThan(before));
+    await tester.pumpWidget(_ring(value: 900, scope: 1));
+    await tester.pump(const Duration(milliseconds: 100));
+    final out = _ripples(tester).first;
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(_ripples(tester).first, greaterThan(out));
+  });
+
+  testWidgets('its breath goes on from one to the next without a stop',
+      (tester) async {
+    late Animation<double> breath;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Breathing(
+          builder: (_, value) {
+            breath = value;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
     await tester.pump();
-    expect(tester.hasRunningAnimations, isFalse);
+    var last = breath.value;
+    for (var i = 0; i < 700; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final step = (breath.value - last) % 1;
+      expect(step * 3400, closeTo(16, 16.5), reason: 'frame $i');
+      last = breath.value;
+    }
   });
 
   testWidgets('draws an empty and a full ring', (tester) async {

@@ -26,7 +26,14 @@ class LogWaterDialog extends StatefulWidget {
 
   final bool usesImperialUnits;
 
-  const LogWaterDialog({super.key, this.usesImperialUnits = false});
+  /// What today has so far; with none there is nothing to clear.
+  final int loggedMl;
+
+  const LogWaterDialog({
+    super.key,
+    this.usesImperialUnits = false,
+    this.loggedMl = 0,
+  });
 
   @override
   State<LogWaterDialog> createState() => _LogWaterDialogState();
@@ -103,16 +110,27 @@ class _LogWaterDialogState extends State<LogWaterDialog> {
               },
             ),
           ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Semantics(
-              identifier: 'log-water-undo',
-              child: TextButton.icon(
-                icon: const Icon(Icons.undo_rounded),
-                label: Text(s.logWaterUndoLabel),
-                onPressed: _onUndoPressed,
+          Wrap(
+            alignment: WrapAlignment.end,
+            children: [
+              if (widget.loggedMl > 0)
+                Semantics(
+                  identifier: 'log-water-clear',
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: Text(s.logWaterClearLabel),
+                    onPressed: _onClearPressed,
+                  ),
+                ),
+              Semantics(
+                identifier: 'log-water-undo',
+                child: TextButton.icon(
+                  icon: const Icon(Icons.undo_rounded),
+                  label: Text(s.logWaterUndoLabel),
+                  onPressed: _onUndoPressed,
+                ),
               ),
-            ),
+            ],
           ),
         ],
       ),
@@ -145,6 +163,35 @@ class _LogWaterDialogState extends State<LogWaterDialog> {
     if (mounted) {
       navigator.pop();
     }
+  }
+
+  Future<void> _onClearPressed() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final s = S.of(context);
+    final bloc = locator<HomeBloc>();
+    final removed = await bloc.clearWaterIntake();
+    if (mounted) navigator.pop();
+    if (removed.isEmpty) return;
+    Haptics.removed();
+    final ml = removed.fold<int>(0, (sum, entry) => sum + entry.amountMl);
+    messenger.showSnackBar(
+      SnackBar(
+        persist: false,
+        duration: const Duration(seconds: 6),
+        content: Text(
+          widget.usesImperialUnits
+              ? s.logWaterClearedLabelFlOz(
+                  UnitCalc.mlToFlOz(ml.toDouble()).round(),
+                )
+              : s.logWaterClearedLabel(ml),
+        ),
+        action: SnackBarAction(
+          label: s.logWaterClearedUndoLabel,
+          onPressed: () => bloc.restoreWaterIntake(removed),
+        ),
+      ),
+    );
   }
 
   Future<void> _onUndoPressed() async {

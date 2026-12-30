@@ -17,9 +17,8 @@ uniform float uTurns;
 uniform vec3 uColor;
 // How strong all of it is, 0 to 1.
 uniform float uGlow;
-// How far along the filled part the light is, 0 to 1, and how bright, 0 to 1.
+// How far along the filled part the light is, 0 to 1.
 uniform float uPhase;
-uniform float uWave;
 // 0 the halo, 1 the light in the ring.
 uniform float uInside;
 
@@ -53,14 +52,19 @@ void main() {
   }
 
   // The light: 1 where it is, gone a little ahead of it and, further away,
-  // behind it. On a full ring it runs on over the top.
+  // behind it. It never stops: what runs out at the end of the filled part
+  // comes in at its start, which on a full ring is the same place.
   float at = turn;
   // The round start reaches back over the top.
   if (uTurns < 1.0 && turn > 0.5 + 0.5 * uTurns) at -= 1.0;
-  float ahead = at - uPhase * uTurns;
-  if (uTurns >= 1.0) ahead -= floor(ahead + 0.65);
-  float spread = ahead > 0.0 ? 0.035 + 0.05 * uTurns : 0.07 + 0.15 * uTurns;
-  float crest = uWave * exp(-ahead * ahead / (spread * spread));
+  float whole = max(uTurns, 0.001);
+  float ahead = at - uPhase * whole;
+  ahead -= whole * floor(ahead / whole + 0.65);
+  // Shorter on a short line, so that it is gone where the next one begins.
+  float spread = ahead > 0.0
+      ? min(0.035 + 0.05 * whole, 0.145 * whole)
+      : min(0.07 + 0.15 * whole, 0.27 * whole);
+  float crest = exp(-ahead * ahead / (spread * spread));
 
   if (uInside < 0.5) {
     float away = max(line - half_, 0.0);

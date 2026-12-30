@@ -621,6 +621,35 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     return true;
   }
 
+  /// Removes every water entry of the configured logical day. Returns them for
+  /// [restoreWaterIntake].
+  Future<List<WaterIntakeEntity>> clearWaterIntake() async {
+    final config = await _getConfigUsecase.getConfig();
+    final entries = await _getWaterIntakeUsecase.getTodayEntries(
+      dayStartOffsetTotalMinutes: config.dayStartOffsetTotalMinutes,
+    );
+    for (final entry in entries) {
+      await _deleteWaterIntakeUsecase.deleteEntry(entry.id);
+    }
+    add(const LoadItemsEvent());
+    return entries;
+  }
+
+  /// Puts back what [clearWaterIntake] removed. Under new ids: a sync in
+  /// between may have noted the old ones as deleted.
+  Future<void> restoreWaterIntake(List<WaterIntakeEntity> entries) async {
+    for (final entry in entries) {
+      await _addWaterIntakeUsecase.addEntry(
+        WaterIntakeEntity(
+          id: '${entry.id}-r',
+          dateTime: entry.dateTime,
+          amountMl: entry.amountMl,
+        ),
+      );
+    }
+    add(const LoadItemsEvent());
+  }
+
   /// #139: tracked-day deltas (calories, macros) must land on the
   /// user's logical "today" — for someone on a 04:30 boundary, a 02:00
   /// edit still updates yesterday's totals. We resolve the offset on

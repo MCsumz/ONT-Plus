@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opennutritracker/core/domain/entity/water_intake_entity.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
 import 'package:opennutritracker/features/home/presentation/widgets/log_water_dialog.dart';
@@ -13,6 +14,22 @@ class _RecordingHomeBloc extends Fake implements HomeBloc {
 
   @override
   Future<void> addWaterIntake(int amountMl) async => addedMl.add(amountMl);
+
+  int cleared = 0;
+  List<WaterIntakeEntity> restored = const [];
+
+  @override
+  Future<List<WaterIntakeEntity>> clearWaterIntake() async {
+    cleared++;
+    return [
+      for (final ml in [500, 250])
+        WaterIntakeEntity(id: '$ml', dateTime: DateTime(2026), amountMl: ml),
+    ];
+  }
+
+  @override
+  Future<void> restoreWaterIntake(List<WaterIntakeEntity> entries) async =>
+      restored = entries;
 }
 
 Widget _app(Widget child) => MaterialApp(
@@ -62,6 +79,45 @@ void main() {
       );
 
       expect(find.text(l10nEn.waterChipLabel(1500, 2000)), findsOneWidget);
+    });
+  });
+
+  group('setting the water back to 0', () {
+    Widget chip(int ml) =>
+        _app(QuickWaterWidget(waterMlToday: ml, waterGoalMl: 2000));
+
+    testWidgets('removes the whole day and can be undone', (tester) async {
+      await tester.pumpWidget(chip(750));
+      await tester.tap(find.byType(QuickWaterWidget));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10nEn.logWaterClearLabel));
+      await tester.pumpAndSettle();
+
+      expect(homeBloc.cleared, 1);
+      expect(find.byType(LogWaterDialog), findsNothing);
+      expect(find.text(l10nEn.logWaterClearedLabel(750)), findsOneWidget);
+      await tester.tap(find.text(l10nEn.logWaterClearedUndoLabel));
+      expect(homeBloc.restored.map((e) => e.amountMl), [500, 250]);
+    });
+
+    testWidgets('its message goes away by itself', (tester) async {
+      await tester.pumpWidget(chip(750));
+      await tester.tap(find.byType(QuickWaterWidget));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10nEn.logWaterClearLabel));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 7));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(SnackBar), findsNothing);
+      expect(homeBloc.restored, isEmpty);
+    });
+
+    testWidgets('is not offered while there is none', (tester) async {
+      await tester.pumpWidget(chip(0));
+      await tester.tap(find.byType(QuickWaterWidget));
+      await tester.pumpAndSettle();
+      expect(find.text(l10nEn.logWaterClearLabel), findsNothing);
+      expect(find.text(l10nEn.logWaterUndoLabel), findsOneWidget);
     });
   });
 

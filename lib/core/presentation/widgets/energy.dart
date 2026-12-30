@@ -15,15 +15,16 @@ double _part(double t, double from, double to, [Curve curve = Curves.linear]) =>
     curve.transform(((t - from) / (to - from)).clamp(0.0, 1.0));
 
 /// Sends drops of light from [source] into the top of a ring, where it
-/// starts, when [flows] says so of a new [value]. The ring learns of it only
-/// as the first of them arrive. Any other change goes through at once.
+/// starts, when a new [value] brings energy in. The ring learns of it only
+/// as the first of them arrive. When energy is taken out, they flow back from
+/// the ring, which goes down meanwhile. Any other change goes through at once.
 class EnergyFlow<T> extends StatefulWidget {
   final T value;
 
-  /// Whether this change brought energy in.
-  final bool Function(T from, T to) flows;
+  /// Above 0 if this change brought energy in, below 0 if it took some out.
+  final int Function(T from, T to) flow;
 
-  /// Where the sparks come from, laid out before this.
+  /// Where the drops come from and go back to, laid out before this.
   final GlobalKey source;
   final Color from;
   final Color to;
@@ -38,7 +39,7 @@ class EnergyFlow<T> extends StatefulWidget {
   const EnergyFlow({
     super.key,
     required this.value,
-    required this.flows,
+    required this.flow,
     required this.source,
     required this.from,
     required this.to,
@@ -55,6 +56,9 @@ class _EnergyFlowState<T> extends State<EnergyFlow<T>>
     with SingleTickerProviderStateMixin {
   /// When the first sparks are there.
   static const _arrival = 0.5;
+
+  /// The drops leave the ring.
+  bool _back = false;
 
   late T _shown = widget.value;
   late final AnimationController _flight = AnimationController(
@@ -75,11 +79,13 @@ class _EnergyFlowState<T> extends State<EnergyFlow<T>>
   void didUpdateWidget(covariant EnergyFlow<T> old) {
     super.didUpdateWidget(old);
     if (widget.value == old.value) return;
-    if (!motionOff(context) && widget.flows(_shown, widget.value)) {
-      _flight.forward(from: 0);
-    } else {
-      _shown = widget.value;
+    final flow = motionOff(context) ? 0 : widget.flow(_shown, widget.value);
+    if (flow <= 0) _shown = widget.value;
+    if (flow == 0) {
       _flight.value = 1;
+    } else {
+      _back = flow < 0;
+      _flight.forward(from: 0);
     }
   }
 
@@ -91,7 +97,7 @@ class _EnergyFlowState<T> extends State<EnergyFlow<T>>
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-        foregroundPainter: _FlowPainter(_flight, _source, widget),
+        foregroundPainter: _FlowPainter(_flight, _source, _back, widget),
         child: widget.builder(context, _shown),
       );
 
@@ -112,9 +118,11 @@ class _FlowPainter extends CustomPainter {
 
   final Animation<double> flight;
   final Offset? Function() source;
+  final bool back;
   final EnergyFlow<Object?> flow;
 
-  _FlowPainter(this.flight, this.source, this.flow) : super(repaint: flight);
+  _FlowPainter(this.flight, this.source, this.back, this.flow)
+      : super(repaint: flight);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -138,43 +146,48 @@ class _FlowPainter extends CustomPainter {
             Offset.lerp(bend, to, v),
             v,
           )!;
-      final color = Color.lerp(flow.from, flow.to, v)!;
+      // Where on that way it is, seen from the source.
+      final on = back ? 1 - v : v;
+      final color = Color.lerp(flow.from, flow.to, on)!;
       final seen = math.min(1.0, math.min(v * 6, (1 - v) * 8));
       final width = 2.2 + 2.2 * _chance(i, 78.233);
       // Its light, a tail that thins out, and the bright drop itself.
       canvas.drawCircle(
-        at(v),
+        at(on),
         width * 2.4,
         Paint()
           ..color = color.withValues(alpha: 0.5 * seen)
           ..maskFilter = MaskFilter.blur(BlurStyle.normal, width * 1.3),
       );
       for (var k = 5; k >= 1; k--) {
-        final back = v - 0.022 * k;
-        if (back <= 0) continue;
+        final behind = v - 0.022 * k;
+        if (behind <= 0) continue;
         canvas.drawCircle(
-          at(back),
+          at(back ? 1 - behind : behind),
           width * (1 - k / 7),
           Paint()..color = color.withValues(alpha: 0.35 * seen * (1 - k / 6)),
         );
       }
-      canvas
-        ..drawCircle(
-          at(v),
-          width,
-          Paint()..color = color.withValues(alpha: seen),
-        )
-        ..drawCircle(
-          at(v),
-          width * 0.45,
-          Paint()..color = Colors.white.withValues(alpha: 0.8 * seen),
-        );
+      canvas.drawCircle(
+        at(on),
+        width,
+        Paint()..color = color.withValues(alpha: seen),
+      );
+      // Bright in its middle. A dark one on a white card would look hollow.
+      if (color.computeLuminance() < 0.35) continue;
+      canvas.drawCircle(
+        at(on),
+        width * 0.45,
+        Paint()..color = Colors.white.withValues(alpha: 0.8 * seen),
+      );
     }
   }
 
   @override
   bool shouldRepaint(_FlowPainter old) =>
-      old.flow.from != flow.from || old.flow.to != flow.to;
+      old.back != back ||
+      old.flow.from != flow.from ||
+      old.flow.to != flow.to;
 }
 
 /// 0 to 1, by chance, but the same for every [i] each time.
