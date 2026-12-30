@@ -48,11 +48,11 @@ class AppPalette {
   /// What comes in, energy and water, and what is burned. Not macros, so not
   /// in their colours.
   Color get supplied => brightness == Brightness.light
-      ? const Color(0xFF1F8E80)
-      : const Color(0xFF49C9B8);
+      ? const Color(0xFF07907F)
+      : const Color(0xFF26DBC3);
   Color get burned => brightness == Brightness.light
-      ? const Color(0xFFB87410)
-      : const Color(0xFFF2B45A);
+      ? const Color(0xFFC76800)
+      : const Color(0xFFFFA426);
 
   /// [color] for a figure written in it: yellow cannot be read on white, so
   /// it is a dark gold there.
@@ -78,9 +78,9 @@ class AppPalette {
     // WCAG AA (~4.6:1) on the light surface — buttons, nav labels and the ring.
     accent: Color(0xFF0E7A4D),
     onAccent: Color(0xFFFFFFFF),
-    carbsColor: Color(0xFFEDB800),
-    fatColor: Color(0xFFD23F3A),
-    proteinColor: Color(0xFF2F6FD0),
+    carbsColor: Color(0xFFFFBF00),
+    fatColor: Color(0xFFE02B26),
+    proteinColor: Color(0xFF1C66F0),
     textStrong: Color(0xFF2B2A27),
     // Darkened from #8A857C (~3.5:1) to ~4.6:1 so secondary text passes AA.
     textMuted: Color(0xFF6E685E),
@@ -95,9 +95,9 @@ class AppPalette {
     shadow: Color(0x33000000),
     accent: Color(0xFF34D08A),
     onAccent: Color(0xFF06281A),
-    carbsColor: Color(0xFFF5C842),
-    fatColor: Color(0xFFEA5C52),
-    proteinColor: Color(0xFF5AA2F5),
+    carbsColor: Color(0xFFFFCB1F),
+    fatColor: Color(0xFFFF4F45),
+    proteinColor: Color(0xFF3D9BFF),
     textStrong: Color(0xFFECE8E1),
     textMuted: Color(0xFFA39E94),
   );

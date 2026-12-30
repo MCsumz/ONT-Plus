@@ -46,11 +46,11 @@ class TrendsColors {
     return TrendsColors._(
       palette: dark ? AppPalette.dark : AppPalette.light,
       accent: Theme.of(context).colorScheme.primary,
-      water: dark ? const Color(0xFF6AA8F5) : const Color(0xFF2F7BD9),
-      activity: dark ? const Color(0xFFFF9A5A) : const Color(0xFFDB6420),
-      purple: dark ? const Color(0xFFA98BFF) : const Color(0xFF7356D1),
-      pink: dark ? const Color(0xFFF07AB4) : const Color(0xFFC93D7E),
-      gold: dark ? const Color(0xFFF2C94C) : const Color(0xFFB98A00),
+      water: dark ? const Color(0xFF4DA3FF) : const Color(0xFF1C7BEB),
+      activity: dark ? const Color(0xFFFF8733) : const Color(0xFFE85D04),
+      purple: dark ? const Color(0xFF9F78FF) : const Color(0xFF6B3FE3),
+      pink: dark ? const Color(0xFFFF61AC) : const Color(0xFFDC2A80),
+      gold: dark ? const Color(0xFFFFCF2B) : const Color(0xFFC28E00),
     );
   }
 

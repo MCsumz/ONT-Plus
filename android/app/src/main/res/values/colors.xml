@@ -12,7 +12,7 @@
     <color name="calorie_widget_text_secondary">#9AA0B5</color>
     <color name="calorie_widget_ring_track">#3A3F58</color>
     <color name="calorie_widget_ring_progress">#37D3D4</color>
-    <color name="calorie_widget_protein">#5AA2F5</color>
-    <color name="calorie_widget_carbs">#F5C842</color>
-    <color name="calorie_widget_fat">#F0625A</color>
+    <color name="calorie_widget_protein">#3D9BFF</color>
+    <color name="calorie_widget_carbs">#FFCB1F</color>
+    <color name="calorie_widget_fat">#FF5A50</color>
 </resources>
