@@ -188,7 +188,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                             left: shown.left,
                           );
                           final progressColor = shown.left < 0
-                              ? Theme.of(context).colorScheme.error
+                              ? palette.ringOver
                               : Theme.of(context).colorScheme.primary;
                           return GlowRing(
                         once: const (group: 'home', id: 'gauge'),

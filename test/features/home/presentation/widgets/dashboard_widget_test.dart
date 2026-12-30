@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:opennutritracker/core/domain/entity/kcal_goal_breakdown_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_kcal_goal_breakdown_usecase.dart';
+import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/utils/energy_unit_provider.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/home/presentation/widgets/dashboard_widget.dart';
@@ -100,7 +101,7 @@ void main() {
   });
 
   testWidgets(
-    'kcal gauge uses the error color when intake exceeds the daily goal',
+    'kcal gauge turns red when intake exceeds the daily goal',
     (tester) async {
       await tester.pumpWidget(_wrap(dashboardWidget(totalKcalLeft: -300)));
       await tester.pumpAndSettle();
@@ -109,7 +110,7 @@ void main() {
         find.byType(CircularPercentIndicator),
       );
 
-      expect(gauge.progressColor, ThemeData().colorScheme.error);
+      expect(gauge.progressColor, AppPalette.light.ringOver);
     },
   );
 

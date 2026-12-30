@@ -96,7 +96,7 @@ void main() {
   float body = 1.0 - smoothstep(half_ - 0.2, half_ + 0.8, line);
   float a = 0.85 * smoothstep(0.0, 0.45, uGlow) * body * crest;
   // The ring's own colour, only brighter: plain white makes it look faded.
-  vec3 bright = mix(min(uColor * 1.6, vec3(1.0)), vec3(1.0), 0.32);
+  vec3 bright = mix(min(uColor * 1.28, vec3(1.0)), vec3(1.0), 0.1);
   // The ring's empty part lies on the halo and shines through the line's
   // soft edge as a pale hairline; this covers it.
   float rim = 0.85 * uGlow * (1.0 - smoothstep(0.2, 1.0, abs(line - half_)));

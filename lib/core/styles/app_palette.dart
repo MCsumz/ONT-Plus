@@ -45,6 +45,12 @@ class AppPalette {
   Color get fat => fatColor;
   Color get protein => proteinColor;
 
+  /// The ring once the day is over its goal. The scheme's error colour is made
+  /// for text: on dark it is a pale salmon, and paler still with the glow.
+  Color get ringOver => brightness == Brightness.light
+      ? const Color(0xFFB8362C)
+      : const Color(0xFFCB3F35);
+
   static const light = AppPalette(
     brightness: Brightness.light,
     canvas: Color(0xFFF7F4EF),
