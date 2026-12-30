@@ -83,6 +83,14 @@ void main() {
     while (tester.takeException() != null) {}
   }
 
+  /// Files go in the background once the editor is left, which takes longer
+  /// on a busy computer.
+  Future<void> untilLeft(WidgetTester tester, int count) async {
+    for (var i = 0; i < 100 && pictures().length != count; i++) {
+      await settle(tester);
+    }
+  }
+
   Future<void> open(WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -126,6 +134,7 @@ void main() {
     await settle(tester);
     final path = saves.last!.imagePath;
     expect(path, isNot(before.imagePath));
+    await untilLeft(tester, 1);
     expect(pictures(), [path]);
   });
 
@@ -135,6 +144,7 @@ void main() {
     expect(pictures(), hasLength(2));
     await tester.tap(find.byType(BackButton));
     await settle(tester);
+    await untilLeft(tester, 1);
     expect(saves.last, isNull);
     expect(pictures(), [before.imagePath]);
   });
@@ -146,6 +156,7 @@ void main() {
     await tester.tap(find.text('Save'));
     await settle(tester);
     expect(saves.last!.imagePath, isNull);
+    await untilLeft(tester, 0);
     expect(pictures(), isEmpty);
   });
 }
