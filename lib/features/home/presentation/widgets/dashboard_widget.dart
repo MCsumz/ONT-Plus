@@ -135,7 +135,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                         icon: Icons.arrow_downward_rounded,
                         value: '${displaySupplied.round()}',
                         label: S.of(context).suppliedLabel,
-                        color: palette.proteinColor,
+                        color: palette.supplied,
                       ),
                     ),
                     Expanded(
@@ -143,7 +143,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                         icon: Icons.local_fire_department_rounded,
                         value: '${displayBurned.round()}',
                         label: S.of(context).burnedLabel,
-                        color: palette.carbsColor,
+                        color: palette.burned,
                         trailing: true,
                       ),
                     ),

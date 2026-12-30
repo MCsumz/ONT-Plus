@@ -63,7 +63,7 @@ class QuickWaterWidget extends StatelessWidget {
                   child: Icon(
                     Icons.water_drop_rounded,
                     size: 18,
-                    color: palette.protein,
+                    color: palette.supplied,
                   ),
                 ),
                 const SizedBox(width: Dimens.spacing8),

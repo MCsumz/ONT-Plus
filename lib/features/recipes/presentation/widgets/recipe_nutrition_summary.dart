@@ -65,7 +65,7 @@ class RecipeNutritionSummary extends StatelessWidget {
                 child: _NutrientCell(
                   value: _total(nutrimentsPer100.carbohydrates100),
                   label: '${s.carbsLabel} g',
-                  color: palette.carbs,
+                  color: palette.asText(palette.carbs),
                   palette: palette,
                 ),
               ),

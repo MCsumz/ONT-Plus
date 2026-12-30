@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/utils/reload_diary_and_trends.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
 import 'package:opennutritracker/features/settings/presentation/bloc/settings_bloc.dart';
@@ -306,6 +307,9 @@ class _MacroSplitDialogState extends State<MacroSplitDialog> {
   Widget build(BuildContext context) {
     final s = S.of(context);
     final totalPct = _carbsPct.round() + _proteinPct.round() + _fatPct.round();
+    final palette = Theme.of(context).brightness == Brightness.dark
+        ? AppPalette.dark
+        : AppPalette.light;
     return AlertDialog(
       title: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -352,7 +356,7 @@ class _MacroSplitDialogState extends State<MacroSplitDialog> {
                   _MacroRow(
                     label: s.carbsLabel,
                     value: _carbsPct,
-                    color: Colors.orange,
+                    color: palette.carbs,
                     controller: _carbsController,
                     focusNode: _focusNodes[_MacroField.carbs]!,
                     semanticIdentifier: 'macro-split-carbs',
@@ -374,7 +378,7 @@ class _MacroSplitDialogState extends State<MacroSplitDialog> {
                   _MacroRow(
                     label: s.proteinLabel,
                     value: _proteinPct,
-                    color: Colors.blue,
+                    color: palette.protein,
                     controller: _proteinController,
                     focusNode: _focusNodes[_MacroField.protein]!,
                     semanticIdentifier: 'macro-split-protein',
@@ -396,7 +400,7 @@ class _MacroSplitDialogState extends State<MacroSplitDialog> {
                   _MacroRow(
                     label: s.fatLabel,
                     value: _fatPct,
-                    color: Colors.green,
+                    color: palette.fat,
                     controller: _fatController,
                     focusNode: _focusNodes[_MacroField.fat]!,
                     semanticIdentifier: 'macro-split-fat',

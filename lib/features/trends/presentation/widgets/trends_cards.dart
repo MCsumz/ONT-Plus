@@ -193,7 +193,7 @@ class _Stat extends StatelessWidget {
             maxLines: 1,
             minFontSize: 10,
             style: text.titleMedium?.copyWith(
-              color: color,
+              color: TrendsColors.of(context).palette.asText(color),
               fontWeight: FontWeight.w800,
             ),
           ),
