@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -195,6 +196,128 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) => widget.builder(context, _t);
+}
+
+/// Holds back a new [value] until it can be seen, so that the animation it
+/// sets off is not over by then: its tab is open, no page or sheet lies over
+/// it, and most of it is scrolled into view. What changes in between adds up
+/// to one change. In view already, a new value goes through at once.
+class HoldUntilSeen<T> extends StatefulWidget {
+  final T value;
+
+  /// Builds with the value to show, for now an older one.
+  final Widget Function(BuildContext context, T shown) builder;
+
+  const HoldUntilSeen({super.key, required this.value, required this.builder});
+
+  /// How long it has to be in view first: a page needs that long to slide
+  /// away, a sheet to close.
+  static const settle = Duration(milliseconds: 350);
+
+  /// How much of it, so that a figure in its middle is never read while it
+  /// is still the old one.
+  static const share = 0.6;
+
+  @override
+  State<HoldUntilSeen<T>> createState() => _HoldUntilSeenState<T>();
+}
+
+class _HoldUntilSeenState<T> extends State<HoldUntilSeen<T>> {
+  late T _shown = widget.value;
+
+  /// Its tab is open and nothing lies over that page.
+  bool _open = false;
+
+  /// In view for long enough.
+  bool _seen = false;
+  Timer? _settling;
+  bool _checkPending = false;
+  ScrollPosition? _position;
+
+  /// Runs while another page slides over this one or away from it.
+  Animation<double>? _cover;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // A turned phone can bring it into view without a scroll.
+    MediaQuery.sizeOf(context);
+    _open = Visibility.of(context) && (ModalRoute.isCurrentOf(context) ?? true);
+    final position = Scrollable.maybeOf(context)?.position;
+    if (position != _position) {
+      _position?.removeListener(_checkLater);
+      _position = position?..addListener(_checkLater);
+    }
+    final cover = ModalRoute.of(context)?.secondaryAnimation;
+    if (cover != _cover) {
+      _cover?.removeStatusListener(_onCover);
+      _cover = cover?..addStatusListener(_onCover);
+    }
+    if (motionOff(context)) _shown = widget.value;
+    _checkLater();
+  }
+
+  @override
+  void didUpdateWidget(covariant HoldUntilSeen<T> old) {
+    super.didUpdateWidget(old);
+    if (_seen || motionOff(context)) _shown = widget.value;
+    // What is above it may have changed its height.
+    _checkLater();
+  }
+
+  void _onCover(AnimationStatus _) => _checkLater();
+
+  /// After the frame, when the positions on screen are known.
+  void _checkLater() {
+    if (_checkPending) return;
+    _checkPending = true;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        _checkPending = false;
+        if (mounted) _check();
+      })
+      ..ensureVisualUpdate();
+  }
+
+  void _check() {
+    if (!_open || !(_cover?.isDismissed ?? true) || !_isInView()) {
+      _seen = false;
+      _settling?.cancel();
+      _settling = null;
+      return;
+    }
+    if (_seen) return;
+    _settling ??= Timer(HoldUntilSeen.settle, () {
+      _settling = null;
+      _seen = true;
+      if (_shown != widget.value) setState(() => _shown = widget.value);
+    });
+  }
+
+  bool _isInView() {
+    if (_position == null) return true;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return false;
+    final viewport = RenderAbstractViewport.maybeOf(box);
+    if (viewport is! RenderBox) return true;
+    final view = viewport as RenderBox;
+    final top = box.localToGlobal(Offset.zero, ancestor: view).dy;
+    final height = box.size.height;
+    // Not a number while a list only keeps it alive, which is not in view.
+    return math.min(top + height, view.size.height) - math.max(top, 0) >=
+        HoldUntilSeen.share * height;
+  }
+
+  @override
+  void dispose() {
+    _settling?.cancel();
+    _position?.removeListener(_checkLater);
+    _cover?.removeStatusListener(_onCover);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _shown);
 }
 
 /// Eases a card in, fading and rising a little. The first few of a page

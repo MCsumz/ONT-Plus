@@ -137,12 +137,14 @@ class RingShader {
 }
 
 /// Brings a progress ring to life. When first seen the ring is drawn from
-/// the top with a glowing head, which is gone once it is there; when
-/// [rippleValue] goes up, ripples run outwards and it lights up. After that
+/// the top with a glowing head, which is gone once it is there. From then on
+/// a new [percent] only slides on from where the ring is, and when
+/// [rippleValue] goes up, ripples run outwards and it lights up. Otherwise
 /// it stands by: an even halo breathes around it, and a light glides along
 /// it. Nothing marks its end, so a full ring is a plain circle.
 ///
-/// [child] is the finished ring with whatever stands in its middle. The
+/// [builder] makes the ring with whatever stands in its middle, filled as far
+/// as it is told, which is on its way during a slide. The
 /// middle is shown from the first frame, so its figure is never a wrong one.
 class GlowRing extends StatefulWidget {
   /// How far the ring is filled, 0 to 1.
@@ -162,7 +164,7 @@ class GlowRing extends StatefulWidget {
   final Object? rippleScope;
 
   final RevealKey? once;
-  final Widget child;
+  final Widget Function(BuildContext context, double shown) builder;
 
   const GlowRing({
     super.key,
@@ -174,7 +176,7 @@ class GlowRing extends StatefulWidget {
     required this.rippleValue,
     this.rippleScope,
     this.once,
-    required this.child,
+    required this.builder,
   });
 
   /// [percent] as the ring is to show it: whole from where its round ends
@@ -192,8 +194,6 @@ class GlowRing extends StatefulWidget {
 
 class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
   late final AnimationController _ripple;
-  /// Moves the glow along with the ring's own slide to a new value, which
-  /// takes as long and has the same curve.
   late final AnimationController _move;
   late final Animation<double> _moved;
   late double _from;
@@ -201,7 +201,11 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
   final _halo = _RingLight(inside: false);
   final _inner = _RingLight(inside: true);
 
-  double get _tip => _from + (widget.percent - _from) * _moved.value;
+  /// Where the ring ends right now.
+  double get _tip => _tipTowards(widget.percent);
+
+  double _tipTowards(double percent) =>
+      _from + (percent - _from) * _moved.value;
 
   @override
   void initState() {
@@ -224,7 +228,7 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
   void didUpdateWidget(covariant GlowRing old) {
     super.didUpdateWidget(old);
     if (old.percent != widget.percent) {
-      _from = old.percent;
+      _from = _tipTowards(old.percent);
       // A timer's small steps need no slide of their own.
       if (motionOff(context) || (widget.percent - old.percent).abs() < 0.005) {
         _move.value = 1;
@@ -252,8 +256,6 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
   Widget build(BuildContext context) => Breathing(
         builder: (context, breath) => Reveal(
         once: widget.once,
-        // Builds up again each time Home is opened; a new value only slides.
-        replays: true,
         duration: const Duration(milliseconds: 2600),
         delay: const Duration(milliseconds: 150),
         curve: Curves.linear,
@@ -280,7 +282,11 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
             RepaintBoundary(
               child: ClipPath(
                 clipper: _RingClipper(widget, t),
-                child: widget.child,
+                child: AnimatedBuilder(
+                  animation: _move,
+                  builder: (context, _) =>
+                      widget.builder(context, _tip.clamp(0.0, 1.0)),
+                ),
               ),
             ),
             Positioned.fill(

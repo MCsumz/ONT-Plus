@@ -6,6 +6,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:opennutritracker/core/presentation/widgets/glow.dart';
 import 'package:opennutritracker/core/presentation/widgets/sliding_tabs.dart';
 
+Widget _hole(BuildContext _, double _) =>
+    const SizedBox.square(dimension: 180);
+
+Widget _wideHole(BuildContext _, double _) =>
+    const SizedBox.square(dimension: 240);
+
+Widget _fullRing(BuildContext _, double shown) => SizedBox.square(
+      dimension: 180,
+      child: CircularProgressIndicator(
+        value: shown,
+        color: Colors.green,
+        strokeWidth: 16,
+        strokeAlign: BorderSide.strokeAlignInside,
+      ),
+    );
+
+/// How far the ring of [_ring] is filled right now.
+double _shown(WidgetTester tester) => double.parse(
+      tester
+          .widget<Text>(find.textContaining('at '))
+          .data!
+          .substring('at '.length),
+    );
+
 Widget _bare() => const Center(
       child: GlowRing(
         percent: 0.5,
@@ -14,7 +38,7 @@ Widget _bare() => const Center(
         radius: 82,
         strokeWidth: 16,
         rippleValue: 0,
-        child: SizedBox.square(dimension: 180),
+        builder: _hole,
       ),
     );
 
@@ -37,9 +61,16 @@ Widget _ring({
               strokeWidth: 16,
               rippleValue: value,
               rippleScope: scope,
-              child: const SizedBox.square(
+              builder: (_, shown) => SizedBox.square(
                 dimension: 180,
-                child: Center(child: Text('1200')),
+                child: FittedBox(
+                  child: Column(
+                    children: [
+                      const Text('1200'),
+                      Text('at ${shown.toStringAsFixed(3)}'),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -81,6 +112,25 @@ void main() {
     await tester.pumpWidget(tab(0));
     await tester.pump();
     expect(tester.hasRunningAnimations, isTrue);
+  });
+
+  testWidgets('slides on from where it is, without starting over',
+      (tester) async {
+    await tester.pumpWidget(_ring(percent: 0.8));
+    await tester.pumpAndSettle();
+    expect(_shown(tester), 0.8);
+
+    // One day after the other, faster than the slide.
+    await tester.pumpWidget(_ring(percent: 0.2));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    final between = _shown(tester);
+    expect(between, inExclusiveRange(0.2, 0.8));
+    await tester.pumpWidget(_ring(percent: 0.9));
+    await tester.pump();
+    expect(_shown(tester), closeTo(between, 0.01));
+    await tester.pumpAndSettle();
+    expect(_shown(tester), 0.9);
   });
 
   testWidgets('ripples when something is logged, not on another day',
@@ -151,15 +201,7 @@ void main() {
                   radius: 82,
                   strokeWidth: 16,
                   rippleValue: 0,
-                  child: SizedBox.square(
-                    dimension: 180,
-                    child: CircularProgressIndicator(
-                      value: 1,
-                      color: Colors.green,
-                      strokeWidth: 16,
-                      strokeAlign: BorderSide.strokeAlignInside,
-                    ),
-                  ),
+                  builder: _fullRing,
                 ),
               ),
             ),
@@ -201,7 +243,7 @@ void main() {
                 radius: 82,
                 strokeWidth: 16,
                 rippleValue: 0,
-                child: SizedBox.square(dimension: 240),
+                builder: _wideHole,
               ),
             ),
           ),

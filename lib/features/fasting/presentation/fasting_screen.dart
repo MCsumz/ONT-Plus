@@ -296,7 +296,7 @@ class _FastingScreenState extends State<FastingScreen> {
                 strokeWidth: 12,
                 rippleValue: stage.index,
                 rippleScope: state.session.id,
-                child: Stack(
+                builder: (context, shown) => Stack(
                 alignment: Alignment.center,
                 children: [
                   SizedBox.expand(
@@ -306,7 +306,7 @@ class _FastingScreenState extends State<FastingScreen> {
                       tween: ColorTween(end: stage.color),
                       duration: const Duration(milliseconds: 600),
                       builder: (context, color, _) => CircularProgressIndicator(
-                        value: ringValue,
+                        value: shown,
                         strokeWidth: 12,
                         strokeCap: StrokeCap.round,
                         color: color ?? accent,

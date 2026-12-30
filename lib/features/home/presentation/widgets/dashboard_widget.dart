@@ -55,37 +55,56 @@ class _DashboardWidgetState extends State<DashboardWidget> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  /// What the gauge says about [left] of [daily] kcal: how far it is filled,
+  /// the figure and the words in its middle.
+  ({double filled, int figure, String label}) _gauge(
+    BuildContext context, {
+    required double daily,
+    required double left,
+  }) {
+    final usesKilojoules = context.watch<EnergyUnitProvider>().usesKilojoules;
     double kcalValue = 0;
     double gaugeValue = 0;
-    final usesKilojoules = context.watch<EnergyUnitProvider>().usesKilojoules;
     String kcalLabelText = usesKilojoules
         ? '${S.of(context).kjLabel} ${S.of(context).energyLeftLabel}'
         : S.of(context).kcalLeftLabel;
 
-    if (widget.totalKcalLeft > widget.totalKcalDaily) {
-      kcalValue = widget.totalKcalDaily;
+    if (left > daily) {
+      kcalValue = daily;
       gaugeValue = 0;
-    } else if (widget.totalKcalLeft < 0) {
-      kcalValue = widget.totalKcalLeft.abs();
+    } else if (left < 0) {
+      kcalValue = left.abs();
       gaugeValue = 1;
       kcalLabelText = usesKilojoules
           ? '${S.of(context).kjLabel} ${S.of(context).energyTooMuchLabel}'
           : S.of(context).kcalTooMuchLabel;
     } else {
-      kcalValue = widget.totalKcalLeft;
-      gaugeValue =
-          (widget.totalKcalDaily - widget.totalKcalLeft) / widget.totalKcalDaily;
+      kcalValue = left;
+      gaugeValue = daily > 0 ? (daily - left) / daily : 0;
     }
-    const ringRadius = 82.0;
-    const ringWidth = 16.0;
-    final ringValue = GlowRing.closed(
-      gaugeValue.clamp(0.0, 1.0),
-      radius: ringRadius,
-      strokeWidth: ringWidth,
+    return (
+      filled: GlowRing.closed(
+        gaugeValue.clamp(0.0, 1.0),
+        radius: _ringRadius,
+        strokeWidth: _ringWidth,
+      ),
+      figure: (usesKilojoules ? UnitCalc.kcalToKj(kcalValue) : kcalValue)
+          .round(),
+      label: kcalLabelText,
     );
-    final displayValue = usesKilojoules ? UnitCalc.kcalToKj(kcalValue) : kcalValue;
+  }
+
+  static const _ringRadius = 82.0;
+  static const _ringWidth = 16.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final usesKilojoules = context.watch<EnergyUnitProvider>().usesKilojoules;
+    final now = _gauge(
+      context,
+      daily: widget.totalKcalDaily,
+      left: widget.totalKcalLeft,
+    );
     final displaySupplied = usesKilojoules
         ? UnitCalc.kcalToKj(widget.totalKcalSupplied)
         : widget.totalKcalSupplied;
@@ -96,9 +115,6 @@ class _DashboardWidgetState extends State<DashboardWidget> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = isDark ? AppPalette.dark : AppPalette.light;
     final textTheme = Theme.of(context).textTheme;
-    final progressColor = widget.totalKcalLeft < 0
-        ? Theme.of(context).colorScheme.error
-        : Theme.of(context).colorScheme.primary;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(Dimens.spacing16, Dimens.spacing8, Dimens.spacing16, Dimens.spacing4),
@@ -136,7 +152,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                 const SizedBox(height: Dimens.spacing16),
                 Semantics(
                   identifier: 'home-kcal-gauge',
-                  label: '${displayValue.round()} $kcalLabelText',
+                  label: '${now.figure} ${now.label}',
                   hint: S.of(context).settingsKcalGoalInfoLabel,
                   button: true,
                   excludeSemantics: true,
@@ -153,34 +169,43 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: _openKcalGoalInfoScreen,
-                      child: GlowRing(
+                      // Logging happens on another page, or further down
+                      // this one: the ring waits until it is in view again
+                      // to show what that changed.
+                      child: HoldUntilSeen(
+                        value: (
+                          daily: widget.totalKcalDaily,
+                          left: widget.totalKcalLeft,
+                          supplied: widget.totalKcalSupplied,
+                          day: widget.day == null
+                              ? null
+                              : DateUtils.dateOnly(widget.day!),
+                        ),
+                        builder: (context, shown) {
+                          final gauge = _gauge(
+                            context,
+                            daily: shown.daily,
+                            left: shown.left,
+                          );
+                          final progressColor = shown.left < 0
+                              ? Theme.of(context).colorScheme.error
+                              : Theme.of(context).colorScheme.primary;
+                          return GlowRing(
                         once: const (group: 'home', id: 'gauge'),
-                        percent: ringValue,
+                        percent: gauge.filled,
                         color: progressColor,
                         track: palette.surfaceMuted,
-                        radius: ringRadius,
-                        strokeWidth: ringWidth,
-                        rippleValue: widget.totalKcalSupplied,
-                        rippleScope: widget.day == null
-                            ? null
-                            : DateUtils.dateOnly(widget.day!),
-                        child: CircularPercentIndicator(
-                        radius: ringRadius + ringWidth / 2,
-                        lineWidth: ringWidth,
-                        percent: ringValue,
-                        animation: true,
-                        // The dashboard's first-ever build of a session (a
-                        // cold start, or landing on Home right after
-                        // seeding/onboarding) must show the real value
-                        // immediately — animating up from 0% every time
-                        // reads as the data being wrong for a beat, not as
-                        // a nice reveal. Later rebuilds (e.g. logging a
-                        // meal) still animate from the old percent, since
-                        // that's a real, visible change worth animating.
-                        animateToInitialPercent: false,
-                        animateFromLastPercent: true,
-                        animationDuration: 800,
-                        curve: AppMotion.emphasized,
+                        radius: _ringRadius,
+                        strokeWidth: _ringWidth,
+                        rippleValue: shown.supplied,
+                        rippleScope: shown.day,
+                        // The dashboard's first-ever build shows the real
+                        // value at once under the ring's entrance; from then
+                        // on [GlowRing] slides it to each new one.
+                        builder: (context, filled) => CircularPercentIndicator(
+                        radius: _ringRadius + _ringWidth / 2,
+                        lineWidth: _ringWidth,
+                        percent: filled,
                         circularStrokeCap: CircularStrokeCap.round,
                         backgroundColor: palette.surfaceMuted,
                         progressColor: progressColor,
@@ -190,14 +215,16 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                             AnimatedFlipCounter(
                               duration: const Duration(milliseconds: 800),
                               curve: AppMotion.emphasized,
-                              value: displayValue.round(),
+                              value: gauge.figure,
                               textStyle: textTheme.displaySmall?.copyWith(height: 1),
                             ),
                             const SizedBox(height: 2),
-                            Text(kcalLabelText, style: textTheme.bodyMedium?.copyWith(color: palette.textMuted)),
+                            Text(gauge.label, style: textTheme.bodyMedium?.copyWith(color: palette.textMuted)),
                           ],
                         ),
                       ),
+                      );
+                        },
                       ),
                     ),
                   ),

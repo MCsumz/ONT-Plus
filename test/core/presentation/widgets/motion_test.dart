@@ -27,6 +27,27 @@ double _scaleOf(WidgetTester tester) => tester
     .scale
     .value;
 
+class _KeptAlive extends StatefulWidget {
+  final Widget child;
+
+  const _KeptAlive({required this.child});
+
+  @override
+  State<_KeptAlive> createState() => _KeptAliveState();
+}
+
+class _KeptAliveState extends State<_KeptAlive>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
+}
+
 void main() {
   group('Reveal', () {
     testWidgets('waits until its tab is opened', (tester) async {
@@ -78,6 +99,129 @@ void main() {
     testWidgets('is there at once with animations off', (tester) async {
       await tester.pumpWidget(_host(_probe(), still: true));
       expect(find.text('1.00'), findsOneWidget);
+    });
+  });
+
+  group('HoldUntilSeen', () {
+    Widget held(int value) => HoldUntilSeen(
+          value: value,
+          builder: (_, shown) =>
+              SizedBox(height: 200, child: Center(child: Text('at $shown'))),
+        );
+    // Past the time it has to be in view for.
+    Future<void> wait(WidgetTester tester) async {
+      await tester.pumpAndSettle();
+      await tester.pump(HoldUntilSeen.settle);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('lets a value through at once while it is in view',
+        (tester) async {
+      await tester.pumpWidget(_host(held(1)));
+      await wait(tester);
+      await tester.pumpWidget(_host(held(2)));
+      expect(find.text('at 2'), findsOneWidget);
+    });
+
+    testWidgets('waits until most of it is scrolled into view',
+        (tester) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      Widget page(int value) => _host(
+            ListView(
+              controller: scroll,
+              children: [
+                // Kept alive as the ring of the dashboard is.
+                _KeptAlive(child: held(value)),
+                const SizedBox(height: 3000),
+              ],
+            ),
+          );
+      Finder at(int value) => find.text('at $value', skipOffstage: false);
+      await tester.pumpWidget(page(1));
+      await wait(tester);
+
+      for (final away in [120.0, 1500.0]) {
+        await tester.pumpWidget(page(1));
+        scroll.jumpTo(0);
+        await wait(tester);
+        scroll.jumpTo(away);
+        await wait(tester);
+        // Two things logged add up to one change.
+        await tester.pumpWidget(page(2));
+        await tester.pumpWidget(page(3));
+        await wait(tester);
+        expect(at(1), findsOneWidget, reason: 'scrolled by $away');
+        scroll.jumpTo(40);
+        await tester.pump();
+        expect(at(1), findsOneWidget, reason: 'only just in view');
+        await wait(tester);
+        expect(at(3), findsOneWidget);
+      }
+    });
+
+    testWidgets('waits while a page or a sheet lies over it', (tester) async {
+      late StateSetter set;
+      var value = 1;
+      await tester.pumpWidget(_host(StatefulBuilder(builder: (_, setState) {
+        set = setState;
+        return held(value);
+      })));
+      await wait(tester);
+      Finder at(int value) => find.text('at $value', skipOffstage: false);
+      final context = tester.element(at(1));
+
+      final open = <void Function()>[
+        () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const Text('over')),
+            ),
+        () => showModalBottomSheet<void>(
+              context: context,
+              builder: (_) => const Text('over'),
+            ),
+      ];
+      for (final show in open) {
+        final before = value;
+        show();
+        await wait(tester);
+        set(() => value++);
+        await wait(tester);
+        expect(at(before), findsOneWidget);
+        Navigator.of(context).pop();
+        // Still on its way out.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(at(before), findsOneWidget);
+        await wait(tester);
+        expect(at(value), findsOneWidget);
+      }
+    });
+
+    testWidgets('waits until its tab is opened', (tester) async {
+      Widget app(int index, int value) => _host(IndexedStack(
+            index: index,
+            children: [held(value), const Text('other')],
+          ));
+      Finder at(int value) => find.text('at $value', skipOffstage: false);
+      await tester.pumpWidget(app(0, 1));
+      await wait(tester);
+      await tester.pumpWidget(app(1, 1));
+      await tester.pumpWidget(app(1, 2));
+      await wait(tester);
+      expect(at(1), findsOneWidget);
+      await tester.pumpWidget(app(0, 2));
+      await wait(tester);
+      expect(at(2), findsOneWidget);
+    });
+
+    testWidgets('holds nothing back with animations off', (tester) async {
+      Widget app(int value) => _host(
+            IndexedStack(index: 1, children: [held(value), const Text('b')]),
+            still: true,
+          );
+      await tester.pumpWidget(app(1));
+      await tester.pumpWidget(app(2));
+      expect(find.text('at 2', skipOffstage: false), findsOneWidget);
     });
   });
 

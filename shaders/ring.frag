@@ -60,7 +60,7 @@ void main() {
     // Inwards it stays short: the figure stands there.
     float side = mix(0.62, 1.0, smoothstep(-half_, half_, off));
     // A breath takes it from close around the ring to far out.
-    float reach = half_ * side * (0.35 + 1.45 * uGlow + 0.35 * uWave * crest);
+    float reach = half_ * side * (0.35 + 1.28 * uGlow + 0.3 * uWave * crest);
     float near = away / (half_ * 0.75 * side);
     float wide = away / reach;
     // Never as dense as the ring, or its edge would be lost.
@@ -68,7 +68,7 @@ void main() {
     a *= smoothstep(0.0, 0.45, uGlow) * (0.3 + 0.7 * uGlow)
         * (0.95 + 0.15 * uWave * crest);
     // Gone before the edge of the card it stands on.
-    a *= 1.0 - smoothstep(half_ * 1.8, half_ * 3.2, away);
+    a *= 1.0 - smoothstep(half_ * 1.65, half_ * 3.0, away);
     a = clamp(a, 0.0, 1.0);
     fragColor = vec4(uColor * a, a);
     return;
