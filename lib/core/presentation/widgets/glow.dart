@@ -365,10 +365,12 @@ class _RingLight {
       ring.color.g,
       ring.color.b,
       glow,
-      // The wave goes round once with each breath. It rises out of the even
-      // glow and sinks back into it, so nothing stops or jumps at a rest.
+      // The light runs along the ring once with each breath. It lights up at
+      // the start and goes out at the end, so nothing stops or jumps at a
+      // rest.
       breath,
-      math.pow(math.sin(breath * math.pi), 2).toDouble(),
+      _part(breath, 0, 0.16, Curves.easeInOut) *
+          (1 - _part(breath, 0.84, 1, Curves.easeInOut)),
       inside ? 1.0 : 0.0,
     ]) {
       shader.setFloat(i++, value);

@@ -290,6 +290,54 @@ void main() {
     expect(turns, lessThanOrEqualTo(1));
   });
 
+  // The empty part cut off what reached past the ends.
+  testWidgets('its glow ends where the ring does', (tester) async {
+    await tester.runAsync(RingShader.load);
+    addTearDown(() => RingShader.program.value = null);
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: RepaintBoundary(
+            key: key,
+            child: const ColoredBox(
+              color: Colors.white,
+              child: GlowRing(
+                percent: 0.5,
+                color: Colors.green,
+                track: Colors.grey,
+                radius: 82,
+                strokeWidth: 16,
+                rippleValue: 0,
+                builder: _wideHole,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 1700));
+    final boundary =
+        key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final pixels = (await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      return image.toByteData();
+    }))!;
+    // Just outside the ring, [turn] of the way round from the top.
+    int red(double turn) {
+      final x = (120 + 94 * math.sin(2 * math.pi * turn)).floor();
+      final y = (120 - 94 * math.cos(2 * math.pi * turn)).floor();
+      return pixels.getUint8((y * 240 + x) * 4);
+    }
+
+    expect(red(0.25), lessThan(200), reason: 'beside the ring');
+    for (final past in [-0.03, 0.53, 0.75]) {
+      expect(red(past), greaterThan(250), reason: 'at $past');
+    }
+  });
+
   testWidgets('stays still with animations off, even standing by',
       (tester) async {
     await tester.pumpWidget(_ring(still: true));
