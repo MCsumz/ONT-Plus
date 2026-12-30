@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -179,6 +181,72 @@ void main() {
       expect(reds.last - reds.first, lessThan(24));
     });
   }
+
+  // Made of noise once, whose cells looked like separate pieces.
+  testWidgets('its glow is in one piece all the way round', (tester) async {
+    await tester.runAsync(RingShader.load);
+    addTearDown(() => RingShader.program.value = null);
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: RepaintBoundary(
+            key: key,
+            child: const ColoredBox(
+              color: Colors.white,
+              child: GlowRing(
+                percent: 1,
+                color: Colors.green,
+                track: Colors.grey,
+                radius: 82,
+                strokeWidth: 16,
+                rippleValue: 0,
+                child: SizedBox.square(dimension: 240),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The next breath, at its height.
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 2100));
+    final boundary =
+        key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final pixels = (await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: 2);
+      return image.toByteData();
+    }))!;
+    double red(int x, int y) => pixels.getUint8((y * 480 + x) * 4).toDouble();
+    // Beside the ring, between the pixels.
+    final around = [
+      for (var i = 0; i < 120; i++)
+        () {
+          final angle = 2 * math.pi * i / 120;
+          final x = 239.5 + 194 * math.sin(angle);
+          final y = 239.5 - 194 * math.cos(angle);
+          final (left, top) = (x.floor(), y.floor());
+          final (u, v) = (x - left, y - top);
+          return (red(left, top) * (1 - u) + red(left + 1, top) * u) * (1 - v) +
+              (red(left, top + 1) * (1 - u) + red(left + 1, top + 1) * u) * v;
+        }(),
+    ];
+    final brightest = around.indexOf(around.reduce(math.max));
+    expect(around.reduce(math.max), lessThan(240), reason: 'it glows');
+    // From its faintest place it only gets stronger, then only fainter.
+    var turns = 0;
+    var rising = false;
+    var last = around[brightest];
+    for (var i = 1; i <= 120; i++) {
+      final value = around[(brightest + i) % 120];
+      if ((value - last).abs() < 4) continue;
+      if ((value > last) != rising) turns++;
+      rising = value > last;
+      last = value;
+    }
+    expect(turns, lessThanOrEqualTo(1));
+  });
 
   testWidgets('stays still with animations off, even standing by',
       (tester) async {

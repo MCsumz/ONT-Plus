@@ -120,7 +120,7 @@ class _HaloPainter extends CustomPainter {
       old.breath != breath || old.color != color;
 }
 
-/// The program behind the mist and the glass of a [GlowRing], from
+/// The program behind the halo and the glass of a [GlowRing], from
 /// `shaders/ring.frag`. Until it is loaded, or where it cannot be, the ring
 /// has a plain soft halo.
 class RingShader {
@@ -139,8 +139,8 @@ class RingShader {
 /// Brings a progress ring to life. When first seen the ring is drawn from
 /// the top with a glowing head, which is gone once it is there; when
 /// [rippleValue] goes up, ripples run outwards and it lights up. After that
-/// it stands by: mist drifts around it and breathes, and a light glides
-/// along it. Nothing marks its end, so a full ring is a plain circle.
+/// it stands by: an even halo breathes around it, and a light glides along
+/// it. Nothing marks its end, so a full ring is a plain circle.
 ///
 /// [child] is the finished ring with whatever stands in its middle. The
 /// middle is shown from the first frame, so its figure is never a wrong one.
@@ -198,7 +198,7 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
   late final Animation<double> _moved;
   late double _from;
 
-  final _mist = _RingLight(tube: false);
+  final _halo = _RingLight(tube: false);
   final _tube = _RingLight(tube: true);
 
   double get _tip => _from + (widget.percent - _from) * _moved.value;
@@ -243,7 +243,7 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
   void dispose() {
     _move.dispose();
     _ripple.dispose();
-    _mist.dispose();
+    _halo.dispose();
     _tube.dispose();
     super.dispose();
   }
@@ -272,7 +272,7 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
                     breath,
                     _move,
                     () => _tip,
-                    _mist,
+                    _halo,
                   ),
                 ),
               ),
@@ -359,8 +359,10 @@ class _RingLight {
       ring.color.g,
       ring.color.b,
       glow,
-      // Slow at both ends of a breath, so it comes to rest between two.
-      Curves.easeInOutSine.transform(breath),
+      // The wave goes round once with each breath. It rises out of the even
+      // glow and sinks back into it, so nothing stops or jumps at a rest.
+      breath,
+      math.pow(math.sin(breath * math.pi), 2).toDouble(),
       tube ? 1.0 : 0.0,
     ]) {
       shader.setFloat(i++, value);
@@ -368,7 +370,8 @@ class _RingLight {
     canvas.drawRect(
       Rect.fromCircle(
         center: centre,
-        radius: ring.radius + ring.strokeWidth * (tube ? 0.5 : 2.1),
+        radius:
+            ring.radius + ring.strokeWidth * (tube ? 0.5 : 2.1) + (tube ? 1 : 0),
       ),
       Paint()..shader = shader,
     );
@@ -386,7 +389,7 @@ class _BackPainter extends CustomPainter {
   final Animation<double> ripple;
   final Animation<double> breath;
   final double Function() tip;
-  final _RingLight mist;
+  final _RingLight halo;
 
   _BackPainter(
     this.ring,
@@ -395,7 +398,7 @@ class _BackPainter extends CustomPainter {
     this.breath,
     Listenable move,
     this.tip,
-    this.mist,
+    this.halo,
   ) : super(
         repaint: Listenable.merge([
           t,
@@ -422,7 +425,7 @@ class _BackPainter extends CustomPainter {
     if (ring.percent <= 0) return;
     final glow = _light(t.value, breath.value, ripple.value);
     if (glow < 0.01 ||
-        mist.paint(
+        halo.paint(
           canvas,
           centre,
           ring,
@@ -528,8 +531,9 @@ class _GlowPainter extends CustomPainter {
     final drawn = _drawn(t.value);
     _paintRipples(canvas, centre);
     final settled = _part(t.value, 0.6, 1);
+    var lit = false;
     if (ring.percent > 0) {
-      tube.paint(
+      lit = tube.paint(
         canvas,
         centre,
         ring,
@@ -538,7 +542,10 @@ class _GlowPainter extends CustomPainter {
         breath: breath.value,
       );
     }
-    if (settled > 0) _paintGlide(canvas, centre, settled);
+    // The shader has a light of its own; two would look like pieces.
+    if (settled > 0 && (ring.percent <= 0 || !lit)) {
+      _paintGlide(canvas, centre, settled);
+    }
     if (ring.percent <= 0 || t.value <= 0) return;
 
     final width = ring.strokeWidth;
