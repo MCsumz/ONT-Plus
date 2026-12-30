@@ -274,6 +274,7 @@ class _FastingScreenState extends State<FastingScreen> {
     final progress = state.target.inSeconds == 0
         ? 0.0
         : (state.elapsed.inSeconds / state.target.inSeconds).clamp(0.0, 1.0);
+    final ringValue = GlowRing.closed(progress, radius: 110, strokeWidth: 12);
     final stage = FastingStage.at(state.elapsed);
     // Scrolls, since the stages card makes the page taller than a small
     // phone.
@@ -285,10 +286,10 @@ class _FastingScreenState extends State<FastingScreen> {
             child: SizedBox(
               width: 220,
               height: 220,
-              // Drawn when the timer opens, glowing where the fast is now,
-              // with ripples as it reaches a new stage.
+              // Drawn when the timer opens and glowing from then on, with
+              // ripples as it reaches a new stage.
               child: GlowRing(
-                percent: progress,
+                percent: ringValue,
                 color: stage.color,
                 track: palette.surfaceMuted,
                 radius: 110,
@@ -305,7 +306,7 @@ class _FastingScreenState extends State<FastingScreen> {
                       tween: ColorTween(end: stage.color),
                       duration: const Duration(milliseconds: 600),
                       builder: (context, color, _) => CircularProgressIndicator(
-                        value: progress,
+                        value: ringValue,
                         strokeWidth: 12,
                         strokeCap: StrokeCap.round,
                         color: color ?? accent,

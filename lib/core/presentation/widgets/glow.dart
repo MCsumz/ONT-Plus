@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/presentation/widgets/motion.dart';
@@ -38,7 +39,7 @@ class _BreathingState extends State<Breathing>
     )..addStatusListener((status) {
         if (!status.isCompleted) return;
         _rest = Timer(
-          const Duration(milliseconds: 1200),
+          const Duration(milliseconds: 500),
           () => _breath.forward(from: 0),
         );
       });
@@ -119,10 +120,27 @@ class _HaloPainter extends CustomPainter {
       old.breath != breath || old.color != color;
 }
 
+/// The program behind the mist and the glass of a [GlowRing], from
+/// `shaders/ring.frag`. Until it is loaded, or where it cannot be, the ring
+/// has a plain soft halo.
+class RingShader {
+  static final program = ValueNotifier<ui.FragmentProgram?>(null);
+
+  static Future<void> load({void Function(Object error)? onError}) async {
+    if (program.value != null) return;
+    try {
+      program.value = await ui.FragmentProgram.fromAsset('shaders/ring.frag');
+    } catch (e) {
+      onError?.call(e);
+    }
+  }
+}
+
 /// Brings a progress ring to life. When first seen the ring is drawn from
-/// the top with a glowing head, which then pulses twice at the ring's end;
-/// when [rippleValue] goes up, ripples run outwards. After that it stands by:
-/// a soft halo breathes around it and a light glides along it.
+/// the top with a glowing head, which is gone once it is there; when
+/// [rippleValue] goes up, ripples run outwards and it lights up. After that
+/// it stands by: mist drifts around it and breathes, and a light glides
+/// along it. Nothing marks its end, so a full ring is a plain circle.
 ///
 /// [child] is the finished ring with whatever stands in its middle. The
 /// middle is shown from the first frame, so its figure is never a wrong one.
@@ -159,6 +177,15 @@ class GlowRing extends StatefulWidget {
     required this.child,
   });
 
+  /// [percent] as the ring is to show it: whole from where its round ends
+  /// meet. Drawn as it is, they would leave a notch in a circle that looks
+  /// complete.
+  static double closed(
+    double percent, {
+    required double radius,
+    required double strokeWidth,
+  }) => percent >= 1 - strokeWidth / (2 * math.pi * radius) ? 1 : percent;
+
   @override
   State<GlowRing> createState() => _GlowRingState();
 }
@@ -170,6 +197,9 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
   late final AnimationController _move;
   late final Animation<double> _moved;
   late double _from;
+
+  final _mist = _RingLight(tube: false);
+  final _tube = _RingLight(tube: true);
 
   double get _tip => _from + (widget.percent - _from) * _moved.value;
 
@@ -213,6 +243,8 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
   void dispose() {
     _move.dispose();
     _ripple.dispose();
+    _mist.dispose();
+    _tube.dispose();
     super.dispose();
   }
 
@@ -233,7 +265,15 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
             Positioned.fill(
               child: RepaintBoundary(
                 child: CustomPaint(
-                  painter: _BackPainter(widget, t, breath, _move, () => _tip),
+                  painter: _BackPainter(
+                    widget,
+                    t,
+                    _ripple,
+                    breath,
+                    _move,
+                    () => _tip,
+                    _mist,
+                  ),
                 ),
               ),
             ),
@@ -254,6 +294,7 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
                       breath,
                       _move,
                       () => _tip,
+                      _tube,
                     ),
                   ),
                 ),
@@ -273,20 +314,97 @@ Offset _onRing(Offset centre, double radius, double turns) {
   return centre + Offset(math.cos(angle), math.sin(angle)) * radius;
 }
 
-/// How bright the ring stands by, 0 to 1: dimly between two breaths.
+/// How bright the ring stands by, 0 to 1: never dark between two breaths.
 double _standBy(double breath) =>
-    0.3 + 0.7 * math.pow(math.sin(breath * math.pi), 2);
+    0.5 + 0.5 * math.pow(math.sin(breath * math.pi), 2);
+
+/// How bright it is altogether: as it stands by, fully right after it was
+/// drawn, and while something was just logged.
+double _light(double t, double breath, double ripple) {
+  final drawn = _part(t, 0.46, 1);
+  return math.max(
+    _part(t, 0.46, 0.64) * math.max(_standBy(breath), 1 - drawn),
+    ripple < 1 ? math.sin(ripple * math.pi) : 0.0,
+  );
+}
+
+/// One of the two layers `shaders/ring.frag` draws.
+class _RingLight {
+  final bool tube;
+  ui.FragmentShader? _shader;
+
+  _RingLight({required this.tube});
+
+  /// False where there is no such program.
+  bool paint(
+    Canvas canvas,
+    Offset centre,
+    GlowRing ring, {
+    required double turns,
+    required double glow,
+    required double breath,
+  }) {
+    final program = RingShader.program.value;
+    if (program == null) return false;
+    if (glow < 0.01) return true;
+    final shader = _shader ??= program.fragmentShader();
+    var i = 0;
+    for (final value in [
+      centre.dx,
+      centre.dy,
+      ring.radius,
+      ring.strokeWidth,
+      turns,
+      ring.color.r,
+      ring.color.g,
+      ring.color.b,
+      glow,
+      // Slow at both ends of a breath, so it comes to rest between two.
+      Curves.easeInOutSine.transform(breath),
+      tube ? 1.0 : 0.0,
+    ]) {
+      shader.setFloat(i++, value);
+    }
+    canvas.drawRect(
+      Rect.fromCircle(
+        center: centre,
+        radius: ring.radius + ring.strokeWidth * (tube ? 0.5 : 2.1),
+      ),
+      Paint()..shader = shader,
+    );
+    return true;
+  }
+
+  void dispose() => _shader?.dispose();
+}
 
 /// Behind the ring: its empty track while the real one is still covered,
 /// and the halo it stands by with.
 class _BackPainter extends CustomPainter {
   final GlowRing ring;
   final Animation<double> t;
+  final Animation<double> ripple;
   final Animation<double> breath;
   final double Function() tip;
+  final _RingLight mist;
 
-  _BackPainter(this.ring, this.t, this.breath, Listenable move, this.tip)
-      : super(repaint: Listenable.merge([t, breath, move]));
+  _BackPainter(
+    this.ring,
+    this.t,
+    this.ripple,
+    this.breath,
+    Listenable move,
+    this.tip,
+    this.mist,
+  ) : super(
+        repaint: Listenable.merge([
+          t,
+          ripple,
+          breath,
+          move,
+          RingShader.program,
+        ]),
+      );
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -301,8 +419,19 @@ class _BackPainter extends CustomPainter {
           ..color = ring.track,
       );
     }
-    final settled = _part(t.value, 0.6, 1);
-    if (settled <= 0 || ring.percent <= 0) return;
+    if (ring.percent <= 0) return;
+    final glow = _light(t.value, breath.value, ripple.value);
+    if (glow < 0.01 ||
+        mist.paint(
+          canvas,
+          centre,
+          ring,
+          turns: tip(),
+          glow: glow,
+          breath: breath.value,
+        )) {
+      return;
+    }
     canvas.drawArc(
       Rect.fromCircle(center: centre, radius: ring.radius),
       -math.pi / 2,
@@ -313,7 +442,7 @@ class _BackPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeWidth = ring.strokeWidth * 1.25
         ..color = ring.color
-            .withValues(alpha: 0.6 * settled * _standBy(breath.value))
+            .withValues(alpha: 0.6 * glow)
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, ring.strokeWidth * 0.6),
     );
   }
@@ -338,7 +467,10 @@ class _RingClipper extends CustomClipper<Path> {
     final centre = size.center(Offset.zero);
     final half = ring.strokeWidth / 2;
     final path = Path()
-      ..addOval(Rect.fromCircle(center: centre, radius: ring.radius - half));
+      // A little less than the hole, or the covered ring shows as a hairline.
+      ..addOval(
+        Rect.fromCircle(center: centre, radius: ring.radius - half - 1),
+      );
     if (drawn > 0 && ring.percent > 0) {
       path
         // The round start of the line reaches back over the top.
@@ -370,6 +502,7 @@ class _GlowPainter extends CustomPainter {
 
   /// Where the ring ends right now.
   final double Function() tip;
+  final _RingLight tube;
 
   _GlowPainter(
     this.ring,
@@ -378,7 +511,16 @@ class _GlowPainter extends CustomPainter {
     this.breath,
     Listenable move,
     this.tip,
-  ) : super(repaint: Listenable.merge([t, ripple, breath, move]));
+    this.tube,
+  ) : super(
+        repaint: Listenable.merge([
+          t,
+          ripple,
+          breath,
+          move,
+          RingShader.program,
+        ]),
+      );
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -386,6 +528,16 @@ class _GlowPainter extends CustomPainter {
     final drawn = _drawn(t.value);
     _paintRipples(canvas, centre);
     final settled = _part(t.value, 0.6, 1);
+    if (ring.percent > 0) {
+      tube.paint(
+        canvas,
+        centre,
+        ring,
+        turns: tip(),
+        glow: _light(t.value, breath.value, ripple.value),
+        breath: breath.value,
+      );
+    }
     if (settled > 0) _paintGlide(canvas, centre, settled);
     if (ring.percent <= 0 || t.value <= 0) return;
 
@@ -398,15 +550,9 @@ class _GlowPainter extends CustomPainter {
       canvas.drawCircle(head, width / 2, Paint()..color = ring.color);
     }
 
-    // Bright while drawing, then two fading pulses; a logged food lights
-    // it up again, and standing by it breathes.
-    final after = _part(t.value, 0.46, 1);
-    final pulse = drawn < 1
-        ? 1.0
-        : math.pow(math.cos(after * math.pi * 2), 2) * (1 - after);
-    final logged = ripple.value < 1 ? math.sin(ripple.value * math.pi) : 0.0;
-    final standing = 0.75 * settled * _standBy(breath.value);
-    final glow = math.max(math.max(pulse.toDouble(), logged), standing);
+    // Bright while drawing. Then it goes out for good: a mark left at the
+    // end would keep a full ring from being one circle.
+    final glow = 1 - _part(t.value, 0.46, 0.64, Curves.easeOutCubic);
     if (glow < 0.01) return;
     canvas
       ..drawCircle(

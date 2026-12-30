@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opennutritracker/core/presentation/widgets/glow.dart';
 import 'package:opennutritracker/core/presentation/widgets/sliding_tabs.dart';
@@ -109,6 +110,75 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  test('is whole from where its round ends meet', () {
+    double closed(double percent) =>
+        GlowRing.closed(percent, radius: 82, strokeWidth: 16);
+    expect(closed(0), 0);
+    expect(closed(0.96), 0.96);
+    expect(closed(1770 / 1800), 1);
+    expect(closed(1), 1);
+  });
+
+  // It had a light at its end once, which kept a full ring from looking
+  // like one circle.
+  for (final shader in [false, true]) {
+    testWidgets('a full ring has no mark at its end, shader: $shader',
+        (tester) async {
+      Object? error;
+      if (shader) {
+        await tester.runAsync(
+          () => RingShader.load(onError: (e) => error = e),
+        );
+        expect(error, isNull);
+        expect(RingShader.program.value, isNotNull);
+        addTearDown(() => RingShader.program.value = null);
+      }
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: RepaintBoundary(
+              key: key,
+              child: const ColoredBox(
+                color: Colors.white,
+                child: GlowRing(
+                  percent: 1,
+                  color: Colors.green,
+                  track: Colors.grey,
+                  radius: 82,
+                  strokeWidth: 16,
+                  rippleValue: 0,
+                  child: SizedBox.square(
+                    dimension: 180,
+                    child: CircularProgressIndicator(
+                      value: 1,
+                      color: Colors.green,
+                      strokeWidth: 16,
+                      strokeAlign: BorderSide.strokeAlignInside,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      // Drawn, and resting between two breaths.
+      await tester.pumpAndSettle();
+      final boundary =
+          key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final pixels = await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        return image.toByteData();
+      });
+      // Across the top, where the ring starts and ends.
+      final reds = [
+        for (var x = 78; x <= 102; x++) pixels!.getUint8((8 * 180 + x) * 4),
+      ]..sort();
+      expect(reds.last - reds.first, lessThan(24));
+    });
+  }
 
   testWidgets('stays still with animations off, even standing by',
       (tester) async {

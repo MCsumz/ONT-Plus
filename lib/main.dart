@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
 import 'package:opennutritracker/features/profile/presentation/screens/profile_picker_screen.dart';
+import 'package:opennutritracker/core/presentation/widgets/glow.dart';
 import 'package:opennutritracker/core/presentation/widgets/liquid_glass.dart';
 import 'package:opennutritracker/core/utils/phone_setting.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -109,6 +110,12 @@ Future<void> _bootstrapApp() async {
   unawaited(locator<TipJarCubit>().start());
   locator<TipJarCubit>().watchAppResumes();
 
+  // Loads alongside; until then the rings have a plain halo.
+  unawaited(
+    RingShader.load(
+      onError: (e) => log.warning('Ring glow not loaded: $e'),
+    ),
+  );
   // Loads alongside; until then the menu is solid.
   unawaited(
     GlassShader.load(

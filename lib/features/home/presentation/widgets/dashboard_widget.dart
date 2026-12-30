@@ -78,6 +78,13 @@ class _DashboardWidgetState extends State<DashboardWidget> {
       gaugeValue =
           (widget.totalKcalDaily - widget.totalKcalLeft) / widget.totalKcalDaily;
     }
+    const ringRadius = 82.0;
+    const ringWidth = 16.0;
+    final ringValue = GlowRing.closed(
+      gaugeValue.clamp(0.0, 1.0),
+      radius: ringRadius,
+      strokeWidth: ringWidth,
+    );
     final displayValue = usesKilojoules ? UnitCalc.kcalToKj(kcalValue) : kcalValue;
     final displaySupplied = usesKilojoules
         ? UnitCalc.kcalToKj(widget.totalKcalSupplied)
@@ -148,19 +155,19 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                       onTap: _openKcalGoalInfoScreen,
                       child: GlowRing(
                         once: const (group: 'home', id: 'gauge'),
-                        percent: gaugeValue.clamp(0.0, 1.0),
+                        percent: ringValue,
                         color: progressColor,
                         track: palette.surfaceMuted,
-                        radius: 82,
-                        strokeWidth: 16,
+                        radius: ringRadius,
+                        strokeWidth: ringWidth,
                         rippleValue: widget.totalKcalSupplied,
                         rippleScope: widget.day == null
                             ? null
                             : DateUtils.dateOnly(widget.day!),
                         child: CircularPercentIndicator(
-                        radius: 90,
-                        lineWidth: 16,
-                        percent: gaugeValue.clamp(0.0, 1.0),
+                        radius: ringRadius + ringWidth / 2,
+                        lineWidth: ringWidth,
+                        percent: ringValue,
                         animation: true,
                         // The dashboard's first-ever build of a session (a
                         // cold start, or landing on Home right after

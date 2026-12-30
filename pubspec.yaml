@@ -134,6 +134,7 @@ flutter:
 
   shaders:
     - shaders/glass.frag
+    - shaders/ring.frag
 
   assets:
     - assets/icon/ont_logo_square.svg
