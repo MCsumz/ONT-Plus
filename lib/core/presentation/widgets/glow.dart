@@ -35,11 +35,11 @@ class _BreathingState extends State<Breathing>
     super.initState();
     _breath = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 4200),
+      duration: const Duration(milliseconds: 3400),
     )..addStatusListener((status) {
         if (!status.isCompleted) return;
         _rest = Timer(
-          const Duration(milliseconds: 500),
+          const Duration(milliseconds: 200),
           () => _breath.forward(from: 0),
         );
       });
@@ -120,7 +120,7 @@ class _HaloPainter extends CustomPainter {
       old.breath != breath || old.color != color;
 }
 
-/// The program behind the halo and the glass of a [GlowRing], from
+/// The program behind the halo and the light of a [GlowRing], from
 /// `shaders/ring.frag`. Until it is loaded, or where it cannot be, the ring
 /// has a plain soft halo.
 class RingShader {
@@ -140,8 +140,7 @@ class RingShader {
 /// the top with a glowing head, which is gone once it is there; when
 /// [rippleValue] goes up, ripples run outwards and it lights up. After that
 /// it stands by: an even halo breathes around it, and a light glides along
-/// it. Nothing marks its end, so a full ring is one circle. The ring itself
-/// has depth: lit as a tube lying in the empty part.
+/// it. Nothing marks its end, so a full ring is a plain circle.
 ///
 /// [child] is the finished ring with whatever stands in its middle. The
 /// middle is shown from the first frame, so its figure is never a wrong one.
@@ -199,8 +198,8 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
   late final Animation<double> _moved;
   late double _from;
 
-  final _halo = _RingLight(tube: false);
-  final _tube = _RingLight(tube: true);
+  final _halo = _RingLight(inside: false);
+  final _inner = _RingLight(inside: true);
 
   double get _tip => _from + (widget.percent - _from) * _moved.value;
 
@@ -245,7 +244,7 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
     _move.dispose();
     _ripple.dispose();
     _halo.dispose();
-    _tube.dispose();
+    _inner.dispose();
     super.dispose();
   }
 
@@ -295,7 +294,7 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
                       breath,
                       _move,
                       () => _tip,
-                      _tube,
+                      _inner,
                     ),
                   ),
                 ),
@@ -317,7 +316,7 @@ Offset _onRing(Offset centre, double radius, double turns) {
 
 /// How bright the ring stands by, 0 to 1: never dark between two breaths.
 double _standBy(double breath) =>
-    0.5 + 0.5 * math.pow(math.sin(breath * math.pi), 2);
+    0.58 + 0.42 * math.pow(math.sin(breath * math.pi), 2);
 
 /// How bright it is altogether: as it stands by, fully right after it was
 /// drawn, and while something was just logged.
@@ -329,13 +328,12 @@ double _light(double t, double breath, double ripple) {
   );
 }
 
-/// One of the two layers `shaders/ring.frag` draws: the halo behind the ring,
-/// or the ring as a tube in its groove.
+/// One of the two layers `shaders/ring.frag` draws.
 class _RingLight {
-  final bool tube;
+  final bool inside;
   ui.FragmentShader? _shader;
 
-  _RingLight({required this.tube});
+  _RingLight({required this.inside});
 
   /// False where there is no such program.
   bool paint(
@@ -348,7 +346,7 @@ class _RingLight {
   }) {
     final program = RingShader.program.value;
     if (program == null) return false;
-    if (glow < 0.01 && !tube) return true;
+    if (glow < 0.01) return true;
     final shader = _shader ??= program.fragmentShader();
     var i = 0;
     for (final value in [
@@ -365,7 +363,7 @@ class _RingLight {
       // glow and sinks back into it, so nothing stops or jumps at a rest.
       breath,
       math.pow(math.sin(breath * math.pi), 2).toDouble(),
-      tube ? 1.0 : 0.0,
+      inside ? 1.0 : 0.0,
     ]) {
       shader.setFloat(i++, value);
     }
@@ -373,7 +371,7 @@ class _RingLight {
       Rect.fromCircle(
         center: centre,
         radius:
-            ring.radius + ring.strokeWidth * (tube ? 0.5 : 2.1) + (tube ? 1 : 0),
+            ring.radius + ring.strokeWidth * (inside ? 0.5 : 2.1) + (inside ? 1 : 0),
       ),
       Paint()..shader = shader,
     );
@@ -507,7 +505,7 @@ class _GlowPainter extends CustomPainter {
 
   /// Where the ring ends right now.
   final double Function() tip;
-  final _RingLight tube;
+  final _RingLight light;
 
   _GlowPainter(
     this.ring,
@@ -516,7 +514,7 @@ class _GlowPainter extends CustomPainter {
     this.breath,
     Listenable move,
     this.tip,
-    this.tube,
+    this.light,
   ) : super(
         repaint: Listenable.merge([
           t,
@@ -533,15 +531,17 @@ class _GlowPainter extends CustomPainter {
     final drawn = _drawn(t.value);
     _paintRipples(canvas, centre);
     final settled = _part(t.value, 0.6, 1);
-    final turns = drawn < 1 ? ring.percent * drawn : tip();
-    final lit = tube.paint(
-      canvas,
-      centre,
-      ring,
-      turns: turns,
-      glow: _light(t.value, breath.value, ripple.value),
-      breath: breath.value,
-    );
+    var lit = false;
+    if (ring.percent > 0) {
+      lit = light.paint(
+        canvas,
+        centre,
+        ring,
+        turns: tip(),
+        glow: _light(t.value, breath.value, ripple.value),
+        breath: breath.value,
+      );
+    }
     // The shader has a light of its own; two would look like pieces.
     if (settled > 0 && (ring.percent <= 0 || !lit)) {
       _paintGlide(canvas, centre, settled);
@@ -549,6 +549,7 @@ class _GlowPainter extends CustomPainter {
     if (ring.percent <= 0 || t.value <= 0) return;
 
     final width = ring.strokeWidth;
+    final turns = drawn < 1 ? ring.percent * drawn : tip();
     final head = _onRing(centre, ring.radius, turns);
     if (drawn < 1) {
       _paintTrail(canvas, centre, turns, Colors.white, 0.65);
