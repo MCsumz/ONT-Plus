@@ -140,7 +140,8 @@ class RingShader {
 /// the top with a glowing head, which is gone once it is there; when
 /// [rippleValue] goes up, ripples run outwards and it lights up. After that
 /// it stands by: an even halo breathes around it, and a light glides along
-/// it. Nothing marks its end, so a full ring is a plain circle.
+/// it. Nothing marks its end, so a full ring is one circle. The ring itself
+/// has depth: lit as a tube lying in the empty part.
 ///
 /// [child] is the finished ring with whatever stands in its middle. The
 /// middle is shown from the first frame, so its figure is never a wrong one.
@@ -328,7 +329,8 @@ double _light(double t, double breath, double ripple) {
   );
 }
 
-/// One of the two layers `shaders/ring.frag` draws.
+/// One of the two layers `shaders/ring.frag` draws: the halo behind the ring,
+/// or the ring as a tube in its groove.
 class _RingLight {
   final bool tube;
   ui.FragmentShader? _shader;
@@ -346,7 +348,7 @@ class _RingLight {
   }) {
     final program = RingShader.program.value;
     if (program == null) return false;
-    if (glow < 0.01) return true;
+    if (glow < 0.01 && !tube) return true;
     final shader = _shader ??= program.fragmentShader();
     var i = 0;
     for (final value in [
@@ -531,17 +533,15 @@ class _GlowPainter extends CustomPainter {
     final drawn = _drawn(t.value);
     _paintRipples(canvas, centre);
     final settled = _part(t.value, 0.6, 1);
-    var lit = false;
-    if (ring.percent > 0) {
-      lit = tube.paint(
-        canvas,
-        centre,
-        ring,
-        turns: tip(),
-        glow: _light(t.value, breath.value, ripple.value),
-        breath: breath.value,
-      );
-    }
+    final turns = drawn < 1 ? ring.percent * drawn : tip();
+    final lit = tube.paint(
+      canvas,
+      centre,
+      ring,
+      turns: turns,
+      glow: _light(t.value, breath.value, ripple.value),
+      breath: breath.value,
+    );
     // The shader has a light of its own; two would look like pieces.
     if (settled > 0 && (ring.percent <= 0 || !lit)) {
       _paintGlide(canvas, centre, settled);
@@ -549,7 +549,6 @@ class _GlowPainter extends CustomPainter {
     if (ring.percent <= 0 || t.value <= 0) return;
 
     final width = ring.strokeWidth;
-    final turns = drawn < 1 ? ring.percent * drawn : tip();
     final head = _onRing(centre, ring.radius, turns);
     if (drawn < 1) {
       _paintTrail(canvas, centre, turns, Colors.white, 0.65);
@@ -617,6 +616,9 @@ class _GlowPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = ring.strokeWidth * 0.55
+        ..maskFilter = soft
+            ? MaskFilter.blur(BlurStyle.normal, ring.strokeWidth * 0.12)
+            : null
         ..shader = SweepGradient(
           endAngle: length,
           colors: [

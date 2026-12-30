@@ -248,6 +248,40 @@ void main() {
     expect(turns, lessThanOrEqualTo(1));
   });
 
+  testWidgets('has depth: lit from the top left', (tester) async {
+    await tester.runAsync(RingShader.load);
+    addTearDown(() => RingShader.program.value = null);
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: RepaintBoundary(
+            key: key,
+            child: const GlowRing(
+              percent: 1,
+              color: Colors.green,
+              track: Colors.grey,
+              radius: 82,
+              strokeWidth: 16,
+              rippleValue: 0,
+              child: SizedBox.square(dimension: 240),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final boundary =
+        key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final pixels = (await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      return image.toByteData();
+    }))!;
+    // The outer side of the tube, as far from the middle both times.
+    int green(int x, int y) => pixels.getUint8((y * 240 + x) * 4 + 1);
+    expect(green(59, 59), greaterThan(green(180, 180) + 40));
+  });
+
   testWidgets('stays still with animations off, even standing by',
       (tester) async {
     await tester.pumpWidget(_ring(still: true));
