@@ -2,6 +2,7 @@ import 'package:animated_flip_counter/animated_flip_counter.dart';
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/presentation/widgets/glow.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
+import 'package:opennutritracker/core/presentation/widgets/energy.dart';
 import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
@@ -11,6 +12,14 @@ import 'package:opennutritracker/features/settings/presentation/widgets/kcal_goa
 import 'package:percent_indicator/circular_percent_indicator.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 import 'package:provider/provider.dart';
+
+/// What the ring shows.
+typedef _Figures = ({
+  double daily,
+  double left,
+  double supplied,
+  DateTime? day,
+});
 
 class DashboardWidget extends StatefulWidget {
   final double totalKcalDaily;
@@ -64,34 +73,45 @@ class _DashboardWidgetState extends State<DashboardWidget> {
   }) {
     final usesKilojoules = context.watch<EnergyUnitProvider>().usesKilojoules;
     double kcalValue = 0;
-    double gaugeValue = 0;
     String kcalLabelText = usesKilojoules
         ? '${S.of(context).kjLabel} ${S.of(context).energyLeftLabel}'
         : S.of(context).kcalLeftLabel;
 
     if (left > daily) {
       kcalValue = daily;
-      gaugeValue = 0;
     } else if (left < 0) {
       kcalValue = left.abs();
-      gaugeValue = 1;
       kcalLabelText = usesKilojoules
           ? '${S.of(context).kjLabel} ${S.of(context).energyTooMuchLabel}'
           : S.of(context).kcalTooMuchLabel;
     } else {
       kcalValue = left;
-      gaugeValue = daily > 0 ? (daily - left) / daily : 0;
     }
     return (
-      filled: GlowRing.closed(
-        gaugeValue.clamp(0.0, 1.0),
-        radius: _ringRadius,
-        strokeWidth: _ringWidth,
-      ),
+      filled: _filled(daily: daily, left: left),
       figure: (usesKilojoules ? UnitCalc.kcalToKj(kcalValue) : kcalValue)
           .round(),
       label: kcalLabelText,
     );
+  }
+
+  static double _filled({required double daily, required double left}) =>
+      GlowRing.closed(
+        daily > 0 ? ((daily - left) / daily).clamp(0.0, 1.0) : 0,
+        radius: _ringRadius,
+        strokeWidth: _ringWidth,
+      );
+
+  final _suppliedIcon = GlobalKey();
+
+  /// How often the goal was reached, and on which days: each only once.
+  int _reached = 0;
+  final _reachedOn = <DateTime?>{};
+
+  void _onArrived(_Figures from, _Figures to) {
+    if (to.left < 0 || _filled(daily: to.daily, left: to.left) < 1) return;
+    if (_filled(daily: from.daily, left: from.left) >= 1) return;
+    if (_reachedOn.add(to.day)) setState(() => _reached++);
   }
 
   static const _ringRadius = 82.0;
@@ -120,7 +140,14 @@ class _DashboardWidgetState extends State<DashboardWidget> {
       padding: const EdgeInsets.fromLTRB(Dimens.spacing16, Dimens.spacing8, Dimens.spacing16, Dimens.spacing4),
       child: Column(
         children: [
-          AppCard(
+          GoalWave(
+            count: _reached,
+            color: Theme.of(context).colorScheme.primary,
+            borderRadius: Dimens.radiusL,
+            ringUp: Dimens.spacing24 + _ringRadius + _ringWidth / 2,
+            radius: _ringRadius,
+            strokeWidth: _ringWidth,
+            child: AppCard(
             padding: const EdgeInsets.fromLTRB(Dimens.spacing24, Dimens.spacing20, Dimens.spacing24, Dimens.spacing24),
             child: Column(
               children: [
@@ -132,6 +159,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                     // width at the row end and pull "burned" off the edge.
                     Expanded(
                       child: _MiniStat(
+                        iconKey: _suppliedIcon,
                         icon: Icons.arrow_downward_rounded,
                         value: '${displaySupplied.round()}',
                         label: S.of(context).suppliedLabel,
@@ -172,7 +200,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                       // Logging happens on another page, or further down
                       // this one: the ring waits until it is in view again
                       // to show what that changed.
-                      child: HoldUntilSeen(
+                      child: HoldUntilSeen<_Figures>(
                         value: (
                           daily: widget.totalKcalDaily,
                           left: widget.totalKcalLeft,
@@ -181,6 +209,15 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                               ? null
                               : DateUtils.dateOnly(widget.day!),
                         ),
+                        builder: (context, seen) => EnergyFlow<_Figures>(
+                        value: seen,
+                        flows: (from, to) =>
+                            to.day == from.day && to.supplied > from.supplied,
+                        source: _suppliedIcon,
+                        from: palette.supplied,
+                        to: Theme.of(context).colorScheme.primary,
+                        radius: _ringRadius,
+                        onArrived: _onArrived,
                         builder: (context, shown) {
                           final gauge = _gauge(
                             context,
@@ -225,6 +262,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                       ),
                       );
                         },
+                        ),
                       ),
                     ),
                   ),
@@ -232,8 +270,10 @@ class _DashboardWidgetState extends State<DashboardWidget> {
               ],
             ),
           ),
+          ),
           const SizedBox(height: Dimens.spacing12),
-          Row(
+          Breathing(
+            builder: (context, breath) => Row(
             children: [
               Expanded(
                 child: _MacroTile(
@@ -242,6 +282,8 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                   goal: widget.totalCarbsGoal,
                   color: palette.carbs,
                   palette: palette,
+                  breath: breath,
+                  order: 0,
                 ),
               ),
               const SizedBox(width: Dimens.spacing12),
@@ -252,6 +294,8 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                   goal: widget.totalFatsGoal,
                   color: palette.fat,
                   palette: palette,
+                  breath: breath,
+                  order: 1,
                 ),
               ),
               const SizedBox(width: Dimens.spacing12),
@@ -262,9 +306,12 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                   goal: widget.totalProteinsGoal,
                   color: palette.protein,
                   palette: palette,
+                  breath: breath,
+                  order: 2,
                 ),
               ),
             ],
+            ),
           ),
         ],
       ),
@@ -273,6 +320,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
 }
 
 class _MiniStat extends StatelessWidget {
+  final Key? iconKey;
   final IconData icon;
   final String value;
   final String label;
@@ -280,6 +328,7 @@ class _MiniStat extends StatelessWidget {
   final bool trailing;
 
   const _MiniStat({
+    this.iconKey,
     required this.icon,
     required this.value,
     required this.label,
@@ -294,6 +343,7 @@ class _MiniStat extends StatelessWidget {
       crossAxisAlignment: trailing ? CrossAxisAlignment.end : CrossAxisAlignment.start,
       children: [
         Container(
+          key: iconKey,
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(color: color.withValues(alpha: 0.2), shape: BoxShape.circle),
           child: Icon(icon, color: color, size: 20),
@@ -315,16 +365,27 @@ class _MacroTile extends StatelessWidget {
   final Color color;
   final AppPalette palette;
 
+  /// The light passes through the tiles one after the other, by [order].
+  final Animation<double> breath;
+  final int order;
+
   const _MacroTile({
     required this.label,
     required this.intake,
     required this.goal,
     required this.color,
     required this.palette,
+    required this.breath,
+    required this.order,
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => HoldUntilSeen(
+        value: (intake: intake, goal: goal),
+        builder: (context, shown) => _tile(context, shown.intake, shown.goal),
+      );
+
+  Widget _tile(BuildContext context, double intake, double goal) {
     final textTheme = Theme.of(context).textTheme;
     final pct = (goal <= 0) ? 0.0 : (intake / goal).clamp(0.0, 1.0);
     return AppCard(
@@ -341,14 +402,13 @@ class _MacroTile extends StatelessWidget {
             ],
           ),
           const SizedBox(height: Dimens.spacing12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: SmoothProgressBar(
-              value: pct,
-              minHeight: 8,
-              backgroundColor: palette.surfaceMuted,
-              valueColor: AlwaysStoppedAnimation(color),
-            ),
+          LivingBar(
+            value: pct,
+            color: color,
+            track: palette.surfaceMuted,
+            breath: breath,
+            from: 0.08 + 0.2 * order,
+            to: 0.5 + 0.2 * order,
           ),
           const SizedBox(height: Dimens.spacing12),
           Text(

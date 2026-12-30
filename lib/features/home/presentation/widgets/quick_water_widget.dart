@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/presentation/widgets/energy.dart';
 import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
@@ -46,14 +47,22 @@ class QuickWaterWidget extends StatelessWidget {
           borderRadius: Dimens.borderRadiusM,
           onTap: () => _showDialog(context),
           child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: Dimens.spacing12,
-              vertical: Dimens.spacing8,
-            ),
             decoration: BoxDecoration(
               color: palette.surface,
               borderRadius: Dimens.borderRadiusM,
               border: Border.all(color: palette.border, width: Dimens.hairline),
+            ),
+            // Fills up over the day like a glass.
+            child: LiquidLevel(
+            level: waterGoalMl > 0
+                ? (waterMlToday / waterGoalMl).clamp(0.0, 1.0)
+                : 0,
+            color: palette.supplied,
+            borderRadius: Dimens.borderRadiusM,
+            child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: Dimens.spacing12,
+              vertical: Dimens.spacing8,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -81,6 +90,8 @@ class QuickWaterWidget extends StatelessWidget {
                   child: Icon(Icons.add_rounded, size: 18, color: accent),
                 ),
               ],
+            ),
+            ),
             ),
           ),
         ),

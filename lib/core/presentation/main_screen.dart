@@ -6,6 +6,7 @@ import 'package:opennutritracker/core/utils/frame_watch.dart';
 import 'package:opennutritracker/core/utils/phone_setting.dart';
 import 'package:opennutritracker/core/utils/haptics.dart';
 import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
+import 'package:opennutritracker/core/presentation/widgets/drop_menu.dart';
 import 'package:opennutritracker/core/presentation/widgets/add_item_bottom_sheet.dart';
 import 'package:opennutritracker/core/presentation/widgets/demo_mode_banner.dart';
 import 'package:opennutritracker/core/utils/health_rationale_service.dart';
@@ -245,6 +246,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
           button: Semantics(
             identifier: 'fab-add-item',
             child: SizedBox.square(
+              key: _addButton,
               dimension: 52,
               child: FloatingActionButton(
                 onPressed: () => _onFabPressed(context),
@@ -303,14 +305,15 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     });
   }
 
+  final _addButton = GlobalKey();
+
   Future<void> _onFabPressed(BuildContext context) async {
     final config = await locator<GetConfigUsecase>().getConfig();
-    if (!context.mounted) return;
-    showModalBottomSheet(
+    final button = _addButton.currentContext?.findRenderObject();
+    if (!context.mounted || button is! RenderBox) return;
+    showDropMenu<void>(
       context: context,
-      isScrollControlled: true,
-      // A tall sheet (large font) stops below the status bar.
-      useSafeArea: true,
+      button: button.localToGlobal(Offset.zero) & button.size,
       builder: (BuildContext context) {
         return AddItemBottomSheet(
           // From Home, the day it shows: a browsed day, past or planned.

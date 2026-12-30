@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:opennutritracker/core/domain/entity/kcal_goal_breakdown_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_kcal_goal_breakdown_usecase.dart';
+import 'package:opennutritracker/core/presentation/widgets/energy.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/utils/energy_unit_provider.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
@@ -98,6 +99,37 @@ void main() {
     expect(shown(), greaterThanOrEqualTo(before));
     await tester.pumpAndSettle();
     expect(shown(), greaterThan(before));
+  });
+
+  testWidgets('reaching the goal is celebrated once a day, passing it is not',
+      (tester) async {
+    Future<int> eat(double supplied, {int day = 1}) async {
+      await tester.pumpWidget(_wrap(DashboardWidget(
+        day: DateTime(2026, 1, day),
+        totalKcalSupplied: supplied,
+        totalKcalBurned: 0,
+        totalKcalDaily: 2000,
+        totalKcalLeft: 2000 - supplied,
+        totalCarbsIntake: 100,
+        totalFatsIntake: 30,
+        totalProteinsIntake: 60,
+        totalCarbsGoal: 375,
+        totalFatsGoal: 69,
+        totalProteinsGoal: 93,
+      )));
+      await tester.pumpAndSettle();
+      return tester.widget<GoalWave>(find.byType(GoalWave)).count;
+    }
+
+    expect(await eat(1000), 0);
+    expect(await eat(1990), 1);
+    // Removed and logged again.
+    expect(await eat(1000), 1);
+    expect(await eat(1990), 1);
+    // Another day that is full already, then one that is passed at once.
+    expect(await eat(1995, day: 2), 1);
+    expect(await eat(500, day: 3), 1);
+    expect(await eat(2600, day: 3), 1);
   });
 
   testWidgets(
