@@ -73,8 +73,11 @@ class _FakeIntakeRepository extends Fake implements IntakeRepository {
 
 class _FakeHomeBloc extends Fake implements HomeBloc {
   @override
-  Future<void> deleteIntakeItem(IntakeEntity intakeEntity) =>
-      withTrackedDayLock(() async => _dropLog.add('delete'));
+  Future<DateTime?> deleteIntakeItem(IntakeEntity intakeEntity) =>
+      withTrackedDayLock(() async {
+        _dropLog.add('delete');
+        return null;
+      });
 
   @override
   void add(HomeEvent event) {}

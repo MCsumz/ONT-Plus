@@ -68,6 +68,9 @@ class DayInfoWidget extends StatefulWidget {
   // open (the Diary follows "today" across a day boundary, #1360), and the
   // row to debit is the entry's day, not the one shown afterwards.
   final Function(IntakeEntity intake, DateTime day) onDeleteIntake;
+
+  /// For one swiped away, which can be undone; [onDeleteIntake] if null.
+  final Function(IntakeEntity intake, DateTime day)? onSwipeDeleteIntake;
   final Function(UserActivityEntity userActivityEntity, DateTime day)
       onDeleteActivity;
   final Function(
@@ -103,6 +106,7 @@ class DayInfoWidget extends StatefulWidget {
     this.showActivityTracking = true,
     this.diarySortPreferences,
     required this.onDeleteIntake,
+    this.onSwipeDeleteIntake,
     required this.onDeleteActivity,
     required this.onCopyIntake,
     required this.onCopyActivity,
@@ -347,6 +351,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                 intakeList: _sortByMeal[IntakeTypeEntity.breakfast]!
                     .apply(widget.breakfastIntake),
                 onDeleteIntakeCallback: _deleteIntakeOnShownDay,
+                onSwipeDeleteCallback: _swipeDeleteIntakeOnShownDay,
                 onItemTappedCallback: widget.onEditIntake,
                 onEditQuickAddCallback: widget.onEditQuickAdd,
                 onCopyIntakeCallback:
@@ -373,6 +378,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                 intakeList: _sortByMeal[IntakeTypeEntity.lunch]!
                     .apply(widget.lunchIntake),
                 onDeleteIntakeCallback: _deleteIntakeOnShownDay,
+                onSwipeDeleteCallback: _swipeDeleteIntakeOnShownDay,
                 onItemTappedCallback: widget.onEditIntake,
                 onEditQuickAddCallback: widget.onEditQuickAdd,
                 usesImperialUnits: widget.usesImperialUnits,
@@ -399,6 +405,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                 intakeList: _sortByMeal[IntakeTypeEntity.dinner]!
                     .apply(widget.dinnerIntake),
                 onDeleteIntakeCallback: _deleteIntakeOnShownDay,
+                onSwipeDeleteCallback: _swipeDeleteIntakeOnShownDay,
                 onItemTappedCallback: widget.onEditIntake,
                 onEditQuickAddCallback: widget.onEditQuickAdd,
                 onCopyIntakeCallback:
@@ -424,6 +431,7 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
                 intakeList: _sortByMeal[IntakeTypeEntity.snack]!
                     .apply(widget.snackIntake),
                 onDeleteIntakeCallback: _deleteIntakeOnShownDay,
+                onSwipeDeleteCallback: _swipeDeleteIntakeOnShownDay,
                 onItemTappedCallback: widget.onEditIntake,
                 onEditQuickAddCallback: widget.onEditQuickAdd,
                 usesImperialUnits: widget.usesImperialUnits,
@@ -530,6 +538,13 @@ class _DayInfoWidgetState extends State<DayInfoWidget> {
   Future<void> Function(UserActivityEntity) get _deleteActivityOnShownDay {
     final day = widget.selectedDay;
     return (activity) async => widget.onDeleteActivity(activity, day);
+  }
+
+  /// The same for a swiped-away food.
+  void Function(IntakeEntity) get _swipeDeleteIntakeOnShownDay {
+    final day = widget.selectedDay;
+    final onDelete = widget.onSwipeDeleteIntake ?? widget.onDeleteIntake;
+    return (intake) => onDelete(intake, day);
   }
 
   /// A section's "delete all" deletes on the day it was listed under, so

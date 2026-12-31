@@ -24,6 +24,10 @@ class IntakeRepository {
     await _intakeDataSource.deleteIntakeFromId(intakeEntity.id);
   }
 
+  /// See [IntakeDataSource.rememberIntake].
+  Future<void> Function() rememberIntake(IntakeEntity intakeEntity) =>
+      _intakeDataSource.rememberIntake(intakeEntity.id);
+
   Future<IntakeEntity?> updateIntake(
     String intakeId,
     Map<String, dynamic> fields,

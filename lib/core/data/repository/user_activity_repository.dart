@@ -38,6 +38,10 @@ class UserActivityRepository {
     await _userActivityDataSource.deleteIntakeFromId(userActivityEntity.id);
   }
 
+  /// See [UserActivityDataSource.rememberUserActivity].
+  Future<void> Function() rememberUserActivity(UserActivityEntity activity) =>
+      _userActivityDataSource.rememberUserActivity(activity.id);
+
   Future<List<UserActivityDBO>> getAllUserActivityDBO() async {
     return await _userActivityDataSource.getAllUserActivities();
   }

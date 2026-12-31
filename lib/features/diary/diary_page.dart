@@ -12,6 +12,8 @@ import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/met_calc.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
 import 'package:opennutritracker/features/activity_detail/presentation/bloc/activity_detail_bloc.dart';
+import 'package:opennutritracker/core/domain/usecase/undo_delete_usecase.dart';
+import 'package:opennutritracker/core/presentation/widgets/item_deleted.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/add_meal/presentation/add_meal_type.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
@@ -184,6 +186,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
                 dinnerIntake: state.dinnerIntakeList,
                 snackIntake: state.snackIntakeList,
                 onDeleteIntake: _onDeleteIntakeItem,
+                onSwipeDeleteIntake: _onSwipeDeleteIntakeItem,
                 onDeleteActivity: _onDeleteActivityItem,
                 onCopyIntake: _onCopyIntakeItem,
                 onCopyActivity: _onCopyActivityItem,
@@ -243,10 +246,29 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     }
   }
 
-  void _onDeleteActivityItem(
+  Future<void> _onSwipeDeleteIntakeItem(
+    IntakeEntity intakeEntity,
+    DateTime day,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final s = S.of(context);
+    final undo = locator<UndoDeleteUsecase>().rememberIntake(intakeEntity);
+    // The entry's day, as in _onDeleteIntakeItem.
+    await _calendarDayBloc.deleteIntakeItem(context, intakeEntity, day);
+    _diaryBloc.add(const LoadDiaryYearEvent());
+    _calendarDayBloc.add(LoadCalendarDayEvent(_selectedDate));
+    _diaryBloc.updateHomePage();
+    showItemDeleted(messenger, s, undo: undo, day: day);
+  }
+
+  Future<void> _onDeleteActivityItem(
     UserActivityEntity userActivityEntity,
     DateTime day,
   ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final s = S.of(context);
+    final undo =
+        locator<UndoDeleteUsecase>().rememberActivity(userActivityEntity);
     // The entry's day, for the same reasons as _onDeleteIntakeItem: the
     // fallback lowered today's goal for a past day's activity (#1317).
     await _calendarDayBloc.deleteUserActivityItem(
@@ -257,11 +279,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
     _diaryBloc.add(const LoadDiaryYearEvent());
     _calendarDayBloc.add(LoadCalendarDayEvent(_selectedDate));
     _diaryBloc.updateHomePage();
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(S.of(context).itemDeletedSnackbar)),
-      );
-    }
+    showItemDeleted(messenger, s, undo: undo, day: day);
   }
 
   void _onCopyIntakeItem(

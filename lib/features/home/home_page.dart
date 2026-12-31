@@ -21,6 +21,8 @@ import 'package:opennutritracker/core/presentation/widgets/edit_activity_dialog.
 import 'package:opennutritracker/core/presentation/widgets/delete_dialog.dart';
 import 'package:opennutritracker/core/presentation/widgets/disclaimer_dialog.dart';
 import 'package:opennutritracker/core/domain/usecase/import_workouts_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/undo_delete_usecase.dart';
+import 'package:opennutritracker/core/presentation/widgets/item_deleted.dart';
 import 'package:opennutritracker/core/utils/background_time.dart';
 import 'package:opennutritracker/core/utils/hive_db_provider.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
@@ -529,8 +531,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 title: S.of(context).activityLabel,
                 userActivityList: userActivities,
                 onItemTappedCallback: onActivityItemTapped,
-                onSwipeDeleteCallback: (activity) =>
-                    _homeBloc.deleteUserActivityItem(activity),
+                onSwipeDeleteCallback: _onSwipeDeleteActivity,
               ),
             ),
             // #150 follow-up: a 0% share (e.g. OMAD sets snack to 0) hides an
@@ -552,6 +553,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 addMealType: AddMealType.breakfastType,
                 intakeList: breakfastIntakeList,
                 onDeleteIntakeCallback: onDeleteIntake,
+                onSwipeDeleteCallback: _onSwipeDeleteIntake,
                 onItemTappedCallback: onIntakeItemTapped,
                 onEditQuickAddCallback: onQuickAddEdit,
                 usesImperialUnits: usesImperialUnits,
@@ -574,6 +576,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 addMealType: AddMealType.lunchType,
                 intakeList: lunchIntakeList,
                 onDeleteIntakeCallback: onDeleteIntake,
+                onSwipeDeleteCallback: _onSwipeDeleteIntake,
                 onItemTappedCallback: onIntakeItemTapped,
                 onEditQuickAddCallback: onQuickAddEdit,
                 usesImperialUnits: usesImperialUnits,
@@ -596,6 +599,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 listIcon: IntakeTypeEntity.dinner.getIconData(),
                 intakeList: dinnerIntakeList,
                 onDeleteIntakeCallback: onDeleteIntake,
+                onSwipeDeleteCallback: _onSwipeDeleteIntake,
                 onItemTappedCallback: onIntakeItemTapped,
                 onEditQuickAddCallback: onQuickAddEdit,
                 usesImperialUnits: usesImperialUnits,
@@ -618,6 +622,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 addMealType: AddMealType.snackType,
                 intakeList: snackIntakeList,
                 onDeleteIntakeCallback: onDeleteIntake,
+                onSwipeDeleteCallback: _onSwipeDeleteIntake,
                 onItemTappedCallback: onIntakeItemTapped,
                 onEditQuickAddCallback: onQuickAddEdit,
                 usesImperialUnits: usesImperialUnits,
@@ -719,6 +724,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   ) async {
     await _homeBloc.deleteIntakeItem(intake);
     _homeBloc.add(const LoadItemsEvent());
+  }
+
+  Future<void> _onSwipeDeleteIntake(IntakeEntity intake) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final s = S.of(context);
+    final undo = locator<UndoDeleteUsecase>().rememberIntake(intake);
+    final day = await _homeBloc.deleteIntakeItem(intake);
+    _homeBloc.add(const LoadItemsEvent());
+    if (day != null) showItemDeleted(messenger, s, undo: undo, day: day);
+  }
+
+  Future<void> _onSwipeDeleteActivity(UserActivityEntity activity) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final s = S.of(context);
+    final undo = locator<UndoDeleteUsecase>().rememberActivity(activity);
+    final day = await _homeBloc.deleteUserActivityItem(activity);
+    if (day != null) showItemDeleted(messenger, s, undo: undo, day: day);
   }
 
   bool _disclaimerShown = false;

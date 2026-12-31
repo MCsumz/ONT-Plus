@@ -14,7 +14,6 @@ import 'package:opennutritracker/core/domain/usecase/move_intake_usecase.dart';
 import 'package:opennutritracker/core/presentation/widgets/copy_dialog.dart';
 import 'package:opennutritracker/core/presentation/widgets/copy_to_profile_sheet.dart';
 import 'package:opennutritracker/core/presentation/widgets/delete_all_dialog.dart';
-import 'package:opennutritracker/core/presentation/widgets/delete_dialog.dart';
 import 'package:opennutritracker/core/presentation/widgets/drag_auto_scroller.dart';
 import 'package:opennutritracker/core/presentation/widgets/entry_drag.dart';
 import 'package:opennutritracker/core/presentation/widgets/intake_card.dart';
@@ -48,6 +47,9 @@ class IntakeVerticalList extends StatefulWidget {
   final bool showMealMacros;
   final Function(IntakeEntity intake, TrackedDayEntity? trackedDayEntity)
   onDeleteIntakeCallback;
+
+  /// For one swiped away; [onDeleteIntakeCallback] if null.
+  final void Function(IntakeEntity intake)? onSwipeDeleteCallback;
   final Function(BuildContext, IntakeEntity)? onItemLongPressedCallback;
   final Function(bool)? onItemDragCallback;
   final Function(BuildContext, IntakeEntity, bool)? onItemTappedCallback;
@@ -89,6 +91,7 @@ class IntakeVerticalList extends StatefulWidget {
     required this.usesImperialUnits,
     this.showMealMacros = true,
     required this.onDeleteIntakeCallback,
+    this.onSwipeDeleteCallback,
     this.onItemLongPressedCallback,
     this.onItemDragCallback,
     this.onItemTappedCallback,
@@ -127,6 +130,10 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
 
   /// Each row, to know how high it is.
   final _rowKeys = <String, GlobalKey>{};
+
+  /// Swiped away and still closing. They keep their key: with a new one the
+  /// card would be back in its place for the rest of the way.
+  final _swiped = <String>{};
 
   /// The order entries were just put in, shown until the reload brings it;
   /// [_arrived] among them when it came from another section.
@@ -170,7 +177,8 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
       }
     }
     _rowKeys.removeWhere(
-      (id, _) => !ids.contains(id) && id != _arrived?.id,
+      (id, _) =>
+          !ids.contains(id) && id != _arrived?.id && !_swiped.contains(id),
     );
   }
 
@@ -613,7 +621,7 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
     );
   }
 
-  /// Swiping a row left asks to delete it; the row only goes once confirmed.
+  /// Swiping a row left deletes it.
   Widget _buildSwipeToDelete(
     BuildContext context,
     AppPalette palette,
@@ -653,21 +661,18 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
         ),
       ),
       confirmDismiss: (_) async {
-        // The section as it was when the swipe began: the Diary can move on
-        // to another day while the dialog is open (#1360), rebuilding this
-        // list for that day — or dropping this row — before it is answered.
-        final onDeleteIntake = widget.onDeleteIntakeCallback;
-        final trackedDay = widget.trackedDayEntity;
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (context) => const DeleteDialog(),
-        );
-        if (confirmed != true) return false;
         Haptics.removed();
-        onDeleteIntake(intakeEntity, trackedDay);
+        _swiped.add(intakeEntity.id);
+        final onSwipeDelete = widget.onSwipeDeleteCallback;
+        if (onSwipeDelete != null) {
+          onSwipeDelete(intakeEntity);
+        } else {
+          widget.onDeleteIntakeCallback(intakeEntity, widget.trackedDayEntity);
+        }
         // Slides out right away: the list itself only drops the entry once
         // the delete is stored and the page reloads.
         await _rowsKey.currentState?.leave(intakeEntity.id);
+        _swiped.remove(intakeEntity.id);
         return true;
       },
       child: child,

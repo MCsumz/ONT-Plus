@@ -2,7 +2,6 @@ import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/presentation/widgets/animated_rows.dart';
 import 'package:opennutritracker/core/utils/haptics.dart';
-import 'package:opennutritracker/core/presentation/widgets/delete_dialog.dart';
 import 'package:opennutritracker/core/domain/entity/user_activity_entity.dart';
 import 'package:opennutritracker/core/presentation/widgets/activity_card.dart';
 import 'package:opennutritracker/core/presentation/widgets/placeholder_card.dart';
@@ -46,8 +45,7 @@ class ActivityVerticalList extends StatefulWidget {
 class _ActivityVerticalListState extends State<ActivityVerticalList> {
   final _rowsKey = GlobalKey<AnimatedRowsState<UserActivityEntity>>();
 
-  /// Swiping an activity left asks to delete it, as for foods; the row
-  /// only goes once confirmed.
+  /// Swiping an activity left deletes it, as for foods.
   Widget _swipeToDelete(UserActivityEntity activity, Widget child) {
     final onDelete = widget.onSwipeDeleteCallback;
     if (onDelete == null) return child;
@@ -84,13 +82,6 @@ class _ActivityVerticalListState extends State<ActivityVerticalList> {
         ),
       ),
       confirmDismiss: (_) async {
-        // The callback as it was when the swipe began: the Diary can move
-        // on to another day while the dialog is open (#1360).
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (context) => const DeleteDialog(),
-        );
-        if (confirmed != true) return false;
         Haptics.removed();
         await onDelete(activity);
         await _rowsKey.currentState?.leave(activity.id);

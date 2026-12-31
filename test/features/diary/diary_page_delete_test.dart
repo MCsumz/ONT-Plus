@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -34,12 +35,14 @@ import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_tracked_day_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_activity_usecase.dart';
+import 'package:opennutritracker/core/domain/usecase/undo_delete_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/update_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/update_user_activity_usecase.dart';
 import 'package:opennutritracker/core/presentation/widgets/activity_card.dart';
 import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/core/utils/energy_unit_provider.dart';
 import 'package:opennutritracker/core/utils/extensions.dart';
+import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/features/activity_detail/presentation/bloc/activity_detail_bloc.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
@@ -65,7 +68,7 @@ import '../../helpers/test_l10n.dart';
 /// the selected day had no tracked-day row, so deleting a past day's food
 /// debited today's row and deleting its activity lowered today's goal.
 /// These drive the delete through the page itself — swipe back a day,
-/// long-press the entry, confirm — and check which row changed.
+/// swipe the entry away — and check which row changed.
 class _FakeMealDetailBloc extends Fake implements MealDetailBloc {}
 
 class _FakeActivityDetailBloc extends Fake implements ActivityDetailBloc {}
@@ -245,6 +248,13 @@ void main() {
           AddConfigUsecase(configRepository),
         ),
       )
+      ..registerSingleton<UndoDeleteUsecase>(
+        UndoDeleteUsecase(
+          intakeRepository,
+          activityRepository,
+          AddTrackedDayUsecase(trackedDayRepository),
+        ),
+      )
       ..registerFactory<MealDetailBloc>(_FakeMealDetailBloc.new)
       ..registerFactory<ActivityDetailBloc>(_FakeActivityDetailBloc.new)
       ..registerSingleton<HomeBloc>(_FakeHomeBloc())
@@ -299,21 +309,22 @@ void main() {
     expect(find.text('Toast'), findsOneWidget);
   }
 
+  Future<void> openYesterdayWithTwo(WidgetTester tester) async {
+    await pumpDiary(tester);
+    await tester.fling(find.byType(DayInfoWidget), const Offset(400, 0), 1500);
+    await settle(tester);
+    expect(find.text('Toast'), findsNWidgets(2));
+  }
+
   Future<void> deleteToast(WidgetTester tester) async {
     await tester.ensureVisible(find.text('Toast'));
-    // Swiping the row left asks to confirm the delete.
     await tester.drag(find.text('Toast'), const Offset(-500, 0));
-    await settle(tester);
-    await tester.tap(find.text(l10nEn.dialogOKLabel));
     await settle(tester);
   }
 
   Future<void> deleteRide(WidgetTester tester) async {
     await tester.ensureVisible(find.byType(ActivityCard));
-    // Swiping the activity left asks to confirm the delete, as for foods.
     await tester.drag(find.byType(ActivityCard), const Offset(-500, 0));
-    await settle(tester);
-    await tester.tap(find.text(l10nEn.dialogOKLabel));
     await settle(tester);
   }
 
@@ -352,7 +363,92 @@ void main() {
     expect(rowOf(yesterday), isNull);
   });
 
-  group('#1360: "today" moving on while a dialog is open', () {
+  group('Undo', () {
+    Future<void> undo(WidgetTester tester) async {
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text(l10nEn.itemDeletedSnackbar), findsOneWidget);
+      await tester.tap(find.text(l10nEn.logWaterClearedUndoLabel));
+      await settle(tester);
+    }
+
+    testWidgets('puts a food back at its place, with what it counted for', (
+      tester,
+    ) async {
+      await setUpDiary(yesterdayHasRow: true);
+      // A second one after it, so that its place shows.
+      final toast = intakeBox.values.single;
+      await intakeBox.add(
+        IntakeDBO.fromJson(
+          jsonDecode(jsonEncode(toast.toJson())) as Map<String, dynamic>,
+        )
+          ..id = 'later'
+          ..amount = 50,
+      );
+      final before = [
+        for (final dbo in intakeBox.values) jsonEncode(dbo.toJson()..remove('id')),
+      ];
+      await openYesterdayWithTwo(tester);
+
+      await tester.drag(find.text('Toast').first, const Offset(-500, 0));
+      await settle(tester);
+      expect(intakeBox.values.map((dbo) => dbo.id), ['later']);
+      expect(rowOf(yesterday)!.caloriesTracked, 0);
+      expect(find.text('Toast'), findsOneWidget);
+
+      await undo(tester);
+      expect([
+        for (final dbo in intakeBox.values) jsonEncode(dbo.toJson()..remove('id')),
+      ], before);
+      expect(intakeBox.values.first.id, isNot('toast'));
+      expect(rowOf(yesterday)!.caloriesTracked, 200);
+      expect(rowOf(yesterday)!.carbsTracked, closeTo(40, 1e-9));
+      expect(rowOf(today)!.caloriesTracked, 500);
+      expect(find.text('Toast'), findsNWidgets(2));
+    });
+
+    testWidgets('puts an activity and its goal back', (tester) async {
+      await setUpDiary(yesterdayHasRow: true);
+      final before = activityBox.values.single.toJson()..remove('id');
+      await openYesterday(tester);
+
+      await deleteRide(tester);
+      expect(rowOf(yesterday)!.calorieGoal, 2000);
+      await undo(tester);
+      expect(
+        jsonEncode(activityBox.values.single.toJson()..remove('id')),
+        jsonEncode(before),
+      );
+      expect(rowOf(yesterday)!.calorieGoal, 2150);
+      expect(find.byType(ActivityCard), findsOneWidget);
+    });
+
+    testWidgets('is offered for a few seconds only, for the last one', (
+      tester,
+    ) async {
+      await setUpDiary(yesterdayHasRow: true);
+      await openYesterday(tester);
+      await deleteToast(tester);
+      await deleteRide(tester);
+      expect(find.text(l10nEn.itemDeletedSnackbar), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 4));
+      await settle(tester);
+      expect(find.text(l10nEn.itemDeletedSnackbar), findsNothing);
+      expect(intakeBox.isEmpty && activityBox.isEmpty, isTrue);
+    });
+
+    testWidgets('does nothing in another profile', (tester) async {
+      await setUpDiary(yesterdayHasRow: true);
+      await openYesterday(tester);
+      await deleteToast(tester);
+      await withProfileSwitchLock(() async {});
+      await undo(tester);
+      expect(intakeBox.isEmpty, isTrue);
+      expect(rowOf(yesterday)!.caloriesTracked, 0);
+    });
+  });
+
+  group('#1360: "today" moving on meanwhile', () {
     late DateTime tomorrow;
 
     /// Opens the Diary on today, which lists the toast and the ride.
@@ -398,11 +494,14 @@ void main() {
       await tester.drag(find.text('Toast'), const Offset(-500, 0));
       await settle(tester);
       await passMidnight(tester);
-      await tester.tap(find.text(l10nEn.dialogOKLabel));
-      await settle(tester);
 
       expect(intakeBox.isEmpty, isTrue);
       expect(rowOf(today)!.caloriesTracked, 300, reason: 'was left at 500');
+      expect(rowOf(tomorrow), isNull);
+
+      await tester.tap(find.text(l10nEn.logWaterClearedUndoLabel));
+      await settle(tester);
+      expect(rowOf(today)!.caloriesTracked, 500);
       expect(rowOf(tomorrow), isNull);
     });
 
@@ -415,11 +514,14 @@ void main() {
       await tester.drag(find.byType(ActivityCard), const Offset(-500, 0));
       await settle(tester);
       await passMidnight(tester);
-      await tester.tap(find.text(l10nEn.dialogOKLabel));
-      await settle(tester);
 
       expect(activityBox.isEmpty, isTrue);
       expect(rowOf(today)!.calorieGoal, 1850, reason: 'was left at 2000');
+      expect(rowOf(tomorrow), isNull);
+
+      await tester.tap(find.text(l10nEn.logWaterClearedUndoLabel));
+      await settle(tester);
+      expect(rowOf(today)!.calorieGoal, 2000);
       expect(rowOf(tomorrow), isNull);
     });
   });

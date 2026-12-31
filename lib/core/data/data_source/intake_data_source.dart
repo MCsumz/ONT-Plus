@@ -8,6 +8,7 @@ import 'package:opennutritracker/core/data/dbo/meal_dbo.dart';
 import 'package:opennutritracker/core/data/dbo/meal_nutriments_dbo.dart';
 import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/core/utils/hive_db_provider.dart';
+import 'package:opennutritracker/core/utils/id_generator.dart';
 
 class IntakeDataSource {
   final log = Logger('IntakeDataSource');
@@ -74,6 +75,22 @@ class IntakeDataSource {
     for (final element in toDelete) {
       await element.delete();
     }
+  }
+
+  /// Remembers the intake [intakeId] before it is deleted. What it returns
+  /// puts it back under a new id, at its old place in the box: entries that
+  /// were never put in order by hand are listed as they are stored.
+  Future<void> Function() rememberIntake(String intakeId) {
+    final copies = {
+      for (final MapEntry(:key, :value) in _intakeBox.toMap().entries)
+        if (value.id == intakeId) key: value,
+    };
+    return () async {
+      final id = IdGenerator.getUniqueID();
+      for (final MapEntry(:key, :value) in copies.entries) {
+        await _intakeBox.putBack(key, value..id = id);
+      }
+    };
   }
 
   /// Applies [fields] to every stored copy of [intakeId], so an install

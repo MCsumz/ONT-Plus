@@ -134,3 +134,10 @@ extension BoxUpsert<T> on Box<T> {
     await addAll(additions);
   }
 }
+
+extension BoxPutBack<T> on Box<T> {
+  /// Stores a deleted [value] under its old [key] again, so that it is
+  /// listed where it was; at the end if the key is taken by now.
+  Future<void> putBack(dynamic key, T value) =>
+      containsKey(key) ? add(value) : put(key, value);
+}

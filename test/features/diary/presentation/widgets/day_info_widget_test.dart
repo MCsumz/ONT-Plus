@@ -199,12 +199,10 @@ void main() {
       onDeleteIntake: (intake, _) => deleted.add(intake),
     );
 
-    // Swiping the row left asks to confirm the delete.
+    // Swiping the row left deletes it without a question.
     await tester.drag(find.text('Hidden Porridge'), const Offset(-500, 0));
     await tester.pumpAndSettle();
-    expect(find.text(l10nEn.deleteTimeDialogTitle), findsOneWidget);
-    await tester.tap(find.text(l10nEn.dialogOKLabel));
-    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
 
     expect(deleted, [porridge]);
 
@@ -215,6 +213,33 @@ void main() {
     expect(find.text(l10nEn.breakfastLabel), findsNothing);
     expect(find.text(l10nEn.dinnerLabel), findsOneWidget);
     expect(find.text('Dinner Stew'), findsOneWidget);
+  });
+
+  testWidgets('a swiped food does not show again when the page reloads', (
+    tester,
+  ) async {
+    final toast = _intake(IntakeTypeEntity.breakfast, 'Toast');
+    final porridge = _intake(IntakeTypeEntity.breakfast, 'Porridge');
+    var deleted = false;
+    await _pumpOmadDay(
+      tester,
+      breakfastIntake: [porridge, toast],
+      onDeleteIntake: (_, _) => deleted = true,
+    );
+
+    await tester.drag(find.text('Porridge'), const Offset(-500, 0));
+    while (!deleted) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await _pumpOmadDay(tester, breakfastIntake: [toast]);
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      if (find.text('Porridge').evaluate().isEmpty) break;
+      expect(tester.getTopRight(find.text('Porridge')).dx, lessThan(0));
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Porridge'), findsNothing);
+    expect(find.text('Toast'), findsOneWidget);
   });
 
   // #1360: with "Day starts at" still ahead, the Diary's today is
@@ -243,15 +268,12 @@ void main() {
 
       await tester.drag(find.text('Dinner Stew'), const Offset(-500, 0));
       await tester.pumpAndSettle();
-      expect(find.text(l10nEn.deleteTimeDialogTitle), findsOneWidget);
-      await tester.tap(find.text(l10nEn.dialogOKLabel));
-      await tester.pumpAndSettle();
 
       expect(deleted, [DateTime(2026, 6, 15)]);
       expect(copied, isEmpty);
     });
 
-    testWidgets('a swipe that is cancelled keeps the entry', (
+    testWidgets('a short swipe keeps the entry', (
       WidgetTester tester,
     ) async {
       final deleted = <DateTime>[];
@@ -262,9 +284,7 @@ void main() {
         onDeleteIntake: (_, day) => deleted.add(day),
       );
 
-      await tester.drag(find.text('Dinner Stew'), const Offset(-500, 0));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(l10nEn.dialogCancelLabel));
+      await tester.drag(find.text('Dinner Stew'), const Offset(-150, 0));
       await tester.pumpAndSettle();
 
       expect(deleted, isEmpty);

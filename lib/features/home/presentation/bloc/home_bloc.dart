@@ -494,7 +494,8 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     );
   }
 
-  Future<void> deleteIntakeItem(IntakeEntity intakeEntity) async {
+  /// Returns the day it was deleted on; null if another profile came first.
+  Future<DateTime?> deleteIntakeItem(IntakeEntity intakeEntity) async {
     // Held across the day, the entry and its row (#1317).
     final dateTime = await withTrackedDayLockOnProfile(() async {
       final dateTime = _viewedDay ?? await _currentLogicalDay();
@@ -512,11 +513,13 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       return dateTime;
     });
 
-    if (dateTime == null) return;
+    if (dateTime == null) return null;
     _updateDiaryPage(dateTime);
+    return dateTime;
   }
 
-  Future<void> deleteUserActivityItem(UserActivityEntity activityEntity) async {
+  /// Returns the day it was deleted on; null if another profile came first.
+  Future<DateTime?> deleteUserActivityItem(UserActivityEntity activityEntity) async {
     // Held across the day, the entry and its goal (#1317).
     final dateTime = await withTrackedDayLockOnProfile(() async {
       final dateTime = _viewedDay ?? await _currentLogicalDay();
@@ -542,11 +545,12 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       );
       return dateTime;
     });
-    if (dateTime == null) return;
+    if (dateTime == null) return null;
     _updateDiaryPage(dateTime);
     add(
       const LoadItemsEvent(),
     ); // #208: Reload home page to remove activity indicator
+    return dateTime;
   }
 
   Future<void> updateUserActivityItem(

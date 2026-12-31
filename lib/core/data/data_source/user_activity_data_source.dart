@@ -4,6 +4,7 @@ import 'package:opennutritracker/core/data/data_source/box_upsert.dart';
 import 'package:opennutritracker/core/data/data_source/user_activity_dbo.dart';
 import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/core/utils/hive_db_provider.dart';
+import 'package:opennutritracker/core/utils/id_generator.dart';
 
 class UserActivityDataSource {
   final log = Logger('UserActivityDataSource');
@@ -105,6 +106,32 @@ class UserActivityDataSource {
     for (final element in toDelete) {
       await element.delete();
     }
+  }
+
+  /// As `IntakeDataSource.rememberIntake`, for the activity [activityId].
+  Future<void> Function() rememberUserActivity(String activityId) {
+    final copies = {
+      for (final MapEntry(:key, :value) in _userActivityBox.toMap().entries)
+        if (value.id == activityId) key: value,
+    };
+    return () async {
+      final id = IdGenerator.getUniqueID();
+      for (final MapEntry(:key, :value) in copies.entries) {
+        await _userActivityBox.putBack(
+          key,
+          UserActivityDBO(
+            id,
+            value.duration,
+            value.burnedKcal,
+            value.date,
+            value.physicalActivityDBO,
+            userKcal: value.userKcal,
+            externalId: value.externalId,
+            sourceReportedKcal: value.sourceReportedKcal,
+          ),
+        );
+      }
+    };
   }
 
   Future<List<UserActivityDBO>> getAllUserActivities() async {
