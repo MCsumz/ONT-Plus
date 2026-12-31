@@ -118,6 +118,10 @@ void main() {
         totalProteinsGoal: 93,
       )));
       await tester.pumpAndSettle();
+      // The drops set off once the ring was in view for a moment.
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       return tester.widget<GoalWave>(find.byType(GoalWave)).count;
     }
 

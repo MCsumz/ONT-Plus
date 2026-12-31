@@ -112,24 +112,32 @@ void main() {
     expect(find.text('1200').hitTestable(), findsOneWidget);
   });
 
-  testWidgets('stands by without a pause, only while its tab is open',
-      (tester) async {
+  testWidgets('stands by without a pause, only while its tab is open', (
+    tester,
+  ) async {
     Widget tab(int open) => MaterialApp(
-          home: SlidingTabs(
-            index: open,
-            children: [_bare(), const Text('other')],
-          ),
-        );
+      home: SlidingTabs(index: open, children: [_bare(), const Text('other')]),
+    );
+    double breath() {
+      for (final element in find.byType(CustomPaint).evaluate()) {
+        final painter = (element.widget as CustomPaint).painter;
+        if (painter.runtimeType.toString() == '_GlowPainter') {
+          // ignore: avoid_dynamic_calls
+          return (painter as dynamic).breath.value as double;
+        }
+      }
+      return -1;
+    }
+
     await tester.pumpWidget(tab(0));
     await tester.pumpAndSettle();
     // From here on it breathes on and on.
-    var still = 0;
+    var last = breath();
     for (var i = 0; i < 500; i++) {
-      await tester.pump(const Duration(milliseconds: 16));
-      if (!tester.hasRunningAnimations) still++;
+      await tester.pump(const Duration(milliseconds: 17));
+      expect(breath(), isNot(last));
+      last = breath();
     }
-    // One breath hands over to the next between two frames.
-    expect(still, lessThanOrEqualTo(3));
 
     await tester.pumpWidget(tab(1));
     await tester.pump(const Duration(milliseconds: 400));
@@ -139,8 +147,10 @@ void main() {
       expect(tester.hasRunningAnimations, isFalse);
     }
     await tester.pumpWidget(tab(0));
-    await tester.pump();
-    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pumpAndSettle();
+    last = breath();
+    await tester.pump(const Duration(milliseconds: 17));
+    expect(breath(), isNot(last));
   });
 
   testWidgets('slides on from where it is, without starting over',

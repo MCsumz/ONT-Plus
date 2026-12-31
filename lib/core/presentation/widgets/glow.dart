@@ -1,10 +1,13 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/presentation/widgets/motion.dart';
+import 'package:opennutritracker/core/presentation/widgets/standing.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
+
+export 'package:opennutritracker/core/presentation/widgets/standing.dart'
+    show Breathing;
 
 // Light effects on top of finished widgets: they are painted over them,
 // never take touches, and leave nothing behind once they have played.
@@ -12,78 +15,6 @@ import 'package:opennutritracker/core/styles/dimens.dart';
 /// Section [from] to [to] of [t] as a value of its own from 0 to 1.
 double _part(double t, double from, double to, [Curve curve = Curves.linear]) =>
     curve.transform(((t - from) / (to - from)).clamp(0.0, 1.0));
-
-/// Gives its [builder] a slow breath to glow with: 0 to 1, over and over
-/// without a stop, so 1 has to look like 0. It holds its breath on a tab that
-/// is not open and under another page, and stays at 0 with animations off.
-class Breathing extends StatefulWidget {
-  final Widget Function(BuildContext context, Animation<double> breath) builder;
-
-  const Breathing({super.key, required this.builder});
-
-  @override
-  State<Breathing> createState() => _BreathingState();
-}
-
-class _BreathingState extends State<Breathing>
-    with SingleTickerProviderStateMixin {
-  static const _length = Duration(milliseconds: 3400);
-
-  late final AnimationController _breath;
-
-  /// Starts the next breath. Not [AnimationController.repeat]: a test that
-  /// waits for the screen to settle would wait forever.
-  Timer? _next;
-
-  /// Where this breath began, 0 to 1.
-  double _start = 0;
-
-  void _breathe([double from = 0]) {
-    _start = from;
-    _breath.forward(from: from);
-  }
-
-  void _onStatus(AnimationStatus status) {
-    if (!status.isCompleted) return;
-    // It ends somewhere within a frame and goes on with the next one; without
-    // both of them it would stand still for a moment each time.
-    final over = (_breath.lastElapsedDuration ?? Duration.zero) -
-        _length * (1 - _start) +
-        const Duration(milliseconds: 16);
-    final from = (over.inMicroseconds / _length.inMicroseconds).clamp(0.0, 0.1);
-    _next = Timer(Duration.zero, () => _breathe(from));
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _breath = AnimationController(vsync: this, duration: _length)
-      ..addStatusListener(_onStatus);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (Visibility.of(context) && !motionOff(context)) {
-      if (!_breath.isAnimating && !(_next?.isActive ?? false)) _breathe();
-    } else {
-      _next?.cancel();
-      _breath
-        ..stop()
-        ..value = 0;
-    }
-  }
-
-  @override
-  void dispose() {
-    _next?.cancel();
-    _breath.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.builder(context, _breath);
-}
 
 /// A soft glow that comes and goes around a round [child] while [on].
 class BreathingHalo extends StatelessWidget {
