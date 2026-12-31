@@ -260,6 +260,38 @@ void main() {
       expect(it.problem, AppUpdateProblem.offline);
     });
 
+    test('told that it asks too often, it does not hurry', () async {
+      var tried = 0;
+      final it = updater(
+        using: () => MockClient((_) async {
+          tried++;
+          return http.Response('{}', 403);
+        }),
+      );
+      expect(await it.checkIfDue(), isFalse);
+      now = now.add(const Duration(minutes: 4));
+      await it.checkIfDue();
+      expect(tried, 1);
+      now = now.add(const Duration(minutes: 1));
+      await it.checkIfDue();
+      expect(tried, 2);
+    });
+
+    test('one that comes out while it is open is brought up, once', () async {
+      release = _release(version: '2.8.19');
+      final it = updater();
+      expect(await it.checkIfDue(), isFalse);
+      release = _release();
+      now = now.add(const Duration(minutes: 5));
+      expect(await it.checkIfDue(), isTrue);
+      it.closed();
+      now = now.add(const Duration(minutes: 5));
+      expect(await it.checkIfDue(), isFalse);
+      release = _release(version: '2.8.21');
+      now = now.add(const Duration(minutes: 5));
+      expect(await it.checkIfDue(), isTrue);
+    });
+
     test('never in the test app', () async {
       running('1.0.0', package: 'x.synctest');
       expect(await updater().checkIfDue(), isFalse);

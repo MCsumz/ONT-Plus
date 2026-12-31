@@ -27,6 +27,7 @@ import 'package:opennutritracker/core/presentation/widgets/sliding_tabs.dart';
 import 'package:opennutritracker/features/profile/profile_page.dart';
 import 'package:opennutritracker/features/sync/presentation/home_sync_pull_to_sync.dart';
 import 'package:opennutritracker/features/trends/presentation/trends_page.dart';
+import 'package:opennutritracker/features/updates/domain/app_update_watch.dart';
 import 'package:opennutritracker/features/updates/domain/app_updater.dart';
 import 'package:opennutritracker/features/updates/presentation/app_update_sheet.dart';
 import 'package:opennutritracker/generated/l10n.dart';
@@ -80,6 +81,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   /// screen twice — but it would spend two channel round trips finding out.
   bool _checkingHealthRationale = false;
   bool _checkingForUpdate = false;
+  late final _updateWatch = AppUpdateWatch(_maybeOfferUpdate);
 
   late List<Widget> _bodyPages;
   late List<PreferredSizeWidget> _appbarPages;
@@ -95,6 +97,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     _drag.dispose();
+    _updateWatch.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -108,10 +111,8 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     if (_updater case final updater?) {
       unawaited(updater.setInFront(state == AppLifecycleState.resumed));
     }
-    if (state == AppLifecycleState.resumed) {
-      _maybeOpenHealthRationale();
-      _maybeOfferUpdate();
-    }
+    _updateWatch.setInFront(state == AppLifecycleState.resumed);
+    if (state == AppLifecycleState.resumed) _maybeOpenHealthRationale();
   }
 
   // Checked once per screen instance rather than kept live — leaving demo mode
@@ -135,7 +136,12 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     await _maybeOpenHealthRationale();
     // An update asked for before ONT+ was closed goes on.
     unawaited(_updater?.setInFront(true));
-    await _maybeOfferUpdate();
+    // Gone to the background or closed meanwhile, that is for later.
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (!mounted || (state != null && state != AppLifecycleState.resumed)) {
+      return;
+    }
+    _updateWatch.setInFront(true);
   }
 
   /// Null where ONT+ is updated by hand: on an iPhone, from Settings.
@@ -154,7 +160,11 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     try {
       final offer = await updater.checkIfDue();
       if (!offer || !mounted) return;
-      if (ModalRoute.of(context)?.isCurrent != true) return;
+      // Not over something else, nor while typing: the next look is soon.
+      if (ModalRoute.of(context)?.isCurrent != true ||
+          View.of(context).viewInsets.bottom > 0) {
+        return;
+      }
       await AppUpdateSheet.show(context, updater);
       // Closed without an answer, it comes back with the next start.
       updater.closed();

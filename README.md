@@ -44,7 +44,7 @@
 - **A profile for everyone:** several people can use one phone or one home server, each with their own
   diary, foods, recipes, goals, theme and units.
 - **Everything in one backup:** the JSON export holds your whole diary, photos and settings.
-- **Updates in the app (Android):** ONT+ checks GitHub each time you open it, shows what is new and installs with
+- **Updates in the app (Android):** ONT+ checks GitHub each time you open it and while it is open, shows what is new and installs with
   one tap. You can put it off, skip a version or turn the check off.
 - **Feels good to use:** a liquid glass menu the page shines through, with a lens you can slide, a
   calorie ring that draws itself, calm slides between tabs and days. Everything stays still with your
@@ -77,7 +77,7 @@ Only this leaves your phone:
 | Where | When | What |
 | :-- | :-- | :-- |
 | [Open Food Facts](https://world.openfoodfacts.org/) | Searching or scanning a food, showing its picture | The search words or barcode |
-| [GitHub](https://github.com/MCsumz/ONT-Plus) | Android, each time you open ONT+, to look for an update (can be turned off) | Nothing about you |
+| [GitHub](https://github.com/MCsumz/ONT-Plus) | Android, each time you open ONT+ and every 5 minutes while it is open, to look for an update (can be turned off) | Nothing about you |
 | Your own home sync server | Only if you set one up | Your diary, encrypted with your passphrase |
 | The AI provider you chose | Only with your own key or server | The meal you typed or photographed |
 

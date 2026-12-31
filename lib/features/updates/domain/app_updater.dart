@@ -39,8 +39,8 @@ class AppUpdater extends ChangeNotifier {
   static final _log = Logger('AppUpdater');
   static const _channel = MethodChannel('com.opennutritracker/updates');
 
-  /// It looks by itself whenever ONT+ is started, and this often at most when
-  /// it is come back to.
+  /// It looks by itself whenever ONT+ is started, and this often at most while
+  /// it is open or when it is come back to.
   static const checkEvery = Duration(minutes: 5);
 
   /// After it could not, for example as the phone was still connecting.
@@ -214,6 +214,8 @@ class AppUpdater extends ChangeNotifier {
             },
           )
           .timeout(_timeout);
+      // An answer, if only that it was asked too often: no reason to hurry.
+      _reached = true;
       if (response.statusCode != 200) {
         throw HttpException('Status ${response.statusCode}');
       }
@@ -222,7 +224,6 @@ class AppUpdater extends ChangeNotifier {
         _downloads,
       );
       if (update == null) throw const FormatException('Not a release');
-      _reached = true;
       final isNew = update.version != _state.latest?.version;
       await _remember(_state.copyWith(latest: update, lastCheck: _now()));
       if (isNew && _progress == null) await _tidy();
