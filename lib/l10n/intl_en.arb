@@ -1980,7 +1980,7 @@
   "appUpdateLater": "Later",
   "appUpdateSkip": "Skip this version",
   "appUpdateAutomatic": "Check automatically",
-  "appUpdateAutomaticHint": "Asks GitHub once a day. Nothing is downloaded or installed until you say so.",
+  "appUpdateAutomaticHint": "Asks GitHub each time you open the app. Nothing is downloaded or installed until you say so.",
   "appUpdateOffline": "GitHub can’t be reached right now. Check your connection and try again.",
   "appUpdateDamaged": "The download was damaged, so it was not installed. Please try again.",
   "appUpdateNoInstaller": "The installer could not be opened. Please try again.",

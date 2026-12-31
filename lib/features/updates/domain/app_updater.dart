@@ -39,11 +39,9 @@ class AppUpdater extends ChangeNotifier {
   static final _log = Logger('AppUpdater');
   static const _channel = MethodChannel('com.opennutritracker/updates');
 
-  /// How often it looks by itself, at most.
-  static const checkEvery = Duration(hours: 24);
-
-  /// After it could not, for example without a connection.
-  static const _checkAgainAfter = Duration(hours: 1);
+  /// It looks by itself whenever ONT+ is started, and this often at most when
+  /// it is come back to.
+  static const checkEvery = Duration(minutes: 15);
 
   /// How long "Later" puts a version off.
   static const postponeFor = Duration(days: 3);
@@ -85,7 +83,8 @@ class AppUpdater extends ChangeNotifier {
   Future<void>? _loading;
   Future<bool>? _checking;
   Future<void>? _running;
-  DateTime? _checkFailed;
+  /// When it last tried since ONT+ was started.
+  DateTime? _tried;
   http.Client? _downloading;
   bool _cancelled = false;
   bool _inFront = true;
@@ -159,8 +158,7 @@ class AppUpdater extends ChangeNotifier {
   Future<bool> checkIfDue() async {
     await load();
     if (!automatic || _version == null || _progress != null) return false;
-    if (!_isWithin(lastCheck, checkEvery) &&
-        !_isWithin(_checkFailed, _checkAgainAfter)) {
+    if (!_isWithin(_tried, checkEvery)) {
       await check();
       // In the background a message would only be in the way.
       _problem = null;
@@ -186,6 +184,7 @@ class AppUpdater extends ChangeNotifier {
   Future<bool> _check() async {
     await load();
     if (_progress != null) return false;
+    _tried = _now();
     _problem = null;
     notifyListeners();
     final client = _client();
@@ -207,7 +206,6 @@ class AppUpdater extends ChangeNotifier {
         _downloads,
       );
       if (update == null) throw const FormatException('Not a release');
-      _checkFailed = null;
       final isNew = update.version != _state.latest?.version;
       await _remember(_state.copyWith(latest: update, lastCheck: _now()));
       if (isNew && _progress == null) await _tidy();
@@ -215,7 +213,6 @@ class AppUpdater extends ChangeNotifier {
       return true;
     } catch (e) {
       _log.info('Could not ask for the newest release: $e');
-      _checkFailed = _now();
       _problem = AppUpdateProblem.offline;
       return false;
     } finally {

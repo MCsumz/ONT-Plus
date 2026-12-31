@@ -150,18 +150,22 @@ void main() {
   });
 
   group('checking', () {
-    test('asks GitHub once a day, across restarts', () async {
-      expect(await updater().checkIfDue(), isTrue);
+    test('asks GitHub at every start, else every 15 minutes', () async {
+      final it = updater();
+      expect(await it.checkIfDue(), isTrue);
       expect(
         asked.single.toString(),
         'https://api.github.com/repos/MCsumz/ONT-Plus/releases/latest',
       );
-      now = now.add(const Duration(hours: 23));
-      expect(await updater().checkIfDue(), isTrue);
+      now = now.add(const Duration(minutes: 14));
+      expect(await it.checkIfDue(), isTrue);
       expect(asked, hasLength(1));
-      now = now.add(const Duration(hours: 1));
-      await updater().checkIfDue();
+      now = now.add(const Duration(minutes: 1));
+      await it.checkIfDue();
       expect(asked, hasLength(2));
+      // Started anew right after.
+      await updater().checkIfDue();
+      expect(asked, hasLength(3));
     });
 
     test('has nothing to bring up when this is the newest', () async {
@@ -211,10 +215,10 @@ void main() {
       );
       expect(await it.checkIfDue(), isFalse);
       expect(it.problem, isNull);
-      // Not with every glance at the app, but within the hour.
+      // Not with every glance at the app.
       await it.checkIfDue();
       expect(tried, 1);
-      now = now.add(const Duration(hours: 1));
+      now = now.add(const Duration(minutes: 15));
       await it.checkIfDue();
       expect(tried, 2);
       expect(await it.check(), isFalse);
