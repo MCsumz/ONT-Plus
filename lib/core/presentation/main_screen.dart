@@ -241,6 +241,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
           glass: glass,
           selectedIndex: _selectedPageIndex,
           onSelected: _setPage,
+          onReselected: _onOpenTabTapped,
           drag: _drag,
           button: Semantics(
             identifier: 'fab-add-item',
@@ -308,6 +309,13 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     setState(() {
       _selectedPageIndex = selectedIndex;
     });
+  }
+
+  /// Home tapped while it is open goes back to today, as from another tab.
+  void _onOpenTabTapped(int index) {
+    if (index != 0 || locator<HomeBloc>().viewedDay == null) return;
+    Haptics.tick();
+    locator<HomeBloc>().add(const ChangeHomeDayEvent(null));
   }
 
   final _addButton = GlobalKey();

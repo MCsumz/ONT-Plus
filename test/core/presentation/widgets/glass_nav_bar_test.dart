@@ -15,6 +15,7 @@ Future<List<int>> _pump(
   TextDirection direction = TextDirection.ltr,
   TargetPlatform platform = TargetPlatform.android,
   VoidCallback? onAdd,
+  ValueChanged<int>? onReselected,
 }) async {
   final picked = <int>[];
   var selected = 0;
@@ -45,6 +46,7 @@ Future<List<int>> _pump(
                   picked.add(i);
                   selected = i;
                 }),
+                onReselected: onReselected,
                 button: IconButton(
                   onPressed: onAdd ?? () {},
                   icon: const Icon(Icons.add),
@@ -221,6 +223,34 @@ void main() {
     expect(picked, isEmpty);
     expect(_lens(tester).center.dx, _near(tester.getCenter(_tab('Home')).dx));
     expect(_page(tester, 'Home'), 0);
+  });
+
+  testWidgets('tells when the open tab is tapped, not when the lens is let go '
+      'over it', (tester) async {
+    final handle = tester.ensureSemantics();
+    final again = <int>[];
+    final picked = await _pump(tester, onReselected: again.add);
+    await tester.tap(_tab('Home'));
+    await tester.pumpAndSettle();
+    expect(again, [0]);
+    tester.semantics.tap(find.semantics.byLabel('Home'));
+    await tester.pumpAndSettle();
+    expect(again, [0, 0]);
+
+    await tester.timedDragFrom(
+      tester.getCenter(_tab('Home')),
+      const Offset(45, 0),
+      const Duration(milliseconds: 400),
+    );
+    await tester.pumpAndSettle();
+    expect(again, [0, 0]);
+    expect(picked, isEmpty);
+
+    await tester.tap(_tab('Diary'));
+    await tester.pumpAndSettle();
+    expect(again, [0, 0]);
+    expect(picked, [1]);
+    handle.dispose();
   });
 
   testWidgets('held still it stays up, without drawing on', (tester) async {

@@ -41,6 +41,9 @@ class GlassNavBar extends StatefulWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelected;
 
+  /// The open tab was tapped again. Sliding the lens back to it is no tap.
+  final ValueChanged<int>? onReselected;
+
   /// Lies in the middle, between the tabs. The lens passes under it.
   final Widget? button;
 
@@ -57,6 +60,7 @@ class GlassNavBar extends StatefulWidget {
     required this.items,
     required this.selectedIndex,
     required this.onSelected,
+    this.onReselected,
     this.button,
     this.gap = 64,
     this.drag,
@@ -187,6 +191,9 @@ class _GlassNavBarState extends State<GlassNavBar>
     if (i != widget.selectedIndex) widget.onSelected(i);
   }
 
+  void _tap(int i) =>
+      i == widget.selectedIndex ? widget.onReselected?.call(i) : _select(i);
+
   void _onSlideStart(DragStartDetails details) {
     _lens
       ..follows = false
@@ -311,7 +318,7 @@ class _GlassNavBarState extends State<GlassNavBar>
             excludeFromSemantics: true,
             onTapUp: (details) {
               final i = _track.tapped(details.localPosition.dx);
-              if (i != null) _select(i);
+              if (i != null) _tap(i);
             },
             onHorizontalDragStart: _onSlideStart,
             onHorizontalDragUpdate: _onSlide,
@@ -454,7 +461,7 @@ class _GlassNavBarState extends State<GlassNavBar>
                     selected: i == widget.selectedIndex,
                     label: item.label,
                     excludeSemantics: true,
-                    onTap: () => _select(i),
+                    onTap: () => _tap(i),
                     child: _tab(item, color, lit: false),
                   ),
           ),
