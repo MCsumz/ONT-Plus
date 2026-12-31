@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/features/updates/domain/app_update.dart';
 import 'package:opennutritracker/features/updates/domain/app_updater.dart';
 import 'package:opennutritracker/features/updates/domain/release_notes.dart';
@@ -61,7 +62,8 @@ void main() {
     ),
   );
 
-  Widget app(Widget home, {double scale = 1}) => MaterialApp(
+  Widget app(Widget home, {double scale = 1, ThemeData? theme}) => MaterialApp(
+    theme: theme,
     localizationsDelegates: const [
       S.delegate,
       GlobalMaterialLocalizations.delegate,
@@ -143,6 +145,45 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('abc', findRichText: true), findsNothing);
+  });
+
+  testWidgets('the installed one is framed in the accent colour', (
+    tester,
+  ) async {
+    Finder frames(Color color) => find.byWidgetPredicate(
+      (w) =>
+          w is DecoratedBox &&
+          w.position == DecorationPosition.foreground &&
+          (w.decoration as BoxDecoration).border?.top.color == color,
+    );
+    for (final (palette, accent) in [
+      (AppPalette.light, const Color(0xFF7C3AED)),
+      (AppPalette.dark, const Color(0xFFE11D48)),
+    ]) {
+      await tester.pumpWidget(
+        app(
+          WhatsNewScreen(bundle: _Bundle()),
+          theme: ThemeData(
+            colorScheme: palette.withAccent(accent).colorScheme,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(frames(accent), findsOneWidget);
+      expect(
+        find.descendant(of: frames(accent), matching: find.text('2.8.20')),
+        findsOneWidget,
+      );
+      final badge = tester.widget<DecoratedBox>(
+        find
+            .ancestor(
+              of: find.text('Installed'),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      expect((badge.decoration as BoxDecoration).color, accent);
+    }
   });
 
   testWidgets('fits a small phone with large writing', (tester) async {

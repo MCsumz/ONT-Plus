@@ -42,7 +42,21 @@ class AppUpdateSheet extends StatelessWidget {
       final muted = theme.textTheme.bodyMedium?.copyWith(
         color: theme.colorScheme.onSurfaceVariant,
       );
-      return Padding(
+      // With large text there is no room for buttons that stay in view.
+      final tight = MediaQuery.textScalerOf(context).scale(10) > 13;
+      final news = update == null
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final line in update.noteLines)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: Dimens.spacing8),
+                    child: Text(line, style: theme.textTheme.bodyMedium),
+                  ),
+              ],
+            );
+      final page = Padding(
         padding: const EdgeInsets.fromLTRB(
           Dimens.spacing20,
           0,
@@ -67,24 +81,12 @@ class AppUpdateSheet extends StatelessWidget {
               style: muted,
             ),
             const SizedBox(height: Dimens.spacing16),
-            if (update != null) ...[
+            if (news != null) ...[
               // Only the news scroll, so the buttons are always in view.
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final line in update.noteLines)
-                        Padding(
-                          padding: const EdgeInsets.only(
-                            bottom: Dimens.spacing8,
-                          ),
-                          child: Text(line, style: theme.textTheme.bodyMedium),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
+              if (tight)
+                news
+              else
+                Flexible(child: SingleChildScrollView(child: news)),
               const SizedBox(height: Dimens.spacing16),
             ],
             if (updater.problem case final problem?)
@@ -131,6 +133,7 @@ class AppUpdateSheet extends StatelessWidget {
           ],
         ),
       );
+      return tight ? SingleChildScrollView(child: page) : page;
     },
   );
 

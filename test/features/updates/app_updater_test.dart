@@ -82,7 +82,17 @@ void main() {
     release = _release();
     running('2.8.19-plus');
   });
-  tearDown(() => dir.deleteSync(recursive: true));
+  tearDown(() async {
+    // A cancelled download may still be taking its file away.
+    for (var i = 0; ; i++) {
+      try {
+        return dir.deleteSync(recursive: true);
+      } on FileSystemException {
+        if (i == 20) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+  });
 
   http.Client client() => MockClient((request) async {
     asked.add(request.url);
@@ -422,6 +432,28 @@ void main() {
       find.textContaining('Download and install').hitTestable(),
       findsOneWidget,
     );
+  });
+
+  testWidgets('with large text all of it scrolls', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    release['body'] = [for (var i = 0; i < 40; i++) '- News $i'].join('\n');
+    final it = updater(store: _MemoryStore());
+    await it.check();
+    await tester.pumpWidget(
+      app(AppUpdateSheet(updater: it), TargetPlatform.android),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.scrollUntilVisible(
+      find.text('Later'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Later').hitTestable(), findsOneWidget);
   });
 
   testWidgets('on an iPhone the row only points to GitHub', (tester) async {

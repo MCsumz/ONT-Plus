@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
-import 'package:opennutritracker/core/presentation/widgets/badged_title.dart';
+import 'package:opennutritracker/core/presentation/widgets/thin_outline.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/features/updates/domain/app_update.dart';
@@ -85,6 +85,7 @@ class _WhatsNewScreenState extends State<WhatsNewScreen> {
                     ? null
                     : dates.formatShortDate(change.date!),
                 badge: change.version == _current ? s.whatsNewInstalled : null,
+                isInstalled: change.version == _current,
                 lines: change.lines,
               );
             },
@@ -99,6 +100,9 @@ class _VersionCard extends StatelessWidget {
   final String version;
   final String? date;
   final String? badge;
+
+  /// Framed in the accent colour, to be found at a glance.
+  final bool isInstalled;
   final List<NoteLine> lines;
 
   const _VersionCard({
@@ -106,6 +110,7 @@ class _VersionCard extends StatelessWidget {
     required this.lines,
     this.date,
     this.badge,
+    this.isInstalled = false,
   });
 
   @override
@@ -114,7 +119,7 @@ class _VersionCard extends StatelessWidget {
     final palette = theme.brightness == Brightness.dark
         ? AppPalette.dark
         : AppPalette.light;
-    return AppCard(
+    final card = AppCard(
       clipped: false,
       padding: const EdgeInsets.all(Dimens.spacing16),
       child: Column(
@@ -126,11 +131,14 @@ class _VersionCard extends StatelessWidget {
             spacing: Dimens.spacing12,
             runSpacing: Dimens.spacing4,
             children: [
-              BadgedTitle(
-                title: version,
-                badge: badge,
-                style: theme.textTheme.titleLarge,
-                palette: palette,
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: Dimens.spacing8,
+                runSpacing: Dimens.spacing4,
+                children: [
+                  Text(version, style: theme.textTheme.titleLarge),
+                  if (badge case final badge?) _AccentBadge(badge),
+                ],
               ),
               if (date case final date?)
                 Text(
@@ -153,6 +161,43 @@ class _VersionCard extends StatelessWidget {
               child: _NoteText(line),
             ),
         ],
+      ),
+    );
+    if (!isInstalled) return card;
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(Dimens.radiusL),
+        border: ThinOutline(theme.colorScheme.primary, 2),
+      ),
+      child: card,
+    );
+  }
+}
+
+/// Unlike the muted badge of a settings row, this one is there to be seen.
+class _AccentBadge extends StatelessWidget {
+  final String text;
+
+  const _AccentBadge(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primary,
+        borderRadius: Dimens.borderRadiusS,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: Text(
+          text,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onPrimary,
+            height: 1.2,
+          ),
+        ),
       ),
     );
   }

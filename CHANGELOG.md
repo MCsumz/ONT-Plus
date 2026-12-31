@@ -2,6 +2,13 @@
 
 What changed in each version of ONT+, the newest first. The app shows it under Settings > What's new.
 
+## 2.8.54 - 2027-01-01
+
+### What's new in your accent colour
+
+- The version you have installed stands out: its card is framed in your accent colour, and its label is filled with it. Change the colour and both follow.
+- With large writing the update window scrolls as a whole, so nothing is cut off.
+
 ## 2.8.53 - 2026-12-31
 
 ### What's new, in the app
