@@ -152,7 +152,15 @@ class _GlassNavBarState extends State<GlassNavBar>
       widget.drag?.passing.addListener(_onPassing);
     }
     if (old.selectedIndex != widget.selectedIndex && !_lens.held) {
-      _lens.target = widget.selectedIndex.toDouble();
+      final drag = widget.drag;
+      final along = drag != null &&
+          !motionOff(context) &&
+          drag.passesOthers(widget.selectedIndex);
+      // With the pages from the start: sent off to the tab alone, it leapt
+      // ahead of them and was called back a frame later.
+      _lens
+        ..follows = along
+        ..target = along ? drag.pages : widget.selectedIndex.toDouble();
       _move();
     }
   }

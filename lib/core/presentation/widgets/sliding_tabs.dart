@@ -19,6 +19,14 @@ class TabDrag extends ChangeNotifier {
   /// pages; null otherwise. The lens moves at the same pace.
   final passing = ValueNotifier<double?>(null);
 
+  /// Where the pages are, in pages. Does not tell when it changes.
+  double get pages => _pages;
+  double _pages = 0;
+
+  /// Whether the way to a tapped tab leads past others, so that [passing]
+  /// will tell where the pages are.
+  bool passesOthers(int to) => (to - _pages).abs() >= 2;
+
   void move(double at) {
     _at = at;
     notifyListeners();
@@ -91,6 +99,7 @@ class _SlidingTabsState extends State<SlidingTabs>
   void initState() {
     super.initState();
     widget.drag?.addListener(_onDrag);
+    widget.drag?._pages = _at;
   }
 
   @override
@@ -99,6 +108,7 @@ class _SlidingTabsState extends State<SlidingTabs>
     if (old.drag != widget.drag) {
       old.drag?.removeListener(_onDrag);
       widget.drag?.addListener(_onDrag);
+      widget.drag?._pages = _at;
     }
     if (widget.index == _target || widget.drag?.at != null) return;
     _target = widget.index;
@@ -118,6 +128,7 @@ class _SlidingTabsState extends State<SlidingTabs>
 
   void _onMove() {
     final drag = widget.drag;
+    drag?._pages = _pos.value;
     if (_passed.isNotEmpty && drag?.at == null) {
       drag?.passing.value = _pos.value;
     }
@@ -151,6 +162,7 @@ class _SlidingTabsState extends State<SlidingTabs>
       _passed.clear();
       // Set now, the value would report itself in the middle of a build.
       _jump = way != 0;
+      widget.drag?._pages = _at;
       return;
     }
     _jump = false;

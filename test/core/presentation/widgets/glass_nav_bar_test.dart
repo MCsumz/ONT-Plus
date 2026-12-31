@@ -211,6 +211,76 @@ void main() {
     expect(_page(tester, 'Diary'), 0);
   });
 
+  // Sent off to the tab first and called back to the pages a frame later, it
+  // leapt ahead: the further the tab and the slower that frame, the more.
+  for (final (from, to) in [(0, 3), (3, 0), (0, 2), (3, 1), (0, 1)]) {
+    for (final first in [16, 50]) {
+      testWidgets(
+          'the lens goes from ${_labels[from]} to ${_labels[to]} without '
+          'leaping, after a frame of $first ms', (tester) async {
+        await _pump(tester);
+        if (from != 0) {
+          await tester.tap(_tab(_labels[from]));
+          await tester.pumpAndSettle();
+        }
+        final start = tester.getCenter(_tab(_labels[from])).dx;
+        final way = tester.getCenter(_tab(_labels[to])).dx - start;
+        final finger = await tester.startGesture(Offset(start + way,
+            tester.getCenter(_tab(_labels[to])).dy));
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.pump(const Duration(milliseconds: 50));
+        await finger.up();
+        await tester.pump();
+        final along = <double>[0];
+        for (var i = 0; i < 70; i++) {
+          await tester.pump(Duration(milliseconds: i == 0 ? first : 16));
+          along.add((_lens(tester).center.dx - start) / way);
+        }
+        // Never back again on the way, but for the give of the spring.
+        for (var i = 1; i < along.length; i++) {
+          expect(along[i], greaterThan(along[i - 1] - 0.004),
+              reason: 'frame $i of ${along.take(16).map((x) => x.toStringAsFixed(3)).join(' ')}');
+        }
+        expect(along.last, moreOrLessEquals(1, epsilon: 0.01));
+      });
+    }
+  }
+
+  testWidgets('sent back on the way, the lens turns round with the pages',
+      (tester) async {
+    await _pump(tester);
+    double lens() =>
+        (_lens(tester).center.dx - tester.getCenter(_tab('Home')).dx) /
+        (tester.getCenter(_tab('You')).dx - tester.getCenter(_tab('Home')).dx);
+    await tester.tap(_tab('You'));
+    await tester.pump();
+    for (var i = 0; i < 28; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final turned = lens();
+    expect(turned, greaterThan(0.6));
+    await tester.tap(_tab('Home'));
+    await tester.pump();
+    final along = <double>[turned];
+    for (var i = 0; i < 70; i++) {
+      await tester.pump(Duration(milliseconds: i == 0 ? 50 : 16));
+      along.add(lens());
+    }
+    // It may swing on a little, then only goes back: one turn, no leap.
+    final top = along.indexOf(along.reduce((a, b) => a > b ? a : b));
+    final way = along.map((x) => x.toStringAsFixed(3)).join(' ');
+    expect(top, lessThan(8), reason: way);
+    expect(along[top] - turned, lessThan(0.2), reason: way);
+    for (var i = top + 1; i < along.length; i++) {
+      expect(along[i], lessThan(along[i - 1] + 0.004), reason: '$i of $way');
+      expect(along[i - 1] - along[i], lessThan(0.06), reason: '$i of $way');
+    }
+    final before = along.last;
+    expect(before, moreOrLessEquals(0, epsilon: 0.01));
+    await tester.pumpAndSettle();
+    expect(_page(tester, 'Home'), 0);
+  });
+
   testWidgets('let go where it was, it goes back and opens nothing',
       (tester) async {
     final picked = await _pump(tester);
