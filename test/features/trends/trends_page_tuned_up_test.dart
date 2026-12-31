@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:opennutritracker/core/domain/entity/body_weight_unit_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
@@ -18,6 +19,7 @@ import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/trends/presentation/bloc/trends_bloc.dart';
 import 'package:opennutritracker/features/trends/presentation/trends_page.dart';
 import 'package:opennutritracker/features/trends/presentation/widgets/trends_cards.dart';
+import 'package:opennutritracker/features/profile/presentation/widgets/weight_trend_chart.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 import 'package:provider/provider.dart';
 
@@ -253,6 +255,33 @@ void main() {
     expect(find.textContaining('Goal met on'), findsOneWidget);
     // Weight change over the range: 82.0 → 79.6 kg.
     expect(find.text('-2.4 kg in this range'), findsOneWidget);
+  });
+
+  testWidgets('the 7-day view shows the weight of a month', (tester) async {
+    final month = _month();
+    await _pump(
+      tester,
+      TrendsLoaded(
+        rangeDays: 7,
+        windowDays: 7,
+        days: month.days.sublist(month.days.length - 7),
+        priorWeek: const [],
+        weight: month.weight,
+        bodyWeightUnit: month.bodyWeightUnit,
+        targetWeightKg: month.targetWeightKg,
+        waterByDay: const {},
+        waterGoalMl: 2000,
+      ),
+    );
+    final chart = tester.widget<LineChart>(
+      find.descendant(
+        of: find.byType(WeightTrendChart),
+        matching: find.byType(LineChart),
+      ),
+    );
+    expect(chart.data.lineBarsData.first.spots, hasLength(5));
+    final first = DateFormat.MMMd('en').format(month.weight.first.date);
+    expect(find.text('-2.4 kg since $first'), findsOneWidget);
   });
 
   testWidgets('dark, in kJ, on a narrow phone: still no overflow', (

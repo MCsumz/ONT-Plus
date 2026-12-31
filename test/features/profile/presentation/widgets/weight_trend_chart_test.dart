@@ -331,7 +331,7 @@ void main() {
         );
         // A wall-clock `difference().inDays` from the calendar window
         // start would put every dot after the transition one step left.
-        expect(_bottomLabel(data, 24), _mmmd(DateTime(2026, 4, 5)));
+        expect(_bottomLabel(data, 18), _mmmd(DateTime(2026, 3, 30)));
       });
     },
     skip: _skipUnless(DateTime(2026, 3, 29), 23, 'spring-forward'),

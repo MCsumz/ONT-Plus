@@ -249,6 +249,12 @@ class WeightTrendChart extends StatelessWidget {
                   reservedSize: _bottomTitlesReservedSize,
                   interval: labelInterval,
                   getTitlesWidget: (value, meta) {
+                    // Today is always named, and the one before it would run
+                    // into that when it is not a whole step away.
+                    final toEnd = windowDays - 1 - value;
+                    if (toEnd > 0 && toEnd < labelInterval) {
+                      return const SizedBox.shrink();
+                    }
                     final day = dayAt(value.toInt());
                     return Padding(
                       padding: const EdgeInsets.only(top: 6),

@@ -1915,6 +1915,8 @@
   "trendsTip12": "An off day doesn't undo a good week. Just log it and carry on.",
   "trendsWaterGoalDays": "Goal met on {met} of {window} days",
   "@trendsWaterGoalDays": {"placeholders": {"met": {"type": "int"}, "window": {"type": "int"}}},
+  "trendsWeightChangeSince": "{change} since {date}",
+  "@trendsWeightChangeSince": {"placeholders": {"change": {"type": "String"}, "date": {"type": "String"}}},
   "trendsWeightChange": "{change} in this range",
   "@trendsWeightChange": {"placeholders": {"change": {"type": "String"}}},
   "fastingStagesTitle": "Fasting stages",

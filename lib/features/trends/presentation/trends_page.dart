@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart';
 import 'package:opennutritracker/core/domain/entity/body_weight_unit_entity.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
 import 'package:opennutritracker/core/domain/entity/weight_log_entity.dart';
@@ -423,6 +426,11 @@ class _WeightCard extends StatelessWidget {
     required this.palette,
   });
 
+  /// The days the chart looks back on. Never fewer than the weight history
+  /// starts with: hardly anyone gets on the scales as often as they eat, and
+  /// a week of it is a dot or two.
+  int get _days => math.max(rangeDays, 30);
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
@@ -468,7 +476,7 @@ class _WeightCard extends StatelessWidget {
             entries: entries,
             bodyWeightUnit: bodyWeightUnit,
             targetWeightKg: targetWeightKg,
-            windowDays: rangeDays,
+            windowDays: _days,
           )),
         ],
       ),
@@ -479,8 +487,7 @@ class _WeightCard extends StatelessWidget {
   /// in it to the latest; null with fewer than two readings.
   String? _changeLabel(BuildContext context) {
     final now = DateTime.now();
-    // The days the chart below shows.
-    final days = WeightTrendChart.daysToShow(entries, rangeDays);
+    final days = WeightTrendChart.daysToShow(entries, _days);
     final start = DateTime(now.year, now.month, now.day - (days - 1));
     final shown = [
       for (final e in entries)
@@ -502,7 +509,12 @@ class _WeightCard extends StatelessWidget {
         change = '${st >= 0 ? '+' : ''}${st.toStringAsFixed(2)} '
             '${S.of(context).stLabel}';
     }
-    return S.of(context).trendsWeightChange(change);
+    if (days == rangeDays) return S.of(context).trendsWeightChange(change);
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    return S.of(context).trendsWeightChangeSince(
+          change,
+          DateFormat.MMMd(locale).format(shown.first.date),
+        );
   }
 
   /// One-line weight outlook: the weekly rate of change (in the user's unit),
