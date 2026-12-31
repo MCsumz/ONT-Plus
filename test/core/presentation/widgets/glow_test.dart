@@ -162,6 +162,33 @@ void main() {
     expect(_shown(tester), 0.9);
   });
 
+  testWidgets('tells where it ends, also on its way there', (tester) async {
+    final end = RingEnd();
+    Widget ring(double percent) => MaterialApp(
+          home: Center(
+            child: GlowRing(
+              percent: percent,
+              color: Colors.green,
+              track: Colors.grey,
+              radius: 82,
+              strokeWidth: 16,
+              rippleValue: 0,
+              end: end,
+              slide: const Duration(seconds: 1),
+              slideCurve: Curves.linear,
+              builder: _hole,
+            ),
+          ),
+        );
+    await tester.pumpWidget(ring(0.2));
+    expect(end.turns, 0.2);
+    await tester.pumpWidget(ring(0.6));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(end.turns, closeTo(0.4, 0.01));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(end.turns, closeTo(0.6, 0.001));
+  });
+
   testWidgets('ripples when something is logged, not on another day',
       (tester) async {
     await tester.pumpWidget(_ring(value: 500, scope: 1));

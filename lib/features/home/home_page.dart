@@ -12,6 +12,7 @@ import 'package:opennutritracker/core/presentation/widgets/empty_hint.dart';
 import 'package:opennutritracker/core/presentation/widgets/low_kcal_warning_card.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/calorie_goal_calc.dart';
+import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/domain/entity/tracked_day_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_activity_entity.dart';
@@ -41,6 +42,9 @@ import 'package:opennutritracker/features/home/presentation/widgets/quick_water_
 import 'package:opennutritracker/core/domain/entity/body_weight_unit_entity.dart';
 import 'package:opennutritracker/features/home/presentation/widgets/quick_weight_widget.dart';
 import 'package:opennutritracker/features/meal_detail/meal_detail_screen.dart';
+import 'package:opennutritracker/features/settings/presentation/bloc/settings_bloc.dart';
+import 'package:opennutritracker/features/settings/presentation/widgets/diary_day_boundary_dialog.dart';
+import 'package:opennutritracker/features/trends/presentation/bloc/trends_bloc.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
 class HomePage extends StatefulWidget {
@@ -56,6 +60,33 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   late HomeBloc _homeBloc;
   HomeSyncChangeWatcher? _homeSyncChanges;
   StreamSubscription<HomeSyncResult>? _homeSyncResults;
+  StreamSubscription<HomeState>? _homeStates;
+  Timer? _newDay;
+
+  /// An app left open over the start of the next day goes on to it by itself.
+  /// One that was away then does so when it comes back.
+  void _awaitNewDay(HomeState state) {
+    if (state is! HomeLoadedState) return;
+    _newDay?.cancel();
+    final today = _today;
+    final next = DateTime(
+      today.year,
+      today.month,
+      today.day + 1,
+      0,
+      state.dayStartMinutes,
+    );
+    _newDay = Timer(
+      // A little after it, so that a clock read then is on the new day.
+      next.difference(DayBoundaryCalc.now) + const Duration(seconds: 1),
+      () {
+        _homeBloc.add(const LoadItemsEvent());
+        locator<DiaryBloc>().add(const LoadDiaryYearEvent());
+        locator<CalendarDayBloc>().add(RefreshCalendarDayEvent());
+        locator<TrendsBloc>().add(const RefreshTrendsEvent(quiet: true));
+      },
+    );
+  }
 
   @override
   void initState() {
@@ -66,6 +97,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // same diary refresh a resume import does.
     unawaited(_importHealthWorkouts());
     _startHomeServerSync();
+    _homeStates = _homeBloc.stream.listen(_awaitNewDay);
+    _awaitNewDay(_homeBloc.state);
     super.initState();
   }
 
@@ -76,6 +109,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       locator<HomeSync>().stopWatchingServer(this);
     }
     _homeSyncChanges?.stop();
+    _newDay?.cancel();
+    unawaited(_homeStates?.cancel());
     unawaited(_homeSyncResults?.cancel());
     super.dispose();
   }
@@ -128,6 +163,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             state.waterGoalMl,
             state.viewedDay,
             state.isToday,
+            state.dayStartMinutes,
           );
         } else {
           return _getLoadingContent();
@@ -234,6 +270,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     int waterGoalMl,
     DateTime? viewedDay,
     bool isToday,
+    int dayStartMinutes,
   ) {
     if (showDisclaimerDialog) {
       _showDisclaimerDialog(context);
@@ -249,6 +286,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         HomeDateBar(
           day: shownDay,
           today: today,
+          dayStartMinutes: dayStartMinutes,
+          onDayStart: _changeDayStart,
           canGoBack: shownDay.isAfter(_firstDay),
           canGoForward: shownDay.isBefore(_lastDay),
           onPrevious: () => _moveDay(-1),
@@ -271,6 +310,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               context,
               isToday: isToday,
               isFuture: isFuture,
+              shownDay: shownDay,
               entryDay: entryDay,
               totalKcalDaily: totalKcalDaily,
               userGender: userGender,
@@ -311,6 +351,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
+  void _changeDayStart() => showDialog<void>(
+        context: context,
+        builder: (_) => DiaryDayBoundaryDialog(
+          settingsBloc: locator<SettingsBloc>(),
+          homeBloc: _homeBloc,
+          diaryBloc: locator<DiaryBloc>(),
+          calendarDayBloc: locator<CalendarDayBloc>(),
+        ),
+      );
+
   /// The logical today Home last loaded.
   DateTime get _today => DateUtils.dateOnly(_homeBloc.currentDay);
 
@@ -338,6 +388,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     BuildContext context, {
     required bool isToday,
     required bool isFuture,
+    required DateTime shownDay,
     required DateTime entryDay,
     required double totalKcalDaily,
     required UserGenderEntity userGender,
@@ -431,7 +482,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               order: 1,
               once: const (group: 'home', id: 'dashboard'),
               child: DashboardWidget(
-              day: entryDay,
+              // Not the clock's date: before the configured start of the day
+              // that is tomorrow's already.
+              day: shownDay,
               totalKcalDaily: totalKcalDaily,
               totalKcalLeft: totalKcalLeft,
               totalKcalSupplied: totalKcalSupplied,

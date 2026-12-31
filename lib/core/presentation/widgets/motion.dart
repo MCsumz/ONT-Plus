@@ -214,6 +214,9 @@ class HoldUntilSeen<T> extends StatefulWidget {
   /// away, a sheet to close.
   static const settle = Duration(milliseconds: 350);
 
+  /// The same after a scroll, where nothing is in the way any more.
+  static const settleScrolled = Duration(milliseconds: 90);
+
   /// How much of it, so that a figure in its middle is never read while it
   /// is still the old one.
   static const share = 0.6;
@@ -231,6 +234,9 @@ class _HoldUntilSeenState<T> extends State<HoldUntilSeen<T>> {
   /// In view for long enough.
   bool _seen = false;
   Timer? _settling;
+
+  /// Only the scroll position kept it out of view.
+  bool _scrolledAway = false;
   bool _checkPending = false;
   ScrollPosition? _position;
 
@@ -280,14 +286,18 @@ class _HoldUntilSeenState<T> extends State<HoldUntilSeen<T>> {
   }
 
   void _check() {
-    if (!_open || !(_cover?.isDismissed ?? true) || !_isInView()) {
+    final clear = _open && (_cover?.isDismissed ?? true);
+    if (!clear || !_isInView()) {
       _seen = false;
+      _scrolledAway = clear;
       _settling?.cancel();
       _settling = null;
       return;
     }
     if (_seen) return;
-    _settling ??= Timer(HoldUntilSeen.settle, () {
+    final settle =
+        _scrolledAway ? HoldUntilSeen.settleScrolled : HoldUntilSeen.settle;
+    _settling ??= Timer(settle, () {
       _settling = null;
       _seen = true;
       if (_shown != widget.value) setState(() => _shown = widget.value);

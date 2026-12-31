@@ -14,10 +14,14 @@ import 'package:opennutritracker/core/utils/haptics.dart';
 double _part(double t, double from, double to, [Curve curve = Curves.linear]) =>
     curve.transform(((t - from) / (to - from)).clamp(0.0, 1.0));
 
-/// Sends drops of light from [source] into the top of a ring, where it
-/// starts, when a new [value] brings energy in. The ring learns of it only
-/// as the first of them arrive. When energy is taken out, they flow back from
-/// the ring, which goes down meanwhile. Any other change goes through at once.
+/// Fills a ring with drops of light from [source] when a new [value] brings
+/// energy in: they fly to the top of the ring, where it starts, run on inside
+/// it to its end and push that forward. When energy is taken out, the same
+/// runs backwards: the end lets go of them as it draws back. Any other change
+/// goes through at once.
+///
+/// The ring learns of new energy as the first drop is at its end, and is to
+/// take [filling] from there, which is until the last one is.
 class EnergyFlow<T> extends StatefulWidget {
   final T value;
 
@@ -31,10 +35,27 @@ class EnergyFlow<T> extends StatefulWidget {
 
   /// From the centre to the middle of the ring's line.
   final double radius;
+  final double strokeWidth;
 
-  /// The first sparks are there and the ring goes on to the new value.
+  /// Where the ring ends, as it tells.
+  final RingEnd end;
+
+  /// The first drops are there and the ring goes on to the new value.
   final void Function(T from, T to)? onArrived;
-  final Widget Function(BuildContext context, T shown) builder;
+
+  /// Builds the ring with the value to show, and whether drops brought or
+  /// took the difference.
+  final Widget Function(BuildContext context, T shown, bool flowing) builder;
+
+  /// All of it, from the first drop to the last.
+  static const length = Duration(milliseconds: 1700);
+
+  /// One drop's way, and when the last one sets off, as parts of [length].
+  static const _way = 0.42;
+  static const _last = 0.58;
+
+  /// From the first drop at the ring's end to the last one.
+  static final filling = length * _last;
 
   const EnergyFlow({
     super.key,
@@ -44,6 +65,8 @@ class EnergyFlow<T> extends StatefulWidget {
     required this.from,
     required this.to,
     required this.radius,
+    required this.strokeWidth,
+    required this.end,
     this.onArrived,
     required this.builder,
   });
@@ -54,23 +77,24 @@ class EnergyFlow<T> extends StatefulWidget {
 
 class _EnergyFlowState<T> extends State<EnergyFlow<T>>
     with SingleTickerProviderStateMixin {
-  /// When the first sparks are there.
-  static const _arrival = 0.5;
-
   /// The drops leave the ring.
   bool _back = false;
 
   late T _shown = widget.value;
+  bool _flowing = false;
   late final AnimationController _flight = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1300),
+    duration: EnergyFlow.length,
     value: 1,
   )..addListener(_onFlight);
 
   void _onFlight() {
-    if (_flight.value >= _arrival && _shown != widget.value) {
+    if (_flight.value >= EnergyFlow._way && _shown != widget.value) {
       final before = _shown;
-      setState(() => _shown = widget.value);
+      setState(() {
+        _shown = widget.value;
+        _flowing = true;
+      });
       widget.onArrived?.call(before, widget.value);
     }
   }
@@ -80,7 +104,10 @@ class _EnergyFlowState<T> extends State<EnergyFlow<T>>
     super.didUpdateWidget(old);
     if (widget.value == old.value) return;
     final flow = motionOff(context) ? 0 : widget.flow(_shown, widget.value);
-    if (flow <= 0) _shown = widget.value;
+    if (flow <= 0) {
+      _shown = widget.value;
+      _flowing = flow < 0;
+    }
     if (flow == 0) {
       _flight.value = 1;
     } else {
@@ -98,7 +125,7 @@ class _EnergyFlowState<T> extends State<EnergyFlow<T>>
   @override
   Widget build(BuildContext context) => CustomPaint(
         foregroundPainter: _FlowPainter(_flight, _source, _back, widget),
-        child: widget.builder(context, _shown),
+        child: widget.builder(context, _shown, _flowing),
       );
 
   /// The middle of [EnergyFlow.source], seen from here.
@@ -114,7 +141,11 @@ class _EnergyFlowState<T> extends State<EnergyFlow<T>>
 }
 
 class _FlowPainter extends CustomPainter {
-  static const _drops = 14;
+  static const _drops = 20;
+
+  /// The part of a drop's way that is through the air; the rest is inside
+  /// the ring.
+  static const _air = 0.56;
 
   final Animation<double> flight;
   final Offset? Function() source;
@@ -130,26 +161,31 @@ class _FlowPainter extends CustomPainter {
     if (t <= 0 || t >= 1) return;
     final from = source();
     if (from == null) return;
-    final to = size.center(Offset(0, -flow.radius));
-    final way = to - from;
+    final centre = size.center(Offset.zero);
+    _paintStream(canvas, centre, t);
+    final top = centre + Offset(0, -flow.radius);
+    final way = top - from;
     final up = Offset(0, -way.distance);
     for (var i = 0; i < _drops; i++) {
-      // Uneven but always the same: a swarm, not a row.
-      final chance = _chance(i, 12.9898);
-      final start = 0.45 * i / _drops;
-      final v = _part(t, start, start + 0.5, Curves.easeInOutSine);
-      if (v <= 0 || v >= 1) continue;
-      // A stream that leaps over to the ring and falls into it.
-      final bend = from + way * 0.62 + up * (0.12 + 0.3 * chance);
-      Offset at(double v) => Offset.lerp(
-            Offset.lerp(from, bend, v),
-            Offset.lerp(bend, to, v),
-            v,
-          )!;
-      // Where on that way it is, seen from the source.
+      final start = EnergyFlow._last * i / (_drops - 1);
+      final v = _part(t, start, start + EnergyFlow._way);
+      // Where on its way it is, seen from the source.
       final on = back ? 1 - v : v;
-      final color = Color.lerp(flow.from, flow.to, on)!;
-      final seen = math.min(1.0, math.min(v * 6, (1 - v) * 8));
+      if (v <= 0 || v >= 1 || on >= _air) continue;
+      // Uneven but always the same: a swarm, not a row.
+      final bend = from + way * 0.62 + up * (0.12 + 0.3 * _chance(i, 12.9898));
+      Offset at(double on) {
+        // Gathers speed, as if the ring drew it in.
+        final u = math.pow(on / _air, 1.35).toDouble();
+        return Offset.lerp(
+          Offset.lerp(from, bend, u),
+          Offset.lerp(bend, top, u),
+          u,
+        )!;
+      }
+
+      final color = Color.lerp(flow.from, flow.to, on / _air)!;
+      final seen = math.min(1.0, math.min(on * 8, (_air - on) * 30));
       final width = 2.2 + 2.2 * _chance(i, 78.233);
       // Its light, a tail that thins out, and the bright drop itself.
       canvas.drawCircle(
@@ -160,10 +196,10 @@ class _FlowPainter extends CustomPainter {
           ..maskFilter = MaskFilter.blur(BlurStyle.normal, width * 1.3),
       );
       for (var k = 5; k >= 1; k--) {
-        final behind = v - 0.022 * k;
-        if (behind <= 0) continue;
+        final behind = on + (back ? 0.013 : -0.013) * k;
+        if (behind <= 0 || behind >= _air) continue;
         canvas.drawCircle(
-          at(back ? 1 - behind : behind),
+          at(behind),
           width * (1 - k / 7),
           Paint()..color = color.withValues(alpha: 0.35 * seen * (1 - k / 6)),
         );
@@ -183,9 +219,79 @@ class _FlowPainter extends CustomPainter {
     }
   }
 
+  /// Inside the ring the drops are one stream of light, from where the last
+  /// of them is to where the first one is.
+  void _paintStream(Canvas canvas, Offset centre, double t) {
+    final turns = flow.end.turns;
+    const last = EnergyFlow._last;
+    const way = EnergyFlow._way;
+    // How far a drop that set off at [start] has come inside the ring.
+    double inside(double start) => back
+        ? 1 - _part(t, start, start + way * (1 - _air))
+        : _part(t, start + way * _air, start + way);
+    final (low, high) = back
+        ? (turns * inside(0), turns * inside(last))
+        : (turns * inside(last), turns * inside(0));
+    final light = Color.lerp(
+      Color.from(
+        alpha: 1,
+        red: math.min(1, flow.to.r * 1.28),
+        green: math.min(1, flow.to.g * 1.28),
+        blue: math.min(1, flow.to.b * 1.28),
+      ),
+      Colors.white,
+      // More would look washed out on the dark green of the light mode.
+      flow.to.computeLuminance() < 0.35 ? 0.08 : 0.28,
+    )!;
+    final box = Rect.fromCircle(center: centre, radius: flow.radius);
+    if (high - low > 0.002) {
+      // Whole at the ring's own ends, soft where it is on its way.
+      final atStart = 1 - _part(low, 0, 0.04);
+      final atEnd = 1 - _part(turns - high, 0, 0.04);
+      final soft = math.min(0.09, (high - low) / 2);
+      // Room for the round start, which reaches back over the top.
+      const pad = 0.03;
+      Color shade(double alpha) => light.withValues(alpha: 0.85 * alpha);
+      canvas.drawArc(
+        box,
+        -math.pi / 2 + 2 * math.pi * low,
+        2 * math.pi * (high - low),
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = flow.strokeWidth
+          ..shader = SweepGradient(
+            colors: [shade(atStart), shade(1), shade(1), shade(atEnd)],
+            stops: [
+              for (final at in [low, low + soft, high - soft, high])
+                math.min(1, at + pad),
+            ],
+            transform: const GradientRotation(
+              -math.pi / 2 - 2 * math.pi * pad,
+            ),
+          ).createShader(box),
+      );
+    }
+    // The end lights up while the stream pushes it on or leaves it.
+    final busy = back
+        ? _part(t, 0, 0.1) * (1 - _part(t, last, last + 0.15))
+        : _part(t, way - 0.06, way + 0.06) * (1 - _part(t, 0.85, 1));
+    if (busy <= 0) return;
+    final angle = 2 * math.pi * turns;
+    canvas.drawCircle(
+      centre + Offset(math.sin(angle), -math.cos(angle)) * flow.radius,
+      flow.strokeWidth * 0.6,
+      Paint()
+        ..color = light.withValues(alpha: 0.7 * busy)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, flow.strokeWidth / 3),
+    );
+  }
+
   @override
   bool shouldRepaint(_FlowPainter old) =>
       old.back != back ||
+      old.flow.end != flow.end ||
       old.flow.from != flow.from ||
       old.flow.to != flow.to;
 }
@@ -229,7 +335,7 @@ class _GoalWaveState extends State<GoalWave>
   late final AnimationController _wave = AnimationController(
     vsync: this,
     // The ring closes first.
-    duration: const Duration(milliseconds: 2300),
+    duration: const Duration(milliseconds: 2700),
     value: 1,
   );
 
@@ -266,7 +372,7 @@ class _WavePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (wave.value <= 0 || wave.value >= 1) return;
-    final t = _part(wave.value, 0.26, 1);
+    final t = _part(wave.value, 0.36, 1);
     if (t <= 0) return;
     final box = Offset.zero & size;
     final centre = Offset(size.width / 2, size.height - goal.ringUp);

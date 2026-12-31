@@ -178,6 +178,13 @@ class GlowRing extends StatefulWidget {
   /// not something logged, and makes no ripples.
   final Object? rippleScope;
 
+  /// Kept up to date with where the ring ends, also while it slides.
+  final RingEnd? end;
+
+  /// How it slides to a new [percent].
+  final Duration slide;
+  final Curve slideCurve;
+
   final RevealKey? once;
   final Widget Function(BuildContext context, double shown) builder;
 
@@ -190,6 +197,9 @@ class GlowRing extends StatefulWidget {
     required this.strokeWidth,
     required this.rippleValue,
     this.rippleScope,
+    this.end,
+    this.slide = const Duration(milliseconds: 800),
+    this.slideCurve = AppMotion.emphasized,
     this.once,
     required this.builder,
   });
@@ -210,7 +220,7 @@ class GlowRing extends StatefulWidget {
 class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
   late final AnimationController _ripple;
   late final AnimationController _move;
-  late final Animation<double> _moved;
+  late final CurvedAnimation _moved;
   late double _from;
 
   /// The way the ripples run.
@@ -231,10 +241,10 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
     _from = widget.percent;
     _move = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 800),
+      duration: widget.slide,
       value: 1,
     );
-    _moved = CurvedAnimation(parent: _move, curve: AppMotion.emphasized);
+    _moved = CurvedAnimation(parent: _move, curve: widget.slideCurve);
     _ripple = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1300),
@@ -247,6 +257,8 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
     super.didUpdateWidget(old);
     if (old.percent != widget.percent) {
       _from = _tipTowards(old.percent);
+      _moved.curve = widget.slideCurve;
+      _move.duration = widget.slide;
       // A timer's small steps need no slide of their own.
       if (motionOff(context) || (widget.percent - old.percent).abs() < 0.005) {
         _move.value = 1;
@@ -265,6 +277,7 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _moved.dispose();
     _move.dispose();
     _ripple.dispose();
     _halo.dispose();
@@ -304,8 +317,11 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
                 clipper: _RingClipper(widget, t),
                 child: AnimatedBuilder(
                   animation: _move,
-                  builder: (context, _) =>
-                      widget.builder(context, _tip.clamp(0.0, 1.0)),
+                  builder: (context, _) {
+                    final tip = _tip.clamp(0.0, 1.0);
+                    widget.end?.turns = tip;
+                    return widget.builder(context, tip);
+                  },
                 ),
               ),
             ),
@@ -331,6 +347,12 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
         ),
       ),
       );
+}
+
+/// Where a [GlowRing] ends right now, 0 to 1 from the top, for whoever draws
+/// something that belongs to its end.
+class RingEnd {
+  double turns = 0;
 }
 
 /// The part of the entrance in which the ring is drawn.

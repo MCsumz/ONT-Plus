@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
+import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
 /// The day Home shows, with arrows to step through days, a tap on the date
@@ -8,6 +9,11 @@ import 'package:opennutritracker/generated/l10n.dart';
 class HomeDateBar extends StatelessWidget {
   final DateTime day;
   final DateTime today;
+
+  /// Minutes after midnight at which the day starts. Until then today is
+  /// still the date before, which this then says.
+  final int dayStartMinutes;
+  final VoidCallback? onDayStart;
   final bool canGoBack;
   final bool canGoForward;
   final VoidCallback onPrevious;
@@ -24,6 +30,8 @@ class HomeDateBar extends StatelessWidget {
     super.key,
     required this.day,
     required this.today,
+    this.dayStartMinutes = 0,
+    this.onDayStart,
     required this.canGoBack,
     required this.canGoForward,
     required this.onPrevious,
@@ -49,6 +57,8 @@ class HomeDateBar extends StatelessWidget {
     final locale = Localizations.localeOf(context).toLanguageTag();
     final date = DateFormat.MMMEd(locale).format(day);
     final isToday = offset == 0;
+    final stillYesterday =
+        isToday && !DateUtils.isSameDay(DayBoundaryCalc.now, today);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -105,6 +115,33 @@ class HomeDateBar extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      if (stillYesterday && dayStartMinutes > 0)
+                        Semantics(
+                          identifier: 'home-day-start',
+                          button: true,
+                          child: InkWell(
+                            borderRadius: Dimens.borderRadiusM,
+                            onTap: onDayStart,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: Dimens.spacing8,
+                                vertical: Dimens.spacing4,
+                              ),
+                              child: Text(
+                                s.homeDayStartHint(
+                                  DateFormat.Hm(locale).format(
+                                    DateTime(2000, 1, 1, 0, dayStartMinutes),
+                                  ),
+                                ),
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                     ],

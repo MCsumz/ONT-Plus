@@ -56,12 +56,23 @@ class TrendsBloc extends Bloc<TrendsEvent, TrendsState> {
       final keepShown = event.quiet && state is TrendsLoaded;
       if (!keepShown) emit(const TrendsLoading());
       try {
-        final now = DateTime.now();
-        final today = DateTime(now.year, now.month, now.day);
+        final config = await _getConfigUsecase.getConfig();
+        // The day Home and the Diary call today, which before the configured
+        // start of the day is still the date before.
+        final today = DayBoundaryCalc.currentLogicalDayMinutes(
+          config.dayStartOffsetTotalMinutes,
+        );
         // Today's tracked day is stamped with the time it was created, so the
         // range end must cover the whole day or today drops out of the result
         // (the range filter is inclusive but compares against this instant).
-        final endOfToday = DateTime(now.year, now.month, now.day, 23, 59, 59);
+        final endOfToday = DateTime(
+          today.year,
+          today.month,
+          today.day,
+          23,
+          59,
+          59,
+        );
         // rangeDays 0 is the "All" chip: pull a wide window and let the actual
         // span fall out of the earliest data point below.
         final isAll = event.rangeDays == 0;
@@ -78,16 +89,19 @@ class TrendsBloc extends Bloc<TrendsEvent, TrendsState> {
         // The 7 days before this week, for a week-over-week consistency delta.
         final priorWeek = await _getTrackedDayUsecase.getTrackedDaysByRange(
           today.subtract(const Duration(days: 13)),
-          DateTime(now.year, now.month, now.day - 7, 23, 59, 59),
+          DateTime(today.year, today.month, today.day - 7, 23, 59, 59),
         );
         final user = await _getUserUsecase.getUserData();
-        final config = await _getConfigUsecase.getConfig();
 
-        // Water totalled per calendar day; the card fills missing days with 0.
+        // Water totalled per day as Home does; the card fills missing days
+        // with 0.
         final waterEntries = await _getWaterIntakeUsecase.getAllEntries();
         final waterByDay = <DateTime, int>{};
         for (final e in waterEntries) {
-          final d = DateTime(e.dateTime.year, e.dateTime.month, e.dateTime.day);
+          final d = DayBoundaryCalc.logicalDayOfMinutes(
+            e.dateTime,
+            config.dayStartOffsetTotalMinutes,
+          );
           waterByDay[d] = (waterByDay[d] ?? 0) + e.amountMl;
         }
 

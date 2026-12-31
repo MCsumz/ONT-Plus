@@ -187,6 +187,38 @@ void main() {
     WeightTrendChart.clock = DateTime.now;
   });
 
+  // Weighed once a week, a week holds one reading: it said to log two days
+  // under a card that already gave the weekly change.
+  testWidgets('reaches back to the last two readings, no further',
+      (tester) async {
+    WeightTrendChart.clock = () => DateTime(2026, 12, 31, 2, 15);
+    final data = await _pumpChart(
+      tester,
+      entries: [
+        _entry(DateTime(2026, 11, 20), 98),
+        _entry(DateTime(2026, 12, 14), 96.4),
+        _entry(DateTime(2026, 12, 28), 96.1),
+      ],
+      windowDays: 7,
+    );
+    final spots = data.lineBarsData.first.spots;
+    expect(spots.map((s) => s.x), [0, 14]);
+    expect(data.maxX, 17);
+    expect(_bottomLabel(data, 0), _mmmd(DateTime(2026, 12, 14)));
+  });
+
+  test('a range that holds two readings stays as it is', () {
+    WeightTrendChart.clock = () => DateTime(2026, 12, 31);
+    int days(List<int> daysAgo) => WeightTrendChart.daysToShow([
+      for (final ago in daysAgo) _entry(DateTime(2026, 12, 31 - ago), 80),
+    ], 7);
+    expect(days([0, 3, 20]), 7);
+    expect(days([5, 6]), 7);
+    expect(days([2]), 7);
+    expect(days([]), 7);
+    expect(days([10, 12]), 13);
+  });
+
   group('calendar window (any zone)', () {
     testWidgets(
       'draws every entry of the last windowDays calendar days, one x per '

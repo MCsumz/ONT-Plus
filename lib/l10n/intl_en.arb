@@ -1230,6 +1230,8 @@
   "@yearsLabel": {"placeholders": {"age": {"type": "int"}}},
   "logWaterAmountLabel": "Add {amount} ml",
   "logWaterAmountLabelFlOz": "Add {amount} fl.oz",
+  "homeDayStartHint": "New day starts at {time}",
+  "@homeDayStartHint": {"placeholders": {"time": {"type": "String"}}},
   "logWaterClearLabel": "Remove all",
   "logWaterClearedLabel": "{amount} ml of water removed",
   "@logWaterClearedLabel": {"placeholders": {"amount": {"type": "int"}}},

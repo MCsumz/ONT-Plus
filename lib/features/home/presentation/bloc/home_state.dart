@@ -68,6 +68,9 @@ class HomeLoadedState extends HomeState {
   /// (weight, water, fasting, the calorie widget) show only then.
   final bool isToday;
 
+  /// Minutes after midnight at which the configured day starts.
+  final int dayStartMinutes;
+
   const HomeLoadedState({
     required this.showDisclaimerDialog,
     required this.totalKcalDaily,
@@ -105,6 +108,7 @@ class HomeLoadedState extends HomeState {
     this.showMealMacros = true,
     this.viewedDay,
     this.isToday = true,
+    this.dayStartMinutes = 0,
   });
 
   // Every field, so a reload without a spinner in between still rebuilds
@@ -147,5 +151,6 @@ class HomeLoadedState extends HomeState {
     waterIntakes,
     viewedDay,
     isToday,
+    dayStartMinutes,
   ];
 }

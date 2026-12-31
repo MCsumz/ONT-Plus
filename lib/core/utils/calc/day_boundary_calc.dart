@@ -25,6 +25,9 @@ class DayBoundaryCalc {
   @visibleForTesting
   static DateTime Function() clock = DateTime.now;
 
+  /// Now, by the [clock] everything here reads.
+  static DateTime get now => clock();
+
   /// Returns the wall-clock midnight of the logical day that [moment]
   /// belongs to, given a configured [offsetHours] in the range 0–23.
   ///

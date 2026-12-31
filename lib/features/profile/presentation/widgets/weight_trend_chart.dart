@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -13,7 +15,7 @@ import 'package:opennutritracker/generated/l10n.dart';
 /// target-weight reference, dots on each reading, and a curved line.
 ///
 /// [windowDays] sets how far back the chart looks; entries older than that
-/// are dropped. The y-range is computed from the recorded weights so a
+/// are dropped, unless it holds fewer than two (see [daysToShow]). The y-range is computed from the recorded weights so a
 /// far-away target weight never squashes the trend.
 class WeightTrendChart extends StatelessWidget {
   final List<WeightLogEntity> entries;
@@ -52,6 +54,22 @@ class WeightTrendChart extends StatelessWidget {
     this.movingAverageWindowDays = 7,
   });
 
+  /// [windowDays], or as many more as it takes to reach the last two readings:
+  /// with one a week, a week never holds the two that make a line.
+  static int daysToShow(List<WeightLogEntity> entries, int windowDays) {
+    final now = clock();
+    final today = DateTime(now.year, now.month, now.day);
+    final dates = [
+      for (final e in entries)
+        if (!e.date.isAfter(today)) e.date,
+    ]..sort();
+    if (dates.length < 2) return windowDays;
+    return math.max(
+      windowDays,
+      CalendarDayCalc.daysBetween(dates[dates.length - 2], today) + 1,
+    );
+  }
+
   /// Converts a stored kg value to the chart's y-axis unit.
   double _toChartY(double kg) {
     switch (bodyWeightUnit) {
@@ -70,6 +88,7 @@ class WeightTrendChart extends StatelessWidget {
     final theme = Theme.of(context);
     final lineColor = theme.colorScheme.primary;
 
+    final windowDays = daysToShow(entries, this.windowDays);
     final now = clock();
     final today = DateTime(now.year, now.month, now.day);
     // windowDays calendar days ending today (today sits at the right edge),

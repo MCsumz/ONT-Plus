@@ -23,7 +23,7 @@ class TrendsLoaded extends TrendsState {
   final List<WeightLogEntity> weight; // full weight history, windowed in the UI
   final BodyWeightUnit bodyWeightUnit;
   final double? targetWeightKg; // user's #119 target, for the chart reference
-  final Map<DateTime, int> waterByDay; // ml logged per calendar day
+  final Map<DateTime, int> waterByDay; // ml logged per day
   final int waterGoalMl;
   // #1306: water amounts follow the food unit preference (ml / fl oz).
   final bool usesImperialFoodUnits;
@@ -38,6 +38,10 @@ class TrendsLoaded extends TrendsState {
 
   /// The "Day starts at" boundary, in minutes after midnight.
   final int dayStartMinutes;
+
+  /// Today as Home and the Diary have it.
+  DateTime get today =>
+      DayBoundaryCalc.currentLogicalDayMinutes(dayStartMinutes);
 
   const TrendsLoaded({
     required this.rangeDays,

@@ -103,6 +103,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
       );
 
   final _suppliedIcon = GlobalKey();
+  final _ringEnd = RingEnd();
 
   /// Food logged or removed, not another day.
   static int _flow(_Figures from, _Figures to) {
@@ -226,8 +227,17 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                             ? palette.ringOver
                             : Theme.of(context).colorScheme.primary,
                         radius: _ringRadius,
+                        strokeWidth: _ringWidth,
+                        end: _ringEnd,
                         onArrived: _onArrived,
-                        builder: (context, shown) {
+                        builder: (context, shown, flowing) {
+                          // With drops, as fast as they come; else at once.
+                          final slide = flowing
+                              ? EnergyFlow.filling
+                              : const Duration(milliseconds: 800);
+                          final slideCurve = flowing
+                              ? Curves.easeInOutSine
+                              : AppMotion.emphasized;
                           final gauge = _gauge(
                             context,
                             daily: shown.daily,
@@ -245,6 +255,9 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                         strokeWidth: _ringWidth,
                         rippleValue: shown.supplied,
                         rippleScope: shown.day,
+                        end: _ringEnd,
+                        slide: slide,
+                        slideCurve: slideCurve,
                         // The dashboard's first-ever build shows the real
                         // value at once under the ring's entrance; from then
                         // on [GlowRing] slides it to each new one.
@@ -259,8 +272,8 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             AnimatedFlipCounter(
-                              duration: const Duration(milliseconds: 800),
-                              curve: AppMotion.emphasized,
+                              duration: slide,
+                              curve: slideCurve,
                               value: gauge.figure,
                               textStyle: textTheme.displaySmall?.copyWith(height: 1),
                             ),

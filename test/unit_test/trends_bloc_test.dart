@@ -18,6 +18,7 @@ import 'package:opennutritracker/core/domain/usecase/get_user_activity_usecase.d
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_water_intake_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_weight_log_usecase.dart';
+import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/features/trends/presentation/bloc/trends_bloc.dart';
 
 /// Records the (start, end) ranges it is asked for so the bloc's date-window
@@ -227,6 +228,35 @@ void main() {
       );
     });
 
+    // Home said the 30th, while Trends had an empty 31st at its end.
+    test('before the configured start of the day it ends on the day before',
+        () async {
+      DayBoundaryCalc.clock = () => DateTime(2026, 12, 31, 2, 15);
+      addTearDown(() => DayBoundaryCalc.clock = DateTime.now);
+      config.dayStartOffsetHours = 4;
+      water.result = [
+        WaterIntakeEntity(
+          id: 'a',
+          dateTime: DateTime(2026, 12, 30, 20),
+          amountMl: 500,
+        ),
+        WaterIntakeEntity(
+          id: 'b',
+          dateTime: DateTime(2026, 12, 31, 1),
+          amountMl: 250,
+        ),
+      ];
+
+      final loaded = (await load(const LoadTrendsEvent())).last as TrendsLoaded;
+      expect(loaded.today, DateTime(2026, 12, 30));
+      expect(trackedDay.rangeCalls.first.start, DateTime(2026, 12, 24));
+      expect(trackedDay.rangeCalls.first.end.day, 30);
+      expect(loaded.waterByDay, {DateTime(2026, 12, 30): 750});
+
+      DayBoundaryCalc.clock = () => DateTime(2026, 12, 31, 4);
+      expect(loaded.today, DateTime(2026, 12, 31));
+    });
+
     test('RefreshTrendsEvent before the first load does nothing', () async {
       final emitted = await load(const RefreshTrendsEvent());
 
@@ -329,6 +359,10 @@ void main() {
 
     test('loads the window\'s entries and activities by the day boundary, '
         'and the body weight', () async {
+      // After the boundary, whenever this runs.
+      DayBoundaryCalc.clock =
+          () => DateTime(today.year, today.month, today.day, 12);
+      addTearDown(() => DayBoundaryCalc.clock = DateTime.now);
       final intakes = _FakeGetIntakeUsecase();
       final activities = _FakeGetUserActivityUsecase();
       config

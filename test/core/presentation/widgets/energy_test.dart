@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opennutritracker/core/presentation/widgets/energy.dart';
+import 'package:opennutritracker/core/presentation/widgets/glow.dart';
 
 void main() {
   Widget app(Widget child, {bool still = false}) => MaterialApp(
@@ -31,11 +32,31 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('1'), findsOneWidget);
       expect(arrivals, isEmpty);
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('5'), findsOneWidget);
       expect(arrivals, [(1, 5)]);
       await tester.pumpAndSettle();
       expect(arrivals, hasLength(1));
+    });
+
+    testWidgets('the ring fills from the first drop there to the last',
+        (tester) async {
+      var flowing = false;
+      await tester.pumpWidget(flow(1));
+      await tester.pumpWidget(flow(5));
+      var arrived = Duration.zero;
+      var ended = Duration.zero;
+      const step = Duration(milliseconds: 20);
+      for (var at = step; tester.hasRunningAnimations; at += step) {
+        await tester.pump(step);
+        flowing = find.text('5').evaluate().isNotEmpty;
+        if (flowing && arrived == Duration.zero) arrived = at;
+        ended = at;
+      }
+      expect(
+        (ended - arrived - EnergyFlow.filling).inMilliseconds.abs(),
+        lessThan(120),
+      );
     });
 
     testWidgets('for removed food the ring goes down while drops flow back',
@@ -129,6 +150,7 @@ class _Flow extends StatefulWidget {
 
 class _FlowState extends State<_Flow> {
   final _source = GlobalKey();
+  final _end = RingEnd();
 
   @override
   Widget build(BuildContext context) => Column(
@@ -141,8 +163,10 @@ class _FlowState extends State<_Flow> {
             from: Colors.teal,
             to: Colors.green,
             radius: 80,
+            strokeWidth: 16,
+            end: _end,
             onArrived: widget.onArrived,
-            builder: (context, shown) =>
+            builder: (context, shown, _) =>
                 SizedBox.square(dimension: 180, child: Text('$shown')),
           ),
         ],

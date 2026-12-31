@@ -339,6 +339,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         waterIntakes: waterIntakes,
         viewedDay: day,
         isToday: isToday,
+        dayStartMinutes: configData.dayStartOffsetTotalMinutes,
       ),
     );
     // The home-screen widget always shows today.

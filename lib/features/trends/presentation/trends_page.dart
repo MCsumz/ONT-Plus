@@ -62,8 +62,7 @@ class _TrendsView extends StatelessWidget {
         if (state is! TrendsLoaded) {
           return const Center(child: CircularProgressIndicator());
         }
-        final now = DateTime.now();
-        final today = DateTime(now.year, now.month, now.day);
+        final today = state.today;
         final window = state.windowDays;
         final calories = CalorieSummary.of(state.days, today, window);
         final macros = MacroAverages.of(state.days);
@@ -167,6 +166,7 @@ class _TrendsView extends StatelessWidget {
               gap,
             ],
             _WaterTrendCard(
+              today: today,
               waterByDay: state.waterByDay,
               goalMl: state.waterGoalMl,
               rangeDays: window,
@@ -279,6 +279,7 @@ class _RangeSelector extends StatelessWidget {
 }
 
 class _WaterTrendCard extends StatelessWidget {
+  final DateTime today;
   final Map<DateTime, int> waterByDay;
   final int goalMl;
   final int rangeDays;
@@ -286,6 +287,7 @@ class _WaterTrendCard extends StatelessWidget {
   final bool usesImperialUnits;
   final int goalMetDays;
   const _WaterTrendCard({
+    required this.today,
     required this.waterByDay,
     required this.goalMl,
     required this.rangeDays,
@@ -303,8 +305,6 @@ class _WaterTrendCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final color = TrendsColors.of(context).water;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
     final spots = <FlSpot>[];
     var sum = 0;
     var loggedDays = 0;
@@ -479,7 +479,9 @@ class _WeightCard extends StatelessWidget {
   /// in it to the latest; null with fewer than two readings.
   String? _changeLabel(BuildContext context) {
     final now = DateTime.now();
-    final start = DateTime(now.year, now.month, now.day - (rangeDays - 1));
+    // The days the chart below shows.
+    final days = WeightTrendChart.daysToShow(entries, rangeDays);
+    final start = DateTime(now.year, now.month, now.day - (days - 1));
     final shown = [
       for (final e in entries)
         if (!e.date.isBefore(start)) e,

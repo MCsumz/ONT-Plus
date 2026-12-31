@@ -162,9 +162,8 @@ void main() {
       );
     });
 
-    testWidgets('default 30d hides an older point (showing empty state), '
-        'selecting 60d shows chart, and selecting All shows chart '
-        'with very old history', (tester) async {
+    testWidgets('default 30d reaches back to the last two points, '
+        'and 60d and All show the chart with older history', (tester) async {
       final today = DateTime.now();
       DateTime day(int daysAgo) {
         final d = today.subtract(Duration(days: daysAgo));
@@ -180,12 +179,13 @@ void main() {
       await tester.pumpWidget(_wrap(_buildScreen(entries)));
       await tester.pumpAndSettle();
 
-      // Default selected is 30d: only 1 point (today) is in window, so chart shows empty state.
+      // Default selected is 30d, which holds only today's point: with the one
+      // 45 days ago there is a line to show all the same.
+      expect(find.byKey(const Key('weightHistoryChart')), findsOneWidget);
       expect(
         find.byKey(const Key('weightHistoryChartEmptyState')),
-        findsOneWidget,
+        findsNothing,
       );
-      expect(find.byKey(const Key('weightHistoryChart')), findsNothing);
 
       // Tap 60d segment: should now include the 45-day-old point, showing the chart.
       final button60 = find.text('60d');

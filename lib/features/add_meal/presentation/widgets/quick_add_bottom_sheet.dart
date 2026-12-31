@@ -79,8 +79,8 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
 
   bool _saving = false;
 
-  /// The entry's food id, fixed up front: an optional photo is stored under
-  /// it, as custom foods store theirs.
+  /// The entry's food id, fixed up front: the names of its photos start with
+  /// it, as those of custom foods do.
   final String _mealCode = IdGenerator.getUniqueID();
 
   /// The photo taken or picked for this entry, relative to the app's image
@@ -92,17 +92,15 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
   String? _photoFile;
   bool _pickingPhoto = false;
 
-  /// Set once the entry is logged or listed; a photo of an entry that was
-  /// not is removed when the sheet closes.
-  bool _photoKept = false;
-
-  /// While editing: the meal the entry is filed under, the photos taken in
-  /// this sheet (only those are ever deleted here — the entry's own may be
-  /// shared with a copy of it), and the fields' text as they opened, to
-  /// tell what changed.
-  late IntakeTypeEntity _type = widget.intakeType;
+  /// The photos taken in this sheet, and the one of them the entry was saved
+  /// with, if it was. The others go when the sheet closes. A logged entry's
+  /// own photo is never deleted here: a copy of the entry may show it too.
   final List<String> _pickedPhotos = [];
   String? _savedPhoto;
+
+  /// While editing: the meal the entry is filed under, and the fields' text
+  /// as they opened, to tell what changed.
+  late IntakeTypeEntity _type = widget.intakeType;
   final Map<TextEditingController, String> _openedWith = {};
 
   bool get _isEditing => widget.editing != null;
@@ -164,15 +162,8 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
 
   @override
   void dispose() {
-    if (_isEditing) {
-      for (final photo in _pickedPhotos) {
-        if (photo != _savedPhoto) UserImageStorage.delete(photo);
-      }
-    } else {
-      final photo = _photoPath;
-      if (photo != null && !_photoKept) {
-        UserImageStorage.delete(photo);
-      }
+    for (final photo in _pickedPhotos) {
+      if (photo != _savedPhoto) UserImageStorage.delete(photo);
     }
     widget.logTray?.removeListener(_onTrayChanged);
     _titleController.removeListener(_onRequiredFieldChanged);
@@ -212,18 +203,22 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
   Future<void> _pickPhoto(ImageSource source) async {
     setState(() => _pickingPhoto = true);
     try {
-      // Compressed and stored like a custom food's photo. A new entry's
-      // under its food id, so a retake replaces it in place; a logged
-      // entry's under a fresh name each time (see [EntryPhoto.newOwnerId]).
+      // Compressed and stored like a custom food's photo, under a fresh name
+      // each time: under the same one, the first stayed on screen.
       final editing = widget.editing;
       final relative = await EntryPhoto.pick(
         source,
-        editing == null ? _mealCode : EntryPhoto.newOwnerId(editing.id),
+        editing == null
+            ? UserImageStorage.newOwnerId(_mealCode)
+            : EntryPhoto.newOwnerId(editing.id),
       );
       if (relative == null) return;
-      if (editing != null) _pickedPhotos.add(relative);
+      if (!mounted) {
+        await UserImageStorage.delete(relative);
+        return;
+      }
+      _pickedPhotos.add(relative);
       final file = await UserImageStorage.absolutePath(relative);
-      FileImage(File(file)).evict();
       if (mounted) {
         setState(() {
           _photoPath = relative;
@@ -246,7 +241,7 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
     });
     // A logged entry's own photo stays on the phone: a copy of the entry
     // may show it too.
-    if (_isEditing && !_pickedPhotos.remove(photo)) return;
+    if (!_pickedPhotos.remove(photo)) return;
     await UserImageStorage.delete(photo);
   }
 
@@ -326,7 +321,7 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
       // Asked again, not taken from the press: a food that reached the list
       // since must not be left behind by logging on its own.
       if (logTray != null && (toList || _addsToList)) {
-        _photoKept = true;
+        _savedPhoto = _photoPath;
         logTray.add(
           LogTrayItem(
             meal: intake.meal,
@@ -349,7 +344,7 @@ class _QuickAddBottomSheetState extends State<QuickAddBottomSheet> {
         if (mounted) setState(() => _saving = false);
         return;
       }
-      _photoKept = true;
+      _savedPhoto = _photoPath;
 
       locator<HomeBloc>().add(const LoadItemsEvent());
       locator<DiaryBloc>().add(const LoadDiaryYearEvent());

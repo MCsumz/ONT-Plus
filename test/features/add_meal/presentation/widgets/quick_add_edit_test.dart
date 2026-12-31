@@ -10,6 +10,7 @@ import 'package:opennutritracker/core/utils/energy_unit_provider.dart';
 import 'package:opennutritracker/core/utils/entry_photo.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
+import 'package:opennutritracker/features/add_meal/presentation/widgets/quick_add_bottom_sheet.dart';
 import 'package:opennutritracker/features/meal_detail/meal_detail_screen.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -373,6 +374,78 @@ void main() {
 
       expect(result(), isNull);
       expect(file.existsSync(), isFalse);
+    });
+
+    Future<void> openNew(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(600, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ChangeNotifierProvider<EnergyUnitProvider>(
+          create: (_) => EnergyUnitProvider(),
+          child: MaterialApp(
+            localizationsDelegates: const [S.delegate],
+            supportedLocales: S.supportedLocales,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    builder: (_) => QuickAddBottomSheet(
+                      intakeType: IntakeTypeEntity.lunch,
+                      day: DateTime(2026, 12, 6),
+                    ),
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+    }
+
+    File stored(String ownerId) =>
+        File('${documents.path}/meal_images/$ownerId.webp');
+
+    testWidgets('another photo takes the place of the first in a new entry', (
+      tester,
+    ) async {
+      await openNew(tester);
+      String shown() {
+        final image = tester
+            .widget<Image>(
+              find.descendant(
+                of: find.byWidgetPredicate(
+                  (w) =>
+                      w is Semantics &&
+                      w.properties.identifier == 'quick-add-photo-preview',
+                ),
+                matching: find.byType(Image),
+              ),
+            )
+            .image;
+        final file = image is ResizeImage ? image.imageProvider : image;
+        return (file as FileImage).file.path;
+      }
+
+      await tapButton(tester, l10nEn.mealImagePickFromGallery);
+      expect(shown(), endsWith('${picked.single}.webp'));
+      await tapButton(tester, l10nEn.mealImagePickFromGallery);
+
+      // Under the same name the first stayed on screen.
+      expect(picked.toSet(), hasLength(2));
+      expect(shown(), endsWith('${picked.last}.webp'));
+
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      await settleFiles(tester);
+      for (final owner in picked) {
+        expect(stored(owner).existsSync(), isFalse);
+      }
     });
   });
 }
