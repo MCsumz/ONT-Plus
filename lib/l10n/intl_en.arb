@@ -1963,6 +1963,9 @@
   "@copyDayDone": {
     "placeholders": { "count": { "type": "int" }, "day": { "type": "String" } }
   },
+  "whatsNewTitle": "What’s new",
+  "whatsNewSubtitle": "What changed in each version",
+  "whatsNewInstalled": "Installed",
   "appUpdateLabel": "App update",
   "appUpdateNewBadge": "New",
   "appUpdateAvailable": "ONT+ {version} is here",

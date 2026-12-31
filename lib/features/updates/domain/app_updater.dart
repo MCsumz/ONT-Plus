@@ -242,11 +242,15 @@ class AppUpdater extends ChangeNotifier {
       _remember(_state.copyWith(automatic: on));
 
   /// Puts [available] off, but no version after it.
+  ///
+  /// Whether asked for before or not, it is not to go on by itself then.
   Future<void> postpone() => _remember(
-    _state.copyWith(
-      postponedUntil: _now().add(postponeFor),
-      postponedVersion: available?.version,
-    ),
+    _state
+        .copyWith(
+          postponedUntil: _now().add(postponeFor),
+          postponedVersion: available?.version,
+        )
+        .wanted(null),
   );
 
   /// Its message was closed without an answer: not again before ONT+ is
@@ -254,7 +258,9 @@ class AppUpdater extends ChangeNotifier {
   void closed() => _closed = available?.version;
 
   Future<void> skip() async {
-    await _remember(_state.copyWith(skippedVersion: available?.version));
+    await _remember(
+      _state.copyWith(skippedVersion: available?.version).wanted(null),
+    );
     if (_progress == null) await _tidy();
     notifyListeners();
   }

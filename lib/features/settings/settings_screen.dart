@@ -48,6 +48,7 @@ import 'package:opennutritracker/features/add_meal/domain/usecase/run_ai_endpoin
 import 'package:opennutritracker/features/settings/presentation/widgets/ai_assist_dialog.dart';
 import 'package:opennutritracker/features/updates/domain/app_updater.dart';
 import 'package:opennutritracker/features/updates/presentation/app_update_tile.dart';
+import 'package:opennutritracker/features/updates/presentation/whats_new_screen.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
@@ -701,6 +702,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     palette: palette,
                     updater: locator<AppUpdater>(),
                   ),
+                SettingsTile(
+                  identifier: 'settings-whats-new',
+                  palette: palette,
+                  icon: Icons.auto_awesome_rounded,
+                  title: S.of(context).whatsNewTitle,
+                  subtitle: S.of(context).whatsNewSubtitle,
+                  showChevron: true,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => WhatsNewScreen(
+                        updater: locator.isRegistered<AppUpdater>()
+                            ? locator<AppUpdater>()
+                            : null,
+                      ),
+                    ),
+                  ),
+                ),
                 SettingsTile(
                   identifier: 'settings-support',
                   palette: palette,

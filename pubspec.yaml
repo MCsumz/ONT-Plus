@@ -137,6 +137,8 @@ flutter:
     - shaders/ring.frag
 
   assets:
+    # Shown under Settings > What's new.
+    - CHANGELOG.md
     - assets/icon/ont_logo_square.svg
     - assets/icon/ont_splash_rings.svg
     - assets/icon/ont_splash_spoon.svg

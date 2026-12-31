@@ -168,6 +168,27 @@ void main() {
     expect(installed, hasLength(1));
   });
 
+  test('put off or skipped after a lost connection, it stays put', () async {
+    for (final answer in [
+      (AppUpdater it) => it.postpone(),
+      (AppUpdater it) => it.skip(),
+    ]) {
+      await found();
+      status = 503;
+      final it = updater();
+      await it.load();
+      await it.downloadAndInstall();
+      expect(it.isWanted, isTrue);
+      await answer(it);
+      expect(it.isWanted, isFalse);
+      status = 200;
+      ranges.clear();
+      await updater().setInFront(true);
+      expect(ranges, isEmpty);
+      expect(installed, isEmpty);
+    }
+  });
+
   test('ready in the background, it installs on the way back', () async {
     await found();
     final it = updater();
