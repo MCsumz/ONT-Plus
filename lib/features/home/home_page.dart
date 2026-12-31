@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 import 'package:opennutritracker/features/home/presentation/widgets/copy_day_sheet.dart';
 import 'package:opennutritracker/core/presentation/widgets/motion.dart';
+import 'package:opennutritracker/core/presentation/widgets/sliding_tabs.dart';
 import 'package:opennutritracker/core/domain/entity/calories_profile_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/user_gender_entity.dart';
@@ -117,8 +118,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  /// Another day is only browsed while Home is open: whoever comes back from
+  /// another tab finds today.
+  void _backToToday() {
+    if (_homeBloc.viewedDay != null) {
+      _homeBloc.add(const ChangeHomeDayEvent(null));
+    }
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      OnTabLeft(onLeft: _backToToday, child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) {
     return BlocBuilder<HomeBloc, HomeState>(
       bloc: _homeBloc,
       builder: (context, state) {
@@ -189,7 +201,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     if (state == AppLifecycleState.resumed) {
       log.info('App resumed');
-      // Home stays on the day being browsed for the session; only a long
+      // Home stays on the day being browsed; only another tab or a long
       // absence brings it back to today (HomeBloc.appResumed).
       _homeBloc.appResumed();
       unawaited(_importHealthWorkouts());

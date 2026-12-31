@@ -298,6 +298,12 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         _selectedPageIndex != _trendsPageIndex) {
       locator<TrendsBloc>().add(const RefreshTrendsEvent(quiet: true));
     }
+    // Back before Home was out of view, where it returns to today by itself.
+    if (selectedIndex == 0 &&
+        _selectedPageIndex != 0 &&
+        locator<HomeBloc>().viewedDay != null) {
+      locator<HomeBloc>().add(const ChangeHomeDayEvent(null));
+    }
     if (selectedIndex != _selectedPageIndex) Haptics.tick();
     FrameWatch.instance.tab = _tabNames[selectedIndex];
     setState(() {

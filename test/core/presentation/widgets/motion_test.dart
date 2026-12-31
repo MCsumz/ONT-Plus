@@ -123,6 +123,30 @@ void main() {
       expect(find.text('at 2'), findsOneWidget);
     });
 
+    testWidgets('does not hold back another scope', (tester) async {
+      Widget page(int value, String day, {required bool open}) => _host(
+            Visibility(
+              visible: open,
+              maintainState: true,
+              maintainAnimation: true,
+              child: HoldUntilSeen(
+                value: value,
+                scope: day,
+                builder: (_, shown) => Text('at $shown'),
+              ),
+            ),
+          );
+      Finder at(int value) => find.text('at $value', skipOffstage: false);
+      await tester.pumpWidget(page(1, 'mon', open: true));
+      await wait(tester);
+      await tester.pumpWidget(page(1, 'mon', open: false));
+      await tester.pumpWidget(page(2, 'mon', open: false));
+      await wait(tester);
+      expect(at(1), findsOneWidget);
+      await tester.pumpWidget(page(3, 'tue', open: false));
+      expect(at(3), findsOneWidget);
+    });
+
     testWidgets('waits until most of it is scrolled into view',
         (tester) async {
       final scroll = ScrollController();

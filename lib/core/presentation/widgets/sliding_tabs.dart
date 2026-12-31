@@ -230,3 +230,31 @@ class _SlidingTabsState extends State<SlidingTabs>
         ),
       );
 }
+
+/// Calls [onLeft] each time the page of [SlidingTabs] it is on has gone out
+/// of view for another one: what it changes then is not seen changing.
+/// Pages pushed on top of it do not count.
+class OnTabLeft extends StatefulWidget {
+  final VoidCallback onLeft;
+  final Widget child;
+
+  const OnTabLeft({super.key, required this.onLeft, required this.child});
+
+  @override
+  State<OnTabLeft> createState() => _OnTabLeftState();
+}
+
+class _OnTabLeftState extends State<OnTabLeft> {
+  bool _inView = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final before = _inView;
+    _inView = Visibility.of(context);
+    if (before && !_inView) widget.onLeft();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

@@ -102,6 +102,9 @@ class _DashboardWidgetState extends State<DashboardWidget> {
         strokeWidth: _ringWidth,
       );
 
+  DateTime? get _day =>
+      widget.day == null ? null : DateUtils.dateOnly(widget.day!);
+
   final _suppliedIcon = GlobalKey();
   final _ringEnd = RingEnd();
 
@@ -210,13 +213,12 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                       // this one: the ring waits until it is in view again
                       // to show what that changed.
                       child: HoldUntilSeen<_Figures>(
+                        scope: _day,
                         value: (
                           daily: widget.totalKcalDaily,
                           left: widget.totalKcalLeft,
                           supplied: widget.totalKcalSupplied,
-                          day: widget.day == null
-                              ? null
-                              : DateUtils.dateOnly(widget.day!),
+                          day: _day,
                         ),
                         builder: (context, seen) => EnergyFlow<_Figures>(
                         value: seen,
@@ -305,6 +307,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                   color: palette.carbs,
                   palette: palette,
                   breath: breath,
+                  day: _day,
                   order: 0,
                 ),
               ),
@@ -317,6 +320,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                   color: palette.fat,
                   palette: palette,
                   breath: breath,
+                  day: _day,
                   order: 1,
                 ),
               ),
@@ -329,6 +333,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                   color: palette.protein,
                   palette: palette,
                   breath: breath,
+                  day: _day,
                   order: 2,
                 ),
               ),
@@ -390,6 +395,7 @@ class _MacroTile extends StatelessWidget {
   /// The light passes through the tiles one after the other, by [order].
   final Animation<double> breath;
   final int order;
+  final DateTime? day;
 
   const _MacroTile({
     required this.label,
@@ -399,10 +405,12 @@ class _MacroTile extends StatelessWidget {
     required this.palette,
     required this.breath,
     required this.order,
+    required this.day,
   });
 
   @override
   Widget build(BuildContext context) => HoldUntilSeen(
+        scope: day,
         value: (intake: intake, goal: goal),
         builder: (context, shown) => _tile(context, shown.intake, shown.goal),
       );

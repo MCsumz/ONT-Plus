@@ -208,7 +208,16 @@ class HoldUntilSeen<T> extends StatefulWidget {
   /// Builds with the value to show, for now an older one.
   final Widget Function(BuildContext context, T shown) builder;
 
-  const HoldUntilSeen({super.key, required this.value, required this.builder});
+  /// What the value is about, such as the day. The first one of another scope
+  /// is no change to show, so it goes through at once, seen or not.
+  final Object? scope;
+
+  const HoldUntilSeen({
+    super.key,
+    required this.value,
+    this.scope,
+    required this.builder,
+  });
 
   /// How long it has to be in view first: a page needs that long to slide
   /// away, a sheet to close.
@@ -266,7 +275,9 @@ class _HoldUntilSeenState<T> extends State<HoldUntilSeen<T>> {
   @override
   void didUpdateWidget(covariant HoldUntilSeen<T> old) {
     super.didUpdateWidget(old);
-    if (_seen || motionOff(context)) _shown = widget.value;
+    if (_seen || widget.scope != old.scope || motionOff(context)) {
+      _shown = widget.value;
+    }
     // What is above it may have changed its height.
     _checkLater();
   }
