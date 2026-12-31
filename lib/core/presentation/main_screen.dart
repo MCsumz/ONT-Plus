@@ -156,9 +156,8 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       if (!offer || !mounted) return;
       if (ModalRoute.of(context)?.isCurrent != true) return;
       await AppUpdateSheet.show(context, updater);
-      // Closed without asking for it counts as Later. Once asked for, it goes
-      // on by itself.
-      if (!updater.isWanted) await updater.postpone();
+      // Closed without an answer, it comes back with the next start.
+      updater.closed();
     } finally {
       _checkingForUpdate = false;
     }

@@ -13,6 +13,20 @@ import 'package:package_info_plus/package_info_plus.dart';
 // Downloads from a real server on this machine, which redirects as GitHub
 // does, loses the connection midway or cannot go on from a part.
 
+/// Only the server of the test, never GitHub itself.
+class _LocalClient extends http.BaseClient {
+  final _inner = http.Client();
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) =>
+      request.url.host == '127.0.0.1'
+      ? _inner.send(request)
+      : throw http.ClientException('No internet', request.url);
+
+  @override
+  void close() => _inner.close();
+}
+
 void main() {
   late HttpServer server;
   late Directory dir;
@@ -85,6 +99,7 @@ void main() {
 
   AppUpdater updater() => AppUpdater(
     store: store,
+    client: _LocalClient.new,
     pause: Duration.zero,
     install: (path) async {
       installed.add(path);

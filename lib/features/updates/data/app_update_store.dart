@@ -10,8 +10,11 @@ class AppUpdateState {
   final bool automatic;
   final DateTime? lastCheck;
 
-  /// Not to be brought up again before this.
+  /// [postponedVersion] is not to be brought up again before this.
   final DateTime? postponedUntil;
+
+  /// The one put off. A later one is brought up all the same.
+  final String? postponedVersion;
 
   /// Not to be brought up at all; a later one is.
   final String? skippedVersion;
@@ -26,6 +29,7 @@ class AppUpdateState {
     this.automatic = true,
     this.lastCheck,
     this.postponedUntil,
+    this.postponedVersion,
     this.skippedVersion,
     this.latest,
     this.wantedAt,
@@ -35,12 +39,14 @@ class AppUpdateState {
     bool? automatic,
     DateTime? lastCheck,
     DateTime? postponedUntil,
+    String? postponedVersion,
     String? skippedVersion,
     AppUpdate? latest,
   }) => AppUpdateState(
     automatic: automatic ?? this.automatic,
     lastCheck: lastCheck ?? this.lastCheck,
     postponedUntil: postponedUntil ?? this.postponedUntil,
+    postponedVersion: postponedVersion ?? this.postponedVersion,
     skippedVersion: skippedVersion ?? this.skippedVersion,
     latest: latest ?? this.latest,
     wantedAt: wantedAt,
@@ -50,6 +56,7 @@ class AppUpdateState {
     automatic: automatic,
     lastCheck: lastCheck,
     postponedUntil: postponedUntil,
+    postponedVersion: postponedVersion,
     skippedVersion: skippedVersion,
     latest: latest,
     wantedAt: at,
@@ -59,6 +66,7 @@ class AppUpdateState {
     'automatic': automatic,
     'lastCheck': lastCheck?.toIso8601String(),
     'postponedUntil': postponedUntil?.toIso8601String(),
+    'postponedVersion': postponedVersion,
     'skippedVersion': skippedVersion,
     'latest': latest?.toJson(),
     'wantedAt': wantedAt?.toIso8601String(),
@@ -70,6 +78,7 @@ class AppUpdateState {
       automatic: json['automatic'] as bool? ?? true,
       lastCheck: date('lastCheck'),
       postponedUntil: date('postponedUntil'),
+      postponedVersion: json['postponedVersion'] as String?,
       skippedVersion: json['skippedVersion'] as String?,
       latest: AppUpdate.fromJson(json['latest']),
       wantedAt: date('wantedAt'),

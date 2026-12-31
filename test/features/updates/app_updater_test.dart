@@ -150,14 +150,14 @@ void main() {
   });
 
   group('checking', () {
-    test('asks GitHub at every start, else every 15 minutes', () async {
+    test('asks GitHub at every start, else every 5 minutes', () async {
       final it = updater();
       expect(await it.checkIfDue(), isTrue);
       expect(
         asked.single.toString(),
         'https://api.github.com/repos/MCsumz/ONT-Plus/releases/latest',
       );
-      now = now.add(const Duration(minutes: 14));
+      now = now.add(const Duration(minutes: 4));
       expect(await it.checkIfDue(), isTrue);
       expect(asked, hasLength(1));
       now = now.add(const Duration(minutes: 1));
@@ -194,6 +194,41 @@ void main() {
       expect(await updater().checkIfDue(), isTrue);
     });
 
+    test('later is only about that version', () async {
+      final it = updater();
+      expect(await it.checkIfDue(), isTrue);
+      await it.postpone();
+      expect(await updater().checkIfDue(), isFalse);
+      release = _release(version: '2.8.21');
+      expect(await updater().checkIfDue(), isTrue);
+    });
+
+    test('put off by an earlier ONT+, for all versions, no longer holds', () async {
+      final store = _MemoryStore()
+        ..state = AppUpdateState(
+          postponedUntil: now.add(const Duration(days: 2)),
+        );
+      expect(await updater(store: store).checkIfDue(), isTrue);
+    });
+
+    test('closed without an answer, it is back with the next start', () async {
+      final it = updater();
+      expect(await it.checkIfDue(), isTrue);
+      it.closed();
+      now = now.add(const Duration(hours: 1));
+      expect(await it.checkIfDue(), isFalse);
+      expect(await updater().checkIfDue(), isTrue);
+    });
+
+    test('an install asked for and done by hand does not hide the next', () async {
+      final store = _MemoryStore()
+        ..state = AppUpdateState(
+          wantedAt: now.subtract(const Duration(hours: 1)),
+          latest: AppUpdate.fromRelease(_release(version: '2.8.19'), _repo),
+        );
+      expect(await updater(store: store).checkIfDue(), isTrue);
+    });
+
     test('a skipped version stays away, the next one does not', () async {
       final it = updater();
       await it.checkIfDue();
@@ -218,7 +253,7 @@ void main() {
       // Not with every glance at the app.
       await it.checkIfDue();
       expect(tried, 1);
-      now = now.add(const Duration(minutes: 15));
+      now = now.add(const Duration(minutes: 1));
       await it.checkIfDue();
       expect(tried, 2);
       expect(await it.check(), isFalse);

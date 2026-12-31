@@ -140,6 +140,22 @@ class AppPalette {
     return white >= _contrastRatio(black, background) ? Colors.white : black;
   }
 
+  /// The accent for a button on the bar a message shows on, which is dark on
+  /// a light page and light on a dark one: as light or dark as it takes to be
+  /// read there, in its own hue.
+  Color get _accentOnMessage {
+    final bar = textStrong;
+    final lighter = bar.computeLuminance() < 0.5;
+    final hsl = HSLColor.fromColor(accent);
+    var lightness = hsl.lightness;
+    var color = accent;
+    while (_contrastRatio(color, bar) < 5 && lightness > 0 && lightness < 1) {
+      lightness = (lightness + (lighter ? 0.02 : -0.02)).clamp(0.0, 1.0);
+      color = hsl.withLightness(lightness).toColor();
+    }
+    return color;
+  }
+
   /// WCAG 2.x contrast ratio between two opaque colours.
   static double _contrastRatio(Color a, Color b) {
     final la = a.computeLuminance();
@@ -175,5 +191,8 @@ class AppPalette {
         outlineVariant: border,
         surfaceTint: Colors.transparent,
         shadow: shadow,
+        // The button in a message. Left out it is [onAccent], which may be as
+        // dark as the message itself.
+        inversePrimary: _accentOnMessage,
       );
 }

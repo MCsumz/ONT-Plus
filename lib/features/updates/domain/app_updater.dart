@@ -41,7 +41,10 @@ class AppUpdater extends ChangeNotifier {
 
   /// It looks by itself whenever ONT+ is started, and this often at most when
   /// it is come back to.
-  static const checkEvery = Duration(minutes: 15);
+  static const checkEvery = Duration(minutes: 5);
+
+  /// After it could not, for example as the phone was still connecting.
+  static const _checkAgainAfter = Duration(minutes: 1);
 
   /// How long "Later" puts a version off.
   static const postponeFor = Duration(days: 3);
@@ -83,8 +86,13 @@ class AppUpdater extends ChangeNotifier {
   Future<void>? _loading;
   Future<bool>? _checking;
   Future<void>? _running;
-  /// When it last tried since ONT+ was started.
+
+  /// When it last tried since ONT+ was started, and whether that worked.
   DateTime? _tried;
+  bool _reached = false;
+
+  /// The version last brought up since ONT+ was started and closed again.
+  String? _closed;
   http.Client? _downloading;
   bool _cancelled = false;
   bool _inFront = true;
@@ -136,6 +144,10 @@ class AppUpdater extends ChangeNotifier {
       _version = AppUpdate.versionIn(info.version);
     }
     _state = await _store.read();
+    // What was asked for is installed, by hand perhaps.
+    if (_state.wantedAt != null && available == null) {
+      await _remember(_state.wanted(null));
+    }
     await _tidy();
     notifyListeners();
   }
@@ -158,7 +170,7 @@ class AppUpdater extends ChangeNotifier {
   Future<bool> checkIfDue() async {
     await load();
     if (!automatic || _version == null || _progress != null) return false;
-    if (!_isWithin(_tried, checkEvery)) {
+    if (!_isWithin(_tried, _reached ? checkEvery : _checkAgainAfter)) {
       await check();
       // In the background a message would only be in the way.
       _problem = null;
@@ -166,10 +178,13 @@ class AppUpdater extends ChangeNotifier {
     }
     final now = _now();
     final update = available;
-    final until = _state.postponedUntil;
+    final until = update?.version == _state.postponedVersion
+        ? _state.postponedUntil
+        : null;
     return update != null &&
         !isWanted &&
         update.version != _state.skippedVersion &&
+        update.version != _closed &&
         (until == null ||
             !now.isBefore(until) ||
             until.difference(now) > postponeFor);
@@ -185,6 +200,7 @@ class AppUpdater extends ChangeNotifier {
     await load();
     if (_progress != null) return false;
     _tried = _now();
+    _reached = false;
     _problem = null;
     notifyListeners();
     final client = _client();
@@ -206,6 +222,7 @@ class AppUpdater extends ChangeNotifier {
         _downloads,
       );
       if (update == null) throw const FormatException('Not a release');
+      _reached = true;
       final isNew = update.version != _state.latest?.version;
       await _remember(_state.copyWith(latest: update, lastCheck: _now()));
       if (isNew && _progress == null) await _tidy();
@@ -223,8 +240,17 @@ class AppUpdater extends ChangeNotifier {
   Future<void> setAutomatic(bool on) =>
       _remember(_state.copyWith(automatic: on));
 
-  Future<void> postpone() =>
-      _remember(_state.copyWith(postponedUntil: _now().add(postponeFor)));
+  /// Puts [available] off, but no version after it.
+  Future<void> postpone() => _remember(
+    _state.copyWith(
+      postponedUntil: _now().add(postponeFor),
+      postponedVersion: available?.version,
+    ),
+  );
+
+  /// Its message was closed without an answer: not again before ONT+ is
+  /// started the next time.
+  void closed() => _closed = available?.version;
 
   Future<void> skip() async {
     await _remember(_state.copyWith(skippedVersion: available?.version));
