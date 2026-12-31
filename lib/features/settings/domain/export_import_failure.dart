@@ -14,6 +14,12 @@ enum ExportImportFailureReason {
   /// the JSON importer, for example, or a DBO whose JSON no longer parses.
   unreadableOrWrongFormat,
 
+  /// The clipboard holds no backup text, or only a part of one.
+  unreadableText,
+
+  /// The backup is too long to be copied as text.
+  textTooLong,
+
   /// The save dialog returned a location, but the bytes did not land there
   /// (or the write itself threw).
   writeFailed,

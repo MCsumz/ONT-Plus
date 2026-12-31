@@ -1,6 +1,10 @@
+import 'dart:isolate';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
+import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
+import 'package:opennutritracker/features/settings/domain/backup_text.dart';
 import 'package:opennutritracker/features/settings/domain/export_import_failure.dart';
 import 'package:opennutritracker/features/settings/domain/usecase/download_sample_csv_usecase.dart';
 import 'package:opennutritracker/features/settings/domain/usecase/download_sample_json_usecase.dart';
@@ -106,6 +110,77 @@ class ExportImportBloc extends Bloc<ExportImportEvent, ExportImportState> {
         }
       } catch (e, stackTrace) {
         emit(_failed('Import (${event.format.name})', e, stackTrace));
+      }
+    });
+
+    on<ExportTextEvent>((event, emit) async {
+      try {
+        emit(ExportImportLoadingState());
+        final archive = await _exportDataUsecase.assembleArchive(
+          format: ExportFormat.json,
+          userActivityJsonFileName: userActivityJsonFileName,
+          userIntakeJsonFileName: userIntakeJsonFileName,
+          trackedDayJsonFileName: trackedDayJsonFileName,
+          recipeJsonFileName: recipeJsonFileName,
+          weightLogJsonFileName: weightLogJsonFileName,
+          customActivityTemplateJsonFileName:
+              customActivityTemplateJsonFileName,
+          goalSettingsJsonFileName: goalSettingsJsonFileName,
+          favouriteJsonFileName: favouriteJsonFileName,
+          // Leaves the photos out.
+          userImagePathsInstead: [],
+        );
+        final text = await _inBackground(BackupText.encode, archive);
+        if (text.length > BackupText.maxLength) {
+          throw ExportImportFailure(
+            ExportImportFailureReason.textTooLong,
+            'The backup text has ${text.length} characters',
+          );
+        }
+        emit(ExportTextReady(text));
+      } catch (e, stackTrace) {
+        emit(_failed('Export (text)', e, stackTrace));
+      }
+    });
+
+    on<ImportTextEvent>((event, emit) async {
+      try {
+        emit(ExportImportLoadingState());
+        final startedOn = ProfileStamp.now();
+        final archive = await _inBackground(BackupText.decode, event.text);
+        final result = await _importDataUsecase.importArchive(
+          archive,
+          userActivityJsonFileName,
+          userIntakeJsonFileName,
+          trackedDayJsonFileName,
+          recipeJsonFileName,
+          weightLogJsonFileName,
+          customActivityTemplateJsonFileName,
+          goalSettingsJsonFileName: goalSettingsJsonFileName,
+          favouriteJsonFileName: favouriteJsonFileName,
+          startedOn: startedOn,
+        );
+        if (result) {
+          await _syncTodayGoals();
+          emit(ExportImportSuccess());
+        } else {
+          emit(ExportImportInitial());
+        }
+      } catch (e, stackTrace) {
+        // The sentence for a wrong file asks for the .zip.
+        final wrongText = e is ExportImportFailure &&
+            e.reason == ExportImportFailureReason.unreadableOrWrongFormat;
+        emit(_failed(
+          'Import (text)',
+          wrongText
+              ? ExportImportFailure(
+                  ExportImportFailureReason.unreadableText,
+                  e.message,
+                  cause: e.cause,
+                )
+              : e,
+          stackTrace,
+        ));
       }
     });
 
@@ -238,6 +313,11 @@ class ExportImportBloc extends Bloc<ExportImportEvent, ExportImportState> {
       emit(ExportImportInitial());
     });
   }
+
+  /// Compressing a year of entries would hold up the screen. Static, so
+  /// that nothing of the bloc goes along to the other isolate.
+  static Future<R> _inBackground<T, R>(R Function(T) work, T input) =>
+      Isolate.run(() => work(input));
 
   /// Brings today's tracked-day goals in line with the profile and the
   /// goal settings now on the device, the way the kcal and macro dialogs

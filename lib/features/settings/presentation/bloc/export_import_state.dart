@@ -19,6 +19,16 @@ class ExportImportSuccess extends ExportImportState {
   List<Object?> get props => [];
 }
 
+/// A backup is ready as [text], to be copied or shared.
+class ExportTextReady extends ExportImportState {
+  final String text;
+
+  const ExportTextReady(this.text);
+
+  @override
+  List<Object?> get props => [text];
+}
+
 /// An export, import or sample download failed, for [reason].
 ///
 /// Never carries [ExportImportFailureReason.cancelled]: a dismissed picker

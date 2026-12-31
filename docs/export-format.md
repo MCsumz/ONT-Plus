@@ -32,6 +32,10 @@ next to its CSV counterpart will not find one.
 | `user_favourites.json`           | The starred foods and meals, each with a meal snapshot. See [below](#user_favouritesjson). |
 | `tracked_day_boundary.json`      | The day boundary the tracked days are keyed by. See [below](#tracked_day_boundaryjson--tracked_day_boundarycsv). |
 
+**As text**: *Backup as text → Copy* puts the JSON bundle on the clipboard instead of in a zip. The
+text is `ONTX1:` followed by URL-safe Base64 of gzip of one JSON object, file name to file content.
+Photos are left out.
+
 **CSV bundle**
 
 | File                    | Notes                                                        |

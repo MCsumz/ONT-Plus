@@ -10,6 +10,10 @@ String exportImportErrorText(S l10n, ExportImportFailureReason reason) {
   switch (reason) {
     case ExportImportFailureReason.unreadableOrWrongFormat:
       return l10n.exportImportErrorUnreadableLabel;
+    case ExportImportFailureReason.unreadableText:
+      return l10n.exportImportErrorTextLabel;
+    case ExportImportFailureReason.textTooLong:
+      return l10n.exportImportErrorTextTooLongLabel;
     case ExportImportFailureReason.writeFailed:
       return l10n.exportImportErrorWriteFailedLabel;
     case ExportImportFailureReason.unexpected:

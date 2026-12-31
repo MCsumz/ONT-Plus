@@ -29,6 +29,22 @@ class ImportDataEvent extends ExportImportEvent {
   List<Object?> get props => [format];
 }
 
+/// Makes a JSON backup without its photos into text to copy.
+class ExportTextEvent extends ExportImportEvent {
+  @override
+  List<Object?> get props => [];
+}
+
+/// Imports a JSON backup from its [text].
+class ImportTextEvent extends ExportImportEvent {
+  final String text;
+
+  const ImportTextEvent(this.text);
+
+  @override
+  List<Object?> get props => [text];
+}
+
 /// User picked a CSV file to import as custom meals.
 class ImportMealsCsvEvent extends ExportImportEvent {
   @override
