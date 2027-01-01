@@ -11,6 +11,7 @@ import 'package:opennutritracker/core/domain/usecase/add_weight_log_usecase.dart
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/presentation/widgets/motion.dart';
+import 'package:opennutritracker/core/presentation/widgets/seen_builder.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
@@ -60,7 +61,9 @@ class _TrendsView extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = isDark ? AppPalette.dark : AppPalette.light;
-    return BlocBuilder<TrendsBloc, TrendsState>(
+    return SeenBlocBuilder<TrendsBloc, TrendsState>(
+      bloc: context.read<TrendsBloc>(),
+      ready: (state) => state is TrendsLoaded,
       builder: (context, state) {
         if (state is! TrendsLoaded) {
           return const Center(child: CircularProgressIndicator());

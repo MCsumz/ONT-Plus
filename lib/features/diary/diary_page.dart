@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
+import 'package:opennutritracker/core/presentation/widgets/seen_builder.dart';
 import 'package:opennutritracker/core/presentation/widgets/motion.dart';
 import 'package:opennutritracker/features/home/presentation/widgets/home_day_swiper.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
@@ -80,11 +81,14 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return BlocConsumer<DiaryBloc, DiaryState>(
+    return BlocListener<DiaryBloc, DiaryState>(
       bloc: _diaryBloc,
       listener: (context, state) {
         if (state is DiaryLoadedState) _followToday();
       },
+      child: SeenBlocBuilder<DiaryBloc, DiaryState>(
+      bloc: _diaryBloc,
+      ready: (state) => state is DiaryLoadedState,
       builder: (context, state) {
         if (state is DiaryInitial) {
           _diaryBloc.add(const LoadDiaryYearEvent());
@@ -102,6 +106,7 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
         }
         return const SizedBox();
       },
+      ),
     );
   }
 
@@ -165,8 +170,9 @@ class _DiaryPageState extends State<DiaryPage> with WidgetsBindingObserver {
         ),
         const SizedBox(height: Dimens.spacing8),
         // Follows the finger to a day back / forward, as on Home.
-        BlocBuilder<CalendarDayBloc, CalendarDayState>(
+        SeenBlocBuilder<CalendarDayBloc, CalendarDayState>(
             bloc: _calendarDayBloc,
+            ready: (state) => state is CalendarDayLoaded,
             builder: (context, state) {
               if (state is CalendarDayInitial) {
                 _calendarDayBloc.add(LoadCalendarDayEvent(_selectedDate));

@@ -2,6 +2,14 @@
 
 What changed in each version of ONT+, the newest first. The app shows it under Settings > What's new.
 
+## 2.8.59 - 2027-01-01
+
+### Lighter pages
+
+- **Logging food is lighter:** the other pages now wait with their update until the ring has come to rest, or until you open them. Before, Diary and Trends were built anew out of sight while the ring was moving.
+- **Settings open more smoothly:** what is in a group is prepared while the page is at rest, not as you tap it.
+- **Another colour, or light and dark:** the app changes over at once, without building itself anew again and again.
+
 ## 2.8.58 - 2027-01-01
 
 ### App lock, and calmer glass

@@ -138,7 +138,7 @@ void main() {
     for (final id in ['profile', 'settings', 'about']) {
       expect(_byId('you-$id'), findsOneWidget);
     }
-    // Closed, nothing of them is built.
+    // Closed, nothing of them shows.
     expect(_byId('profile-height'), findsNothing);
     expect(find.widgetWithText(ExpansionTile, 'Data'), findsNothing);
     expect(find.text('Sources & References'), findsNothing);
@@ -183,7 +183,7 @@ void main() {
       );
       expect(find.widgetWithText(ExpansionTile, group), findsOneWidget);
     }
-    // Closed, nothing of them is built.
+    // Closed, nothing of them shows.
     expect(_byId('settings-food-units'), findsNothing);
 
     await tester.ensureVisible(find.text('Units & energy'));
@@ -250,6 +250,24 @@ void main() {
     scroll.jumpTo(at);
     await tester.pumpAndSettle();
     expect(tester.state(data), same(settingsState));
+  });
+
+  testWidgets('what is in a closed group is built ahead, once it is in sight', (
+    tester,
+  ) async {
+    await pumpYou(tester);
+    Finder part(SettingsPart part) => find.byWidgetPredicate(
+      (w) => w is SettingsScreen && w.parts?.single == part,
+      skipOffstage: false,
+    );
+    // The points of the tab, but not yet the groups inside a closed one.
+    expect(part(SettingsPart.about), findsOneWidget);
+    expect(part(SettingsPart.data), findsNothing);
+    await open(tester, 'settings');
+    for (final group in SettingsPart.values) {
+      expect(part(group), findsOneWidget, reason: group.name);
+    }
+    expect(_byId('settings-food-units'), findsNothing, reason: 'still closed');
   });
 
   testWidgets('scrolling through open settings builds nothing again', (

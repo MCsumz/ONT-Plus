@@ -11,6 +11,7 @@ import 'package:opennutritracker/core/domain/entity/user_weight_goal_entity.dart
 import 'package:opennutritracker/core/domain/entity/weight_log_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/add_weight_log_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
+import 'package:opennutritracker/core/presentation/widgets/seen_builder.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_banner_version.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/presentation/widgets/motion.dart';
@@ -708,8 +709,21 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 }
 
+/// Lets a closed group [build] what is in it once its page is in sight and
+/// nothing moves, one group in each frame.
+void _buildAhead(State state, bool Function() missing, VoidCallback build) {
+  bool inSight() =>
+      Visibility.of(state.context) &&
+      TickerMode.valuesOf(state.context).enabled;
+  if (!inSight()) return;
+  whenAtRest(
+    wanted: () => state.mounted && missing() && inSight(),
+    act: build,
+  );
+}
+
 /// One category of Settings in a group of its own, closed until opened, so
-/// the tab stays easy to take in and only what is opened gets built.
+/// the tab stays easy to take in.
 /// Reuses SettingsScreen; the pushed route still shows all of it.
 class _SettingsSection extends StatefulWidget {
   final AppPalette palette;
@@ -740,13 +754,21 @@ class _SettingsSectionState extends State<_SettingsSection>
   bool get wantKeepAlive => _isOpen;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_built) _buildAhead(this, () => !_built, _prepare);
+  }
+
+  void _prepare() => setState(() => _built = true);
+
+  @override
   Widget build(BuildContext context) {
     super.build(context);
     final theme = Theme.of(context);
     // Drawn by itself: while one category opens, the others only move.
     return RepaintBoundary(
       child: Listener(
-        onPointerDown: _built ? null : (_) => setState(() => _built = true),
+        onPointerDown: _built ? null : (_) => _prepare(),
         child: _card(theme),
       ),
     );
@@ -769,8 +791,8 @@ class _SettingsSectionState extends State<_SettingsSection>
             // Nothing reaches out of it, and cutting along the outline costs
             // on every frame the page is scrolled.
             clipBehavior: Clip.none,
-            // Built as the finger comes down, so that opening only has to
-            // move it, and kept from then on.
+            // Built ahead, or at the latest as the finger comes down, so that
+            // opening only has to move it, and kept from then on.
             maintainState: _built,
             tilePadding: const EdgeInsets.symmetric(
               horizontal: Dimens.spacing16,
@@ -797,7 +819,7 @@ class _SettingsSectionState extends State<_SettingsSection>
 }
 
 /// One point of the You tab: a card to tap, and what belongs to it below
-/// it, closed until opened. Only what was once opened gets built.
+/// it, closed until opened.
 class _Fold extends StatefulWidget {
   final String id;
   final AppPalette palette;
@@ -835,8 +857,14 @@ class _FoldState extends State<_Fold>
   @override
   bool get wantKeepAlive => _isOpen;
 
-  /// Builds the contents as the finger comes down, out of sight, so that
-  /// opening only has to move them.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_built) _buildAhead(this, () => !_built, _prepare);
+  }
+
+  /// Builds the contents out of sight, so that opening only has to move them:
+  /// ahead, or at the latest as the finger comes down.
   void _prepare() {
     if (!_built) setState(() => _built = true);
   }

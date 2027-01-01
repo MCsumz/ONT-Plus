@@ -373,6 +373,8 @@ class _OpenNutriTrackerAppState extends State<OpenNutriTrackerApp>
     locator<SettingsBloc>().add(LoadSettingsEvent());
   }
 
+  final _themes = AppThemes();
+
   @override
   Widget build(BuildContext context) {
     // #415: DynamicColorBuilder hands back null on platforms that don't
@@ -396,21 +398,28 @@ class _OpenNutriTrackerAppState extends State<OpenNutriTrackerApp>
           light = light.withAccent(seed);
           dark = dark.withAccent(seed);
         }
-        return _buildMaterialApp(context, light, dark);
+        return _buildMaterialApp(
+          context,
+          _themes.of(light, isDark: false),
+          _themes.of(dark, isDark: true),
+        );
       },
     );
   }
 
   Widget _buildMaterialApp(
     BuildContext context,
-    AppPalette lightPalette,
-    AppPalette darkPalette,
+    ThemeData light,
+    ThemeData dark,
   ) {
     return MaterialApp(
       onGenerateTitle: (context) => S.of(context).appTitle,
       debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(lightPalette),
-      darkTheme: buildAppTheme(darkPalette),
+      theme: light,
+      darkTheme: dark,
+      // Going over from one theme to the next builds the whole app anew in
+      // every frame of it.
+      themeAnimationStyle: AnimationStyle.noAnimation,
       themeMode: Provider.of<ThemeModeProvider>(context).themeMode,
       locale: Provider.of<LocaleProvider>(context).locale,
       localizationsDelegates: const [

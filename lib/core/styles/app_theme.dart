@@ -174,3 +174,20 @@ ThemeData buildAppTheme(AppPalette p) {
     ),
   );
 }
+
+/// Keeps the two themes in use, which take long to make: only another accent
+/// colour makes a new one.
+class AppThemes {
+  final _kept = <bool, (Color, ThemeData)>{};
+
+  /// The palettes differ in their accent only.
+  ThemeData of(AppPalette palette, {required bool isDark}) {
+    if (_kept[isDark] case (final accent, final theme)
+        when accent == palette.accent) {
+      return theme;
+    }
+    final theme = buildAppTheme(palette);
+    _kept[isDark] = (palette.accent, theme);
+    return theme;
+  }
+}
