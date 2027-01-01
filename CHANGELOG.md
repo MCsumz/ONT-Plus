@@ -2,6 +2,14 @@
 
 What changed in each version of ONT+, the newest first. The app shows it under Settings > What's new.
 
+## 2.8.55 - 2027-01-01
+
+### The ring takes its time
+
+- **The more you add, the longer it takes.** Copy a whole day and the ring now fills calmly in about three seconds instead of racing around in one. One or two items are as quick as before. Removing works the same way, backwards.
+- **One movement:** the drops, the ring, the number in its middle and the bars for carbs, fat and protein start together, pick up pace together and come to rest together. The wave at your goal follows once the ring has closed.
+- The number in the middle counts through on its way, and the ring turns red at the moment you pass your goal.
+
 ## 2.8.54 - 2027-01-01
 
 ### What's new in your accent colour

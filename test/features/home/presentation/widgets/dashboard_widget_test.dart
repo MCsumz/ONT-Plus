@@ -1,3 +1,4 @@
+import 'package:animated_flip_counter/animated_flip_counter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -134,6 +135,55 @@ void main() {
     expect(await eat(1995, day: 2), 1);
     expect(await eat(500, day: 3), 1);
     expect(await eat(2600, day: 3), 1);
+  });
+
+  testWidgets('figure, ring and macro bars go on together, and red at the goal',
+      (tester) async {
+    Widget day(double part) => _wrap(DashboardWidget(
+          day: DateTime(2026),
+          totalKcalSupplied: 2000 * part,
+          totalKcalBurned: 0,
+          totalKcalDaily: 2000,
+          totalKcalLeft: 2000 - 2000 * part,
+          totalCarbsIntake: 200 * part,
+          totalFatsIntake: 30 * part,
+          totalProteinsIntake: 60 * part,
+          totalCarbsGoal: 400,
+          totalFatsGoal: 60,
+          totalProteinsGoal: 120,
+        ));
+    await tester.pumpWidget(day(0));
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    for (final to in [1.25, 0.0]) {
+      await tester.pumpWidget(day(to));
+      var between = 0;
+      for (var i = 0; i < 100; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        final ring = tester.widget<CircularPercentIndicator>(
+          find.byType(CircularPercentIndicator),
+        );
+        final figure = tester
+            .widget<AnimatedFlipCounter>(find.byType(AnimatedFlipCounter))
+            .value;
+        final over = ring.progressColor == AppPalette.light.ringOver;
+        final eaten = (over ? 2000 + figure : 2000 - figure) / 2000;
+        expect(ring.percent, closeTo(eaten.clamp(0, 1), 0.035));
+        final carbs = tester
+            .widgetList<Text>(find.textContaining('/400 g'))
+            .single
+            .data!;
+        expect(int.parse(carbs.split('/').first) / 200, closeTo(eaten, 0.03));
+        if (eaten > 0.02 && eaten < 1.23) between++;
+      }
+      // A day and a quarter does not rush past.
+      expect(between, greaterThan(30));
+      expect(
+        tester.widget<LivingBar>(find.byType(LivingBar).first).value,
+        closeTo(to / 2, 0.001),
+      );
+    }
   });
 
   testWidgets(

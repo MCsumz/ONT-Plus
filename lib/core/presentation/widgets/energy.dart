@@ -14,6 +14,104 @@ import 'package:opennutritracker/core/utils/haptics.dart';
 double _part(double t, double from, double to, [Curve curve = Curves.linear]) =>
     curve.transform(((t - from) / (to - from)).clamp(0.0, 1.0));
 
+/// How one change of energy is played. The drops, the ring, the figure in its
+/// middle and the macro bars all keep to it, so that they are one movement: what
+/// fills up does so exactly as the drops arrive.
+///
+/// A snack takes as long as it always did. The more it is, the more drops there
+/// are and the longer they pour, so that a whole day does not race around.
+class EnergyPace {
+  /// Energy is taken out: the drops leave the ring.
+  final bool back;
+
+  /// From the first drop at the ring's end to the last one, in milliseconds.
+  final double _fill;
+
+  /// How long the first and the last drop take inside the ring.
+  final double _firstInside, _lastInside;
+  final int drops;
+
+  const EnergyPace._(
+    this.back,
+    this._fill,
+    this._firstInside,
+    this._lastInside,
+    this.drops,
+  );
+
+  /// For [share] of a day's energy, below 0 if it is taken out, which moves the
+  /// ring's end [from] one place [to] another, both 0 to 1.
+  factory EnergyPace(double share, {required double from, required double to}) {
+    final much = _part(share.abs(), 0.25, 1);
+    final fill = 986 + 1900 * much;
+    // A long stream is calm inside the ring too, which is a long way by then.
+    double inside(double turns) => 314 + 400 * much * turns;
+    return EnergyPace._(
+      share < 0,
+      fill,
+      inside(from),
+      inside(to),
+      (20 * (1 + 1.4 * much)).round(),
+    );
+  }
+
+  /// A drop's way through the air, in milliseconds.
+  static const _air = 400.0;
+
+  /// How it all gathers pace and comes to rest.
+  static const Curve curve = Curves.easeInOutSine;
+
+  /// Until the ring's end moves.
+  Duration get wait => _ms(back ? 0 : _air + _firstInside);
+
+  /// How long it then moves.
+  Duration get filling => _ms(_fill);
+
+  /// [curve] for a ring that has to stay between 0 and 1, when the energy it
+  /// shows goes [from] one place [to] another beyond that. It is full as the goal
+  /// is reached, and not only when the rest is there too.
+  static Curve curveWithin(Curve curve, double from, double to) =>
+      _Within(curve, from, to);
+
+  /// All of it, from the first drop to the last.
+  Duration get length =>
+      _ms(back ? _fill + _lastInside + _air : _air + _firstInside + _fill);
+
+  /// [curve], for something that starts together with the first drop and takes
+  /// [wait] and [filling].
+  Curve get curveAfterWait =>
+      Interval(wait.inMicroseconds / (wait + filling).inMicroseconds, 1,
+          curve: curve);
+
+  static Duration _ms(double ms) => Duration(microseconds: (ms * 1000).round());
+
+  /// How long drop [i] takes inside the ring.
+  double _inside(int i) =>
+      _firstInside + (_lastInside - _firstInside) * i / (drops - 1);
+
+  /// When drop [i] sets off. At the ring's end they are so close together as
+  /// this moves fast: each stands for the same part of the energy.
+  double _start(int i) {
+    final at = _fill * math.acos(1 - 2 * i / (drops - 1)) / math.pi;
+    return back ? at : at + _firstInside - _inside(i);
+  }
+}
+
+class _Within extends Curve {
+  final Curve curve;
+  final double from, to;
+
+  const _Within(this.curve, this.from, this.to);
+
+  @override
+  double transformInternal(double t) {
+    final start = from.clamp(0.0, 1.0), way = to.clamp(0.0, 1.0) - start;
+    if (way == 0) return curve.transform(t);
+    final at = from + (to - from) * curve.transform(t);
+    return (at.clamp(0.0, 1.0) - start) / way;
+  }
+}
+
 /// Fills a ring with drops of light from [source] when a new [value] brings
 /// energy in: they fly to the top of the ring, where it starts, run on inside
 /// it to its end and push that forward. When energy is taken out, the same
@@ -21,53 +119,42 @@ double _part(double t, double from, double to, [Curve curve = Curves.linear]) =>
 /// goes through at once.
 ///
 /// The ring learns of new energy as the first drop is at its end, and is to
-/// take [filling] from there, which is until the last one is.
+/// take [EnergyPace.filling] from there, which is until the last one is.
 class EnergyFlow<T> extends StatefulWidget {
   final T value;
 
-  /// Above 0 if this change brought energy in, below 0 if it took some out.
-  final int Function(T from, T to) flow;
+  /// How this change is to be played, if it brought energy in or took some out.
+  final EnergyPace? Function(T from, T to) pace;
 
   /// Where the drops come from and go back to, laid out before this.
   final GlobalKey source;
   final Color from;
-  final Color to;
 
   /// From the centre to the middle of the ring's line.
   final double radius;
   final double strokeWidth;
 
-  /// Where the ring ends, as it tells.
+  /// Where the ring ends, as it tells. The drops take on its colour.
   final RingEnd end;
 
-  /// The first drops are there and the ring goes on to the new value.
-  final void Function(T from, T to)? onArrived;
+  /// The last drop is there, and the ring filled up to the new value.
+  final void Function(T from, T to)? onFilled;
 
-  /// Builds the ring with the value to show, and whether drops brought or
-  /// took the difference.
-  final Widget Function(BuildContext context, T shown, bool flowing) builder;
-
-  /// All of it, from the first drop to the last.
-  static const length = Duration(milliseconds: 1700);
-
-  /// One drop's way, and when the last one sets off, as parts of [length].
-  static const _way = 0.42;
-  static const _last = 0.58;
-
-  /// From the first drop at the ring's end to the last one.
-  static final filling = length * _last;
+  /// Builds the ring with the value to show, and the pace of the drops that
+  /// brought or took the difference.
+  final Widget Function(BuildContext context, T shown, EnergyPace? pace)
+      builder;
 
   const EnergyFlow({
     super.key,
     required this.value,
-    required this.flow,
+    required this.pace,
     required this.source,
     required this.from,
-    required this.to,
     required this.radius,
     required this.strokeWidth,
     required this.end,
-    this.onArrived,
+    this.onFilled,
     required this.builder,
   });
 
@@ -77,43 +164,70 @@ class EnergyFlow<T> extends StatefulWidget {
 
 class _EnergyFlowState<T> extends State<EnergyFlow<T>>
     with SingleTickerProviderStateMixin {
-  /// The drops leave the ring.
-  bool _back = false;
-
   late T _shown = widget.value;
-  bool _flowing = false;
-  late final AnimationController _flight = AnimationController(
-    vsync: this,
-    duration: EnergyFlow.length,
-    value: 1,
-  )..addListener(_onFlight);
+
+  /// Of the change that is played, and what the ring showed before it.
+  EnergyPace? _pace;
+  T? _before;
+
+  /// Of the change the ring shows.
+  EnergyPace? _shownPace;
+  late final AnimationController _flight =
+      AnimationController(vsync: this, value: 1)
+        ..addListener(_onFlight)
+        ..addStatusListener(_onStatus);
 
   void _onFlight() {
-    if (_flight.value >= EnergyFlow._way && _shown != widget.value) {
-      final before = _shown;
-      setState(() {
-        _shown = widget.value;
-        _flowing = true;
-      });
-      widget.onArrived?.call(before, widget.value);
+    final pace = _pace;
+    if (pace == null || _shown == widget.value) return;
+    if (_flight.value * pace.length.inMicroseconds < pace.wait.inMicroseconds) {
+      return;
     }
+    setState(() {
+      _shown = widget.value;
+      _shownPace = pace;
+    });
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status.isCompleted) _filled();
+  }
+
+  void _filled() {
+    final before = _before;
+    _before = null;
+    if (before != null) widget.onFilled?.call(before, widget.value);
   }
 
   @override
   void didUpdateWidget(covariant EnergyFlow<T> old) {
     super.didUpdateWidget(old);
     if (widget.value == old.value) return;
-    final flow = motionOff(context) ? 0 : widget.flow(_shown, widget.value);
-    if (flow <= 0) {
+    final pace =
+        motionOff(context) ? null : widget.pace(_shown, widget.value);
+    if (pace == null) {
       _shown = widget.value;
-      _flowing = flow < 0;
+      _pace = _shownPace = null;
+      // Something else changed while they flew: what they brought is there.
+      if (_before != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _filled();
+        });
+      }
+      _flight.stop();
+      return;
     }
-    if (flow == 0) {
-      _flight.value = 1;
+    if (pace.back) {
+      _before = null;
+      _shown = widget.value;
+      _shownPace = pace;
     } else {
-      _back = flow < 0;
-      _flight.forward(from: 0);
+      _before ??= _shown;
     }
+    _pace = pace;
+    _flight
+      ..duration = pace.length
+      ..forward(from: 0);
   }
 
   @override
@@ -124,8 +238,8 @@ class _EnergyFlowState<T> extends State<EnergyFlow<T>>
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-        foregroundPainter: _FlowPainter(_flight, _source, _back, widget),
-        child: widget.builder(context, _shown, _flowing),
+        foregroundPainter: _FlowPainter(_flight, _source, _pace, widget),
+        child: widget.builder(context, _shown, _shownPace),
       );
 
   /// The middle of [EnergyFlow.source], seen from here.
@@ -141,42 +255,40 @@ class _EnergyFlowState<T> extends State<EnergyFlow<T>>
 }
 
 class _FlowPainter extends CustomPainter {
-  static const _drops = 20;
-
-  /// The part of a drop's way that is through the air; the rest is inside
-  /// the ring.
-  static const _air = 0.56;
-
   final Animation<double> flight;
   final Offset? Function() source;
-  final bool back;
+  final EnergyPace? pace;
   final EnergyFlow<Object?> flow;
 
-  _FlowPainter(this.flight, this.source, this.back, this.flow)
+  _FlowPainter(this.flight, this.source, this.pace, this.flow)
       : super(repaint: flight);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final t = flight.value;
-    if (t <= 0 || t >= 1) return;
+    final pace = this.pace;
+    if (pace == null || flight.value <= 0 || flight.value >= 1) return;
+    final back = pace.back;
+    // In milliseconds since the first drop set off.
+    final t = flight.value * pace.length.inMicroseconds / 1000;
     final from = source();
     if (from == null) return;
+    final to = flow.end.color;
     final centre = size.center(Offset.zero);
-    _paintStream(canvas, centre, t);
+    _paintStream(canvas, centre, pace, t);
     final top = centre + Offset(0, -flow.radius);
     final way = top - from;
     final up = Offset(0, -way.distance);
-    for (var i = 0; i < _drops; i++) {
-      final start = EnergyFlow._last * i / (_drops - 1);
-      final v = _part(t, start, start + EnergyFlow._way);
-      // Where on its way it is, seen from the source.
+    for (var i = 0; i < pace.drops; i++) {
+      final start = pace._start(i) + (back ? pace._inside(i) : 0);
+      final v = _part(t, start, start + EnergyPace._air);
+      if (v <= 0 || v >= 1) continue;
+      // Where on its way through the air it is, seen from the source.
       final on = back ? 1 - v : v;
-      if (v <= 0 || v >= 1 || on >= _air) continue;
       // Uneven but always the same: a swarm, not a row.
       final bend = from + way * 0.62 + up * (0.12 + 0.3 * _chance(i, 12.9898));
       Offset at(double on) {
         // Gathers speed, as if the ring drew it in.
-        final u = math.pow(on / _air, 1.35).toDouble();
+        final u = math.pow(on, 1.35).toDouble();
         return Offset.lerp(
           Offset.lerp(from, bend, u),
           Offset.lerp(bend, top, u),
@@ -184,8 +296,8 @@ class _FlowPainter extends CustomPainter {
         )!;
       }
 
-      final color = Color.lerp(flow.from, flow.to, on / _air)!;
-      final seen = math.min(1.0, math.min(on * 8, (_air - on) * 30));
+      final color = Color.lerp(flow.from, to, on)!;
+      final seen = math.min(1.0, math.min(on * 4.5, (1 - on) * 17));
       final width = 2.2 + 2.2 * _chance(i, 78.233);
       // Its light, a tail that thins out, and the bright drop itself.
       canvas.drawCircle(
@@ -196,8 +308,8 @@ class _FlowPainter extends CustomPainter {
           ..maskFilter = MaskFilter.blur(BlurStyle.normal, width * 1.3),
       );
       for (var k = 5; k >= 1; k--) {
-        final behind = on + (back ? 0.013 : -0.013) * k;
-        if (behind <= 0 || behind >= _air) continue;
+        final behind = on + (back ? 0.023 : -0.023) * k;
+        if (behind <= 0 || behind >= 1) continue;
         canvas.drawCircle(
           at(behind),
           width * (1 - k / 7),
@@ -221,27 +333,31 @@ class _FlowPainter extends CustomPainter {
 
   /// Inside the ring the drops are one stream of light, from where the last
   /// of them is to where the first one is.
-  void _paintStream(Canvas canvas, Offset centre, double t) {
+  void _paintStream(Canvas canvas, Offset centre, EnergyPace pace, double t) {
+    final back = pace.back;
     final turns = flow.end.turns;
-    const last = EnergyFlow._last;
-    const way = EnergyFlow._way;
-    // How far a drop that set off at [start] has come inside the ring.
-    double inside(double start) => back
-        ? 1 - _part(t, start, start + way * (1 - _air))
-        : _part(t, start + way * _air, start + way);
+    final to = flow.end.color;
+    final last = pace.drops - 1;
+    // How far drop [i] has come inside the ring.
+    double inside(int i) {
+      final start = pace._start(i) + (back ? 0 : EnergyPace._air);
+      final v = _part(t, start, start + pace._inside(i));
+      return back ? 1 - v : v;
+    }
+
     final (low, high) = back
         ? (turns * inside(0), turns * inside(last))
         : (turns * inside(last), turns * inside(0));
     final light = Color.lerp(
       Color.from(
         alpha: 1,
-        red: math.min(1, flow.to.r * 1.28),
-        green: math.min(1, flow.to.g * 1.28),
-        blue: math.min(1, flow.to.b * 1.28),
+        red: math.min(1, to.r * 1.28),
+        green: math.min(1, to.g * 1.28),
+        blue: math.min(1, to.b * 1.28),
       ),
       Colors.white,
       // More would look washed out on the dark green of the light mode.
-      flow.to.computeLuminance() < 0.35 ? 0.08 : 0.28,
+      to.computeLuminance() < 0.35 ? 0.08 : 0.28,
     )!;
     final box = Rect.fromCircle(center: centre, radius: flow.radius);
     if (high - low > 0.002) {
@@ -273,10 +389,12 @@ class _FlowPainter extends CustomPainter {
           ).createShader(box),
       );
     }
+    final wait = pace.wait.inMicroseconds / 1000;
     // The end lights up while the stream pushes it on or leaves it.
     final busy = back
-        ? _part(t, 0, 0.1) * (1 - _part(t, last, last + 0.15))
-        : _part(t, way - 0.06, way + 0.06) * (1 - _part(t, 0.85, 1));
+        ? _part(t, 0, 170) * (1 - _part(t, pace._fill, pace._fill + 255))
+        : _part(t, wait - 100, wait + 100) *
+            (1 - _part(t, wait + pace._fill - 255, wait + pace._fill));
     if (busy <= 0) return;
     final angle = 2 * math.pi * turns;
     canvas.drawCircle(
@@ -290,10 +408,9 @@ class _FlowPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_FlowPainter old) =>
-      old.back != back ||
+      old.pace != pace ||
       old.flow.end != flow.end ||
-      old.flow.from != flow.from ||
-      old.flow.to != flow.to;
+      old.flow.from != flow.from;
 }
 
 /// 0 to 1, by chance, but the same for every [i] each time.
@@ -303,7 +420,7 @@ double _chance(int i, double seed) {
 }
 
 /// A wave of light that runs from the ring across its card, with sparks, each
-/// time [count] goes up.
+/// time [count] goes up, which is to be as the ring closes.
 class GoalWave extends StatefulWidget {
   final int count;
   final Color color;
@@ -334,8 +451,7 @@ class _GoalWaveState extends State<GoalWave>
     with SingleTickerProviderStateMixin {
   late final AnimationController _wave = AnimationController(
     vsync: this,
-    // The ring closes first.
-    duration: const Duration(milliseconds: 2700),
+    duration: const Duration(milliseconds: 1730),
     value: 1,
   );
 
@@ -371,9 +487,8 @@ class _WavePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (wave.value <= 0 || wave.value >= 1) return;
-    final t = _part(wave.value, 0.36, 1);
-    if (t <= 0) return;
+    final t = wave.value;
+    if (t <= 0 || t >= 1) return;
     final box = Offset.zero & size;
     final centre = Offset(size.width / 2, size.height - goal.ringUp);
     canvas
@@ -447,6 +562,36 @@ class _WavePainter extends CustomPainter {
   bool shouldRepaint(_WavePainter old) => old.goal != goal;
 }
 
+/// Builds with [value], and slides to each new one: with [pace], in step with the
+/// ring it belongs to.
+class PacedValue extends StatelessWidget {
+  final double value;
+  final EnergyPace? pace;
+  final Widget Function(BuildContext context, double shown) builder;
+
+  const PacedValue({
+    super.key,
+    required this.value,
+    this.pace,
+    required this.builder,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pace = this.pace;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: value),
+      duration: motionOff(context)
+          ? Duration.zero
+          : pace == null
+              ? AppMotion.durationLong
+              : pace.wait + pace.filling,
+      curve: pace?.curveAfterWait ?? AppMotion.emphasized,
+      builder: (context, shown, _) => builder(context, shown),
+    );
+  }
+}
+
 /// A bar that slides to a new [value], with a light that glides along its
 /// filled part from [from] to [to] of each [breath].
 class LivingBar extends StatelessWidget {
@@ -457,6 +602,7 @@ class LivingBar extends StatelessWidget {
   final Animation<double> breath;
   final double from;
   final double to;
+  final EnergyPace? pace;
 
   const LivingBar({
     super.key,
@@ -467,17 +613,16 @@ class LivingBar extends StatelessWidget {
     required this.breath,
     required this.from,
     required this.to,
+    this.pace,
   });
 
   @override
   Widget build(BuildContext context) => Semantics(
         value: '${(value * 100).round()}%',
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(end: value),
-          duration:
-              motionOff(context) ? Duration.zero : AppMotion.durationLong,
-          curve: AppMotion.emphasized,
-          builder: (context, shown, _) => RepaintBoundary(
+        child: PacedValue(
+          value: value,
+          pace: pace,
+          builder: (context, shown) => RepaintBoundary(
             child: CustomPaint(
               size: Size(double.infinity, height),
               painter: _BarPainter(

@@ -64,9 +64,9 @@ class _DashboardWidgetState extends State<DashboardWidget> {
     );
   }
 
-  /// What the gauge says about [left] of [daily] kcal: how far it is filled,
-  /// the figure and the words in its middle.
-  ({double filled, int figure, String label}) _gauge(
+  /// What the gauge says about [left] of [daily] kcal: the figure and the words
+  /// in its middle.
+  ({int figure, String label}) _gauge(
     BuildContext context, {
     required double daily,
     required double left,
@@ -88,7 +88,6 @@ class _DashboardWidgetState extends State<DashboardWidget> {
       kcalValue = left;
     }
     return (
-      filled: _filled(daily: daily, left: left),
       figure: (usesKilojoules ? UnitCalc.kcalToKj(kcalValue) : kcalValue)
           .round(),
       label: kcalLabelText,
@@ -108,19 +107,38 @@ class _DashboardWidgetState extends State<DashboardWidget> {
   final _suppliedIcon = GlobalKey();
   final _ringEnd = RingEnd();
 
-  /// Food logged or removed, not another day.
-  static int _flow(_Figures from, _Figures to) {
+  /// Of food logged or removed, not of another day.
+  static EnergyPace? _pace(_Figures from, _Figures to) {
     final more = to.supplied - from.supplied;
     // Less than one is the same sum, added up in another order.
-    if (to.day != from.day || more.abs() < 0.5) return 0;
-    return more > 0 ? 1 : -1;
+    if (to.day != from.day || more.abs() < 0.5) return null;
+    return EnergyPace(
+      to.daily > 0 ? more / to.daily : more.sign,
+      from: _filled(daily: from.daily, left: from.left),
+      to: _filled(daily: to.daily, left: to.left),
+    );
   }
 
   /// How often the goal was reached, and on which days: each only once.
   int _reached = 0;
   final _reachedOn = <DateTime?>{};
 
-  void _onArrived(_Figures from, _Figures to) {
+  /// What the ring last went on from and to.
+  _Figures? _slidFrom, _slidTo;
+
+  /// [curve] as the ring keeps to it, which ends at the goal while the energy may
+  /// not.
+  Curve _ringCurve(Curve curve, _Figures to) {
+    if (to != _slidTo) {
+      _slidFrom = _slidTo ?? to;
+      _slidTo = to;
+    }
+    double eaten(_Figures f) => f.daily > 0 ? 1 - f.left / f.daily : 0;
+    return EnergyPace.curveWithin(curve, eaten(_slidFrom!), eaten(to));
+  }
+
+  void _onFilled(_Figures from, _Figures to) {
+    if (to.day != from.day) return;
     if (to.left < 0 || _filled(daily: to.daily, left: to.left) < 1) return;
     if (_filled(daily: from.daily, left: from.left) >= 1) return;
     if (_reachedOn.add(to.day)) setState(() => _reached++);
@@ -143,6 +161,13 @@ class _DashboardWidgetState extends State<DashboardWidget> {
     final displayBurned = usesKilojoules
         ? UnitCalc.kcalToKj(widget.totalKcalBurned)
         : widget.totalKcalBurned;
+
+    final _Figures figures = (
+      daily: widget.totalKcalDaily,
+      left: widget.totalKcalLeft,
+      supplied: widget.totalKcalSupplied,
+      day: _day,
+    );
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = isDark ? AppPalette.dark : AppPalette.light;
@@ -214,43 +239,41 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                       // to show what that changed.
                       child: HoldUntilSeen<_Figures>(
                         scope: _day,
-                        value: (
-                          daily: widget.totalKcalDaily,
-                          left: widget.totalKcalLeft,
-                          supplied: widget.totalKcalSupplied,
-                          day: _day,
-                        ),
+                        value: figures,
                         builder: (context, seen) => EnergyFlow<_Figures>(
                         value: seen,
-                        flow: _flow,
+                        pace: _pace,
                         source: _suppliedIcon,
                         from: palette.supplied,
-                        to: seen.left < 0
-                            ? palette.ringOver
-                            : Theme.of(context).colorScheme.primary,
                         radius: _ringRadius,
                         strokeWidth: _ringWidth,
                         end: _ringEnd,
-                        onArrived: _onArrived,
-                        builder: (context, shown, flowing) {
+                        onFilled: _onFilled,
+                        builder: (context, shown, pace) {
                           // With drops, as fast as they come; else at once.
-                          final slide = flowing
-                              ? EnergyFlow.filling
-                              : const Duration(milliseconds: 800);
-                          final slideCurve = flowing
-                              ? Curves.easeInOutSine
-                              : AppMotion.emphasized;
+                          final slide = pace?.filling ??
+                              const Duration(milliseconds: 800);
+                          final slideCurve = pace == null
+                              ? AppMotion.emphasized
+                              : EnergyPace.curve;
+                          // Counts through all there is between two figures,
+                          // and past the goal as the ring is full.
+                          return TweenAnimationBuilder<double>(
+                            tween: Tween(end: shown.left),
+                            duration: motionOff(context) ? Duration.zero : slide,
+                            curve: slideCurve,
+                            builder: (context, left, _) {
                           final gauge = _gauge(
                             context,
                             daily: shown.daily,
-                            left: shown.left,
+                            left: left,
                           );
-                          final progressColor = shown.left < 0
+                          final progressColor = left < 0
                               ? palette.ringOver
                               : Theme.of(context).colorScheme.primary;
                           return GlowRing(
                         once: const (group: 'home', id: 'gauge'),
-                        percent: gauge.filled,
+                        percent: _filled(daily: shown.daily, left: shown.left),
                         color: progressColor,
                         track: palette.surfaceMuted,
                         radius: _ringRadius,
@@ -259,7 +282,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                         rippleScope: shown.day,
                         end: _ringEnd,
                         slide: slide,
-                        slideCurve: slideCurve,
+                        slideCurve: _ringCurve(slideCurve, shown),
                         // The dashboard's first-ever build shows the real
                         // value at once under the ring's entrance; from then
                         // on [GlowRing] slides it to each new one.
@@ -274,8 +297,9 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             AnimatedFlipCounter(
-                              duration: slide,
-                              curve: slideCurve,
+                              // Only to roll from one to the next.
+                              duration: const Duration(milliseconds: 50),
+                              curve: Curves.linear,
                               value: gauge.figure,
                               textStyle: textTheme.displaySmall?.copyWith(height: 1),
                             ),
@@ -285,6 +309,8 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                         ),
                       ),
                       );
+                            },
+                          );
                         },
                         ),
                       ),
@@ -307,7 +333,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                   color: palette.carbs,
                   palette: palette,
                   breath: breath,
-                  day: _day,
+                  figures: figures,
                   order: 0,
                 ),
               ),
@@ -320,7 +346,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                   color: palette.fat,
                   palette: palette,
                   breath: breath,
-                  day: _day,
+                  figures: figures,
                   order: 1,
                 ),
               ),
@@ -333,7 +359,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                   color: palette.protein,
                   palette: palette,
                   breath: breath,
-                  day: _day,
+                  figures: figures,
                   order: 2,
                 ),
               ),
@@ -395,7 +421,9 @@ class _MacroTile extends StatelessWidget {
   /// The light passes through the tiles one after the other, by [order].
   final Animation<double> breath;
   final int order;
-  final DateTime? day;
+
+  /// What the ring shows, which the bars fill up together with.
+  final _Figures figures;
 
   const _MacroTile({
     required this.label,
@@ -405,17 +433,26 @@ class _MacroTile extends StatelessWidget {
     required this.palette,
     required this.breath,
     required this.order,
-    required this.day,
+    required this.figures,
   });
 
   @override
   Widget build(BuildContext context) => HoldUntilSeen(
-        scope: day,
-        value: (intake: intake, goal: goal),
-        builder: (context, shown) => _tile(context, shown.intake, shown.goal),
+        scope: figures.day,
+        value: (intake: intake, goal: goal, figures: figures),
+        builder: (context, shown) => _Paced(
+          figures: shown.figures,
+          builder: (context, pace) =>
+              _tile(context, shown.intake, shown.goal, pace),
+        ),
       );
 
-  Widget _tile(BuildContext context, double intake, double goal) {
+  Widget _tile(
+    BuildContext context,
+    double intake,
+    double goal,
+    EnergyPace? pace,
+  ) {
     final textTheme = Theme.of(context).textTheme;
     final pct = (goal <= 0) ? 0.0 : (intake / goal).clamp(0.0, 1.0);
     return AppCard(
@@ -439,14 +476,46 @@ class _MacroTile extends StatelessWidget {
             breath: breath,
             from: 0.08 + 0.2 * order,
             to: 0.5 + 0.2 * order,
+            pace: pace,
           ),
           const SizedBox(height: Dimens.spacing12),
-          Text(
-            '${intake.toInt()}/${goal.toInt()} g',
-            style: textTheme.bodySmall?.copyWith(color: palette.textStrong, fontWeight: FontWeight.w700),
+          PacedValue(
+            value: intake,
+            pace: pace,
+            builder: (context, shown) => Text(
+              '${shown.toInt()}/${goal.toInt()} g',
+              semanticsLabel: '${intake.toInt()}/${goal.toInt()} g',
+              style: textTheme.bodySmall?.copyWith(color: palette.textStrong, fontWeight: FontWeight.w700),
+            ),
           ),
         ],
       ),
     );
   }
+}
+
+/// Builds with the pace at which the ring goes on to each new [figures].
+class _Paced extends StatefulWidget {
+  final _Figures figures;
+  final Widget Function(BuildContext context, EnergyPace? pace) builder;
+
+  const _Paced({required this.figures, required this.builder});
+
+  @override
+  State<_Paced> createState() => _PacedState();
+}
+
+class _PacedState extends State<_Paced> {
+  EnergyPace? _pace;
+
+  @override
+  void didUpdateWidget(covariant _Paced old) {
+    super.didUpdateWidget(old);
+    if (widget.figures != old.figures) {
+      _pace = _DashboardWidgetState._pace(old.figures, widget.figures);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _pace);
 }

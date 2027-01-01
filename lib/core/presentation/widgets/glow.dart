@@ -154,6 +154,8 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
   late final CurvedAnimation _moved;
   late double _from;
 
+  static const _rippling = Duration(milliseconds: 1300);
+
   /// The way the ripples run.
   bool _inwards = false;
 
@@ -178,7 +180,7 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
     _moved = CurvedAnimation(parent: _move, curve: widget.slideCurve);
     _ripple = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1300),
+      duration: _rippling,
       value: 1,
     );
   }
@@ -202,6 +204,8 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
         widget.rippleScope == old.rippleScope &&
         !motionOff(context)) {
       _inwards = widget.rippleValue < old.rippleValue;
+      // Lit for as long as it slides.
+      _ripple.duration = widget.slide > _rippling ? widget.slide : _rippling;
       _ripple.forward(from: 0);
     }
   }
@@ -250,7 +254,9 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
                   animation: _move,
                   builder: (context, _) {
                     final tip = _tip.clamp(0.0, 1.0);
-                    widget.end?.turns = tip;
+                    widget.end
+                      ?..turns = tip
+                      ..color = widget.color;
                     return widget.builder(context, tip);
                   },
                 ),
@@ -280,10 +286,11 @@ class _GlowRingState extends State<GlowRing> with TickerProviderStateMixin {
       );
 }
 
-/// Where a [GlowRing] ends right now, 0 to 1 from the top, for whoever draws
-/// something that belongs to its end.
+/// Where a [GlowRing] ends right now, 0 to 1 from the top, and its colour, for
+/// whoever draws something that belongs to its end.
 class RingEnd {
   double turns = 0;
+  Color color = Colors.transparent;
 }
 
 /// The part of the entrance in which the ring is drawn.

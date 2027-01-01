@@ -15,13 +15,13 @@ void main() {
       );
 
   group('energy flow', () {
-    final arrivals = <(int, int)>[];
-    setUp(arrivals.clear);
+    final filled = <(int, int)>[];
+    setUp(filled.clear);
 
     Widget flow(int value, {bool still = false}) {
       return app(
         still: still,
-        _Flow(value: value, onArrived: (a, b) => arrivals.add((a, b))),
+        _Flow(value: value, onFilled: (a, b) => filled.add((a, b))),
       );
     }
 
@@ -31,12 +31,12 @@ void main() {
       await tester.pumpWidget(flow(5));
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('1'), findsOneWidget);
-      expect(arrivals, isEmpty);
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('5'), findsOneWidget);
-      expect(arrivals, [(1, 5)]);
+      // It is not full before the last one is there.
+      expect(filled, isEmpty);
       await tester.pumpAndSettle();
-      expect(arrivals, hasLength(1));
+      expect(filled, [(1, 5)]);
     });
 
     testWidgets('the ring fills from the first drop there to the last',
@@ -54,7 +54,7 @@ void main() {
         ended = at;
       }
       expect(
-        (ended - arrived - EnergyFlow.filling).inMilliseconds.abs(),
+        (ended - arrived - _pace(1, 5)!.filling).inMilliseconds.abs(),
         lessThan(120),
       );
     });
@@ -66,7 +66,31 @@ void main() {
       expect(find.text('2'), findsOneWidget);
       expect(tester.hasRunningAnimations, isTrue);
       await tester.pumpAndSettle();
-      expect(arrivals, isEmpty);
+      expect(filled, isEmpty);
+    });
+
+    testWidgets('more food while drops fly is one change in the end',
+        (tester) async {
+      await tester.pumpWidget(flow(1));
+      await tester.pumpWidget(flow(5));
+      await tester.pump(const Duration(milliseconds: 1000));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpWidget(flow(8));
+      await tester.pumpAndSettle();
+      expect(find.text('8'), findsOneWidget);
+      expect(filled, [(1, 8)]);
+    });
+
+    testWidgets('what the drops brought counts if something else changes',
+        (tester) async {
+      await tester.pumpWidget(flow(1));
+      await tester.pumpWidget(flow(5));
+      await tester.pump(const Duration(milliseconds: 300));
+      // By 100: nothing eaten, as with an activity.
+      await tester.pumpWidget(flow(105));
+      await tester.pumpAndSettle();
+      expect(find.text('105'), findsOneWidget);
+      expect(filled, [(1, 105)]);
     });
 
     testWidgets('food removed while drops fly is not shown too late',
@@ -78,7 +102,7 @@ void main() {
       expect(find.text('3'), findsOneWidget);
       await tester.pumpAndSettle();
       expect(find.text('3'), findsOneWidget);
-      expect(arrivals, isEmpty);
+      expect(filled, isEmpty);
     });
 
     testWidgets('with animations off everything shows at once',
@@ -90,6 +114,85 @@ void main() {
         expect(tester.hasRunningAnimations, isFalse);
       }
     });
+  });
+
+  group('energy pace', () {
+    EnergyPace pace(double share, {double from = 0}) => EnergyPace(
+          share,
+          from: from,
+          to: (from + share).clamp(0.0, 1.0),
+        );
+
+    test('a snack is as quick as it always was', () {
+      for (final from in [0.0, 0.7]) {
+        final snack = pace(0.1, from: from);
+        expect(snack.wait.inMilliseconds, 714);
+        expect(snack.filling.inMilliseconds, 986);
+        expect(snack.length.inMilliseconds, 1700);
+        expect(snack.drops, 20);
+      }
+    });
+
+    test('the more it is, the longer it takes and the more drops come', () {
+      var before = pace(0.25);
+      for (final share in [0.4, 0.6, 0.8, 1.0]) {
+        final more = pace(share);
+        expect(more.filling, greaterThan(before.filling));
+        expect(more.drops, greaterThan(before.drops));
+        before = more;
+      }
+      expect(before.filling.inMilliseconds, inInclusiveRange(2500, 3200));
+      // Three days at once are no longer than one.
+      expect(pace(3).filling, before.filling);
+    });
+
+    test('a ring is full as the goal is reached, not once the rest is there',
+        () {
+      final over = EnergyPace.curveWithin(Curves.linear, 0.5, 1.5);
+      expect(over.transform(0.25), closeTo(0.5, 0.001));
+      expect(over.transform(0.5), closeTo(1, 0.001));
+      expect(over.transform(0.8), 1);
+      // The other way round it stays full for as long.
+      final back = EnergyPace.curveWithin(Curves.linear, 1.5, 0.5);
+      expect(back.transform(0.4), 0);
+      expect(back.transform(0.75), closeTo(0.5, 0.001));
+      final inside = EnergyPace.curveWithin(Curves.linear, 0.2, 0.6);
+      expect(inside.transform(0.3), closeTo(0.3, 0.001));
+    });
+
+    test('a removed day takes its time as well', () {
+      final gone = pace(-1, from: 1);
+      expect(gone.back, isTrue);
+      expect(gone.wait, Duration.zero);
+      expect(gone.filling, pace(1).filling);
+    });
+  });
+
+  testWidgets('a bar fills up together with the ring, not before',
+      (tester) async {
+    final pace = EnergyPace(1, from: 0, to: 1);
+    late double shown;
+    Widget bar(double value, EnergyPace? pace) => app(
+          PacedValue(
+            value: value,
+            pace: pace,
+            builder: (context, v) {
+              shown = v;
+              return const SizedBox();
+            },
+          ),
+        );
+    await tester.pumpWidget(bar(0, null));
+    await tester.pumpWidget(bar(1, pace));
+    await tester.pump();
+    await tester.pump(pace.wait);
+    expect(shown, lessThan(0.01));
+    await tester.pump(pace.filling ~/ 2);
+    expect(shown, closeTo(0.5, 0.03));
+    await tester.pump(pace.filling ~/ 2 - const Duration(milliseconds: 40));
+    expect(shown, inExclusiveRange(0.98, 1));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(shown, 1);
   });
 
   testWidgets('a macro bar says how full it is and slides there',
@@ -138,11 +241,15 @@ void main() {
   });
 }
 
+EnergyPace? _pace(int from, int to) => (to - from).abs() >= 100
+    ? null
+    : EnergyPace((to - from) / 10, from: from / 10, to: to / 10);
+
 class _Flow extends StatefulWidget {
   final int value;
-  final void Function(int, int) onArrived;
+  final void Function(int, int) onFilled;
 
-  const _Flow({required this.value, required this.onArrived});
+  const _Flow({required this.value, required this.onFilled});
 
   @override
   State<_Flow> createState() => _FlowState();
@@ -158,14 +265,13 @@ class _FlowState extends State<_Flow> {
           SizedBox(key: _source, width: 20, height: 20),
           EnergyFlow<int>(
             value: widget.value,
-            flow: (from, to) => to.compareTo(from),
+            pace: _pace,
             source: _source,
             from: Colors.teal,
-            to: Colors.green,
             radius: 80,
             strokeWidth: 16,
             end: _end,
-            onArrived: widget.onArrived,
+            onFilled: widget.onFilled,
             builder: (context, shown, _) =>
                 SizedBox.square(dimension: 180, child: Text('$shown')),
           ),
