@@ -2,6 +2,13 @@
 
 What changed in each version of ONT+, the newest first. The app shows it under Settings > What's new.
 
+## 2.8.62 - 2027-01-01
+
+### Settings in one place
+
+- **Settings** is one group again, as before, and the groups with their colours lie in it. So Profile, Settings and About are all there is on the page at first.
+- **About** stays beside it, so that its dot for an update is seen at once.
+
 ## 2.8.61 - 2027-01-01
 
 ### Clearer settings

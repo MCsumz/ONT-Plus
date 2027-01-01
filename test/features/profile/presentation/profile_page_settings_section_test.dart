@@ -138,15 +138,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  final groups = ['profile', for (final part in SettingsPart.values) part.name];
-
-  testWidgets('all groups closed on the page, and the signature below them', (
+  testWidgets('three closed groups, and the signature below them', (
     tester,
   ) async {
     await pumpYou(tester);
-    for (final id in groups) {
+    for (final id in ['profile', 'settings', 'about']) {
       expect(_group(id), findsOneWidget, reason: id);
     }
+    expect(_byId('you-units'), findsNothing);
     // Only with a home server.
     expect(_group('sync'), findsNothing);
     // Closed, nothing of them shows.
@@ -178,6 +177,7 @@ void main() {
 
   testWidgets('each part of Settings opens on its own', (tester) async {
     await pumpYou(tester);
+    await open(tester, 'settings');
     await open(tester, 'units');
     expect(_byId('settings-food-units'), findsOneWidget);
     // Without a heading of its own: the group's title is it.
@@ -193,8 +193,31 @@ void main() {
     expect(_byId('settings-food-units'), findsNothing);
   });
 
+  testWidgets('Settings holds its groups below its card, and keeps them', (
+    tester,
+  ) async {
+    await pumpYou(tester);
+    await open(tester, 'settings');
+    for (final part in SettingsPart.values) {
+      expect(_group(part.name), findsOneWidget, reason: part.name);
+    }
+    // No card in a card.
+    expect(
+      find.ancestor(of: _group('units'), matching: find.byType(AppCard)),
+      findsOneWidget,
+    );
+    await open(tester, 'units');
+    await open(tester, 'settings');
+    expect(_byId('you-units'), findsNothing);
+    // About stays beside it.
+    expect(_group('about'), findsOneWidget);
+    await open(tester, 'settings');
+    expect(_byId('settings-food-units'), findsOneWidget, reason: 'still open');
+  });
+
   testWidgets('a group turns round on its way', (tester) async {
     await pumpYou(tester);
+    await open(tester, 'settings');
     await tester.ensureVisible(_group('units'));
     await tester.pumpAndSettle();
     await tester.tap(_group('units'));
@@ -212,6 +235,7 @@ void main() {
 
   testWidgets('in a group the rows have no frame of their own', (tester) async {
     await pumpYou(tester);
+    await open(tester, 'settings');
     await open(tester, 'units');
     final row = _byId('settings-food-units');
     expect(
@@ -249,6 +273,7 @@ void main() {
   ) async {
     await pumpYou(tester);
     await open(tester, 'profile');
+    await open(tester, 'settings');
     await open(tester, 'data');
     final data = find.byWidgetPredicate(
       (w) => w is SettingsScreen && w.parts?.single == SettingsPart.data,
@@ -268,6 +293,7 @@ void main() {
     tester,
   ) async {
     await pumpYou(tester);
+    await open(tester, 'settings');
     for (final part in SettingsPart.values) {
       expect(
         find.byWidgetPredicate(
@@ -285,6 +311,7 @@ void main() {
     tester,
   ) async {
     await pumpYou(tester);
+    await open(tester, 'settings');
     await open(tester, 'data');
     scroll.jumpTo(0);
     await tester.pumpAndSettle();

@@ -13,7 +13,6 @@ import 'package:opennutritracker/core/domain/usecase/add_weight_log_usecase.dart
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_banner_version.dart';
 import 'package:opennutritracker/core/presentation/widgets/fold_group.dart';
-import 'package:opennutritracker/core/presentation/widgets/section_group.dart';
 import 'package:opennutritracker/core/presentation/widgets/calories_profile_info_dialog.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
@@ -332,10 +331,17 @@ class _ProfilePageState extends State<ProfilePage> {
             ],
           ],
         ),
-        const SizedBox(height: Dimens.spacing24),
-        SectionHeader(label: S.of(context).settingsLabel, palette: palette),
         const SizedBox(height: Dimens.spacing12),
-        ..._settings(context),
+        FoldGroup(
+          id: 'settings',
+          icon: Icons.settings_rounded,
+          color: const Color(0xFF5F6B73),
+          title: S.of(context).settingsLabel,
+          ofCards: true,
+          children: _settings(context),
+        ),
+        const SizedBox(height: Dimens.spacing12),
+        _about(context),
         const SizedBox(height: Dimens.spacing12),
         // Always in sight at the end: who makes ONT+, and the two links.
         const _Signature(),
@@ -343,33 +349,30 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  /// The settings, each category in a group of its own. What is in them comes
-  /// from [SettingsScreen].
-  List<Widget> _settings(BuildContext context) {
+  /// One category of the settings. What is in it comes from [SettingsScreen].
+  Widget _part(
+    SettingsPart part,
+    IconData icon,
+    Color color,
+    String title, {
+    String? subtitle,
+    bool badge = false,
+  }) => FoldGroup(
+    id: part.name,
+    icon: icon,
+    color: color,
+    title: title,
+    subtitle: subtitle,
+    badge: badge,
+    children: [
+      SettingsScreen(embedded: true, parts: {part}, banner: false),
+    ],
+  );
+
+  /// Beside the settings, so that its dot is seen while they are closed.
+  Widget _about(BuildContext context) {
     final s = S.of(context);
-    Widget part(
-      SettingsPart part,
-      IconData icon,
-      Color color,
-      String title, {
-      String? subtitle,
-      bool badge = false,
-    }) => FoldGroup(
-      id: part.name,
-      icon: icon,
-      color: color,
-      title: title,
-      subtitle: subtitle,
-      badge: badge,
-      children: [
-        SettingsScreen(embedded: true, parts: {part}, banner: false),
-      ],
-    );
-    final sync = locator.isRegistered<HomeSync>() ? locator<HomeSync>() : null;
-    final updater = locator.isRegistered<AppUpdater>()
-        ? locator<AppUpdater>()
-        : null;
-    Widget about(AppUpdate? update) => part(
+    Widget about(AppUpdate? update) => _part(
       SettingsPart.about,
       Icons.info_rounded,
       const Color(0xFF4A58B8),
@@ -377,33 +380,44 @@ class _ProfilePageState extends State<ProfilePage> {
       subtitle: update == null ? null : s.appUpdateAvailable(update.version),
       badge: update != null,
     );
+    if (!locator.isRegistered<AppUpdater>()) return about(null);
+    final updater = locator<AppUpdater>();
+    return ListenableBuilder(
+      listenable: updater,
+      builder: (context, _) => about(updater.available),
+    );
+  }
+
+  List<Widget> _settings(BuildContext context) {
+    final s = S.of(context);
+    final sync = locator.isRegistered<HomeSync>() ? locator<HomeSync>() : null;
     return [
-      for (final group in [
-        part(
+      for (final (i, group) in [
+        _part(
           SettingsPart.units,
           Icons.straighten_rounded,
-          const Color(0xFF5F6B73),
+          const Color(0xFF0F7F72),
           s.settingsCategoryUnits,
         ),
-        part(
+        _part(
           SettingsPart.goals,
           Icons.track_changes_rounded,
           const Color(0xFFA87400),
           s.settingsCategoryGoals,
         ),
-        part(
+        _part(
           SettingsPart.display,
           Icons.dashboard_customize_rounded,
           const Color(0xFF2F6FD0),
           s.settingsCategoryDisplay,
         ),
-        part(
+        _part(
           SettingsPart.appearance,
           Icons.palette_rounded,
           const Color(0xFFC2417C),
           s.settingsCategoryAppearance,
         ),
-        part(
+        _part(
           SettingsPart.notifications,
           Icons.notifications_rounded,
           const Color(0xFFC2601A),
@@ -423,30 +437,22 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             ),
           ),
-        part(
+        _part(
           SettingsPart.security,
           Icons.lock_rounded,
           const Color(0xFF7A4FC9),
           s.settingsCategorySecurity,
         ),
-        part(
+        _part(
           SettingsPart.data,
           Icons.storage_rounded,
           const Color(0xFF7D5A4F),
           s.settingsCategoryData,
         ),
-        if (updater == null)
-          about(null)
-        else
-          ListenableBuilder(
-            listenable: updater,
-            builder: (context, _) => about(updater.available),
-          ),
-      ])
-        Padding(
-          padding: const EdgeInsets.only(bottom: Dimens.spacing12),
-          child: group,
-        ),
+      ].indexed) ...[
+        if (i > 0) const SizedBox(height: Dimens.spacing12),
+        group,
+      ],
     ];
   }
 

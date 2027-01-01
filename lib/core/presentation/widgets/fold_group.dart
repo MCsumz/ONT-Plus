@@ -54,6 +54,10 @@ class FoldGroup extends StatefulWidget {
   final VoidCallback? onTap;
   final List<Widget> children;
 
+  /// The [children] have cards of their own, such as further groups. They come
+  /// below this one's card, not into it.
+  final bool ofCards;
+
   const FoldGroup({
     super.key,
     required this.id,
@@ -64,6 +68,7 @@ class FoldGroup extends StatefulWidget {
     this.badge = false,
     this.onTap,
     this.children = const [],
+    this.ofCards = false,
   });
 
   /// Whether [context] is a row in a group, which then has no frame and no box
@@ -119,10 +124,7 @@ class _FoldGroupState extends State<FoldGroup>
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_built || _single || !_inSight) return;
-    whenAtRest(
-      wanted: () => mounted && !_built && _inSight,
-      act: _prepare,
-    );
+    whenAtRest(wanted: () => mounted && !_built && _inSight, act: _prepare);
   }
 
   void _prepare() {
@@ -166,7 +168,103 @@ class _FoldGroupState extends State<FoldGroup>
     final muted = _muted(context);
     final closed = _size.isDismissed;
     final subtitle = widget.subtitle;
+    final header = Semantics(
+      identifier: 'you-${widget.id}',
+      expanded: _single ? null : _isOpen,
+      child: Listener(
+        onPointerDown: _single || _built ? null : (_) => _prepare(),
+        child: ListTile(
+          shape: const RoundedRectangleBorder(
+            borderRadius: Dimens.borderRadiusL,
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: Dimens.spacing16,
+            vertical: Dimens.spacing4,
+          ),
+          leading: Badge(
+            isLabelVisible: widget.badge,
+            child: _GroupIcon(widget.icon, widget.color),
+          ),
+          title: Text(
+            widget.title,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          subtitle: subtitle == null
+              ? null
+              : Text(
+                  subtitle,
+                  style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+                ),
+          trailing: _single
+              ? Icon(Icons.chevron_right_rounded, color: muted)
+              : RotationTransition(
+                  turns: _turn,
+                  child: Icon(Icons.expand_more_rounded, color: muted),
+                ),
+          onTap: _single ? widget.onTap : _toggle,
+        ),
+      ),
+    );
+    final rows = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: widget.children,
+    );
+    // Kept when closed, so what was done inside stays as it was.
+    final inside = !_built || _single
+        ? null
+        : Offstage(
+            offstage: closed,
+            child: TickerMode(
+              enabled: !closed,
+              child: AnimatedBuilder(
+                animation: _size,
+                builder: (context, child) => ClipRect(
+                  // Only on the move: it costs on every frame scrolled.
+                  clipBehavior: _size.isCompleted ? Clip.none : Clip.hardEdge,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    heightFactor: _size.value.clamp(0.0, 1.0),
+                    child: child,
+                  ),
+                ),
+                // Drawn once, then only moved.
+                child: RepaintBoundary(
+                  child: widget.ofCards
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: Dimens.spacing12),
+                          child: rows,
+                        )
+                      : Material(
+                          type: MaterialType.transparency,
+                          child: Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: Dimens.spacing8,
+                            ),
+                            child: _InGroup(child: rows),
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          );
     // Drawn by itself: while one group opens, the others only move.
+    if (widget.ofCards) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          RepaintBoundary(
+            child: AppCard(
+              padding: EdgeInsets.zero,
+              clipped: false,
+              child: header,
+            ),
+          ),
+          ?inside,
+        ],
+      );
+    }
     return RepaintBoundary(
       child: AppCard(
         padding: EdgeInsets.zero,
@@ -174,88 +272,7 @@ class _FoldGroupState extends State<FoldGroup>
         clipped: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              identifier: 'you-${widget.id}',
-              expanded: _single ? null : _isOpen,
-              child: Listener(
-                onPointerDown: _single || _built ? null : (_) => _prepare(),
-                child: ListTile(
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: Dimens.borderRadiusL,
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: Dimens.spacing16,
-                    vertical: Dimens.spacing4,
-                  ),
-                  leading: Badge(
-                    isLabelVisible: widget.badge,
-                    child: _GroupIcon(widget.icon, widget.color),
-                  ),
-                  title: Text(
-                    widget.title,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  subtitle: subtitle == null
-                      ? null
-                      : Text(
-                          subtitle,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: muted,
-                          ),
-                        ),
-                  trailing: _single
-                      ? Icon(Icons.chevron_right_rounded, color: muted)
-                      : RotationTransition(
-                          turns: _turn,
-                          child: Icon(Icons.expand_more_rounded, color: muted),
-                        ),
-                  onTap: _single ? widget.onTap : _toggle,
-                ),
-              ),
-            ),
-            if (_built && !_single)
-              // Kept when closed, so what was done inside stays as it was.
-              Offstage(
-                offstage: closed,
-                child: TickerMode(
-                  enabled: !closed,
-                  child: AnimatedBuilder(
-                    animation: _size,
-                    builder: (context, child) => ClipRect(
-                      // Only on the move: it costs on every frame scrolled.
-                      clipBehavior: _size.isCompleted
-                          ? Clip.none
-                          : Clip.hardEdge,
-                      child: Align(
-                        alignment: Alignment.topCenter,
-                        heightFactor: _size.value.clamp(0.0, 1.0),
-                        child: child,
-                      ),
-                    ),
-                    // Drawn once, then only moved.
-                    child: RepaintBoundary(
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: Padding(
-                          padding: const EdgeInsets.only(
-                            bottom: Dimens.spacing8,
-                          ),
-                          child: _InGroup(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: widget.children,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
+          children: [header, ?inside],
         ),
       ),
     );
