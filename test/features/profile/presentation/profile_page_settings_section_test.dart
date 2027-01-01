@@ -193,7 +193,7 @@ void main() {
     expect(_byId('settings-food-units'), findsNothing);
   });
 
-  testWidgets('Settings holds its groups below its card, and keeps them', (
+  testWidgets('Settings holds its groups in its card, and keeps them', (
     tester,
   ) async {
     await pumpYou(tester);

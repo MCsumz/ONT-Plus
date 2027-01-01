@@ -2,6 +2,12 @@
 
 What changed in each version of ONT+, the newest first. The app shows it under Settings > What's new.
 
+## 2.8.63 - 2027-01-01
+
+### Settings in their card
+
+- **Settings belong together now:** the groups with their colours lie inside the Settings card, as the entries of Profile lie in theirs, and not below it. One that is open lies in a field of its own, so that it is plain what belongs to it.
+
 ## 2.8.62 - 2027-01-01
 
 ### Settings in one place

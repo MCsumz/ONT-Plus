@@ -41,6 +41,8 @@ class _GroupIcon extends StatelessWidget {
 /// What is in it gets built once the page is in sight and at rest, one group in
 /// each frame, or at the latest as the finger comes down. So opening only has to
 /// move it, and it is kept from then on. It can be turned round on its way.
+///
+/// One inside another lies in the other's card.
 class FoldGroup extends StatefulWidget {
   /// For tests and screen readers: `you-` and this.
   final String id;
@@ -54,10 +56,6 @@ class FoldGroup extends StatefulWidget {
   final VoidCallback? onTap;
   final List<Widget> children;
 
-  /// The [children] have cards of their own, such as further groups. They come
-  /// below this one's card, not into it.
-  final bool ofCards;
-
   const FoldGroup({
     super.key,
     required this.id,
@@ -68,7 +66,6 @@ class FoldGroup extends StatefulWidget {
     this.badge = false,
     this.onTap,
     this.children = const [],
-    this.ofCards = false,
   });
 
   /// Whether [context] is a row in a group, which then has no frame and no box
@@ -168,6 +165,7 @@ class _FoldGroupState extends State<FoldGroup>
     final muted = _muted(context);
     final closed = _size.isDismissed;
     final subtitle = widget.subtitle;
+    final nested = FoldGroup.around(context);
     final header = Semantics(
       identifier: 'you-${widget.id}',
       expanded: _single ? null : _isOpen,
@@ -188,7 +186,7 @@ class _FoldGroupState extends State<FoldGroup>
           title: Text(
             widget.title,
             style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
+              fontWeight: nested ? FontWeight.w600 : FontWeight.w700,
             ),
           ),
           subtitle: subtitle == null
@@ -231,38 +229,43 @@ class _FoldGroupState extends State<FoldGroup>
                 ),
                 // Drawn once, then only moved.
                 child: RepaintBoundary(
-                  child: widget.ofCards
-                      ? Padding(
-                          padding: const EdgeInsets.only(top: Dimens.spacing12),
-                          child: rows,
-                        )
-                      : Material(
-                          type: MaterialType.transparency,
-                          child: Padding(
-                            padding: const EdgeInsets.only(
-                              bottom: Dimens.spacing8,
-                            ),
-                            child: _InGroup(child: rows),
-                          ),
-                        ),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: Dimens.spacing8),
+                      child: _InGroup(child: rows),
+                    ),
+                  ),
                 ),
               ),
             ),
           );
     // Drawn by itself: while one group opens, the others only move.
-    if (widget.ofCards) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          RepaintBoundary(
-            child: AppCard(
-              padding: EdgeInsets.zero,
-              clipped: false,
-              child: header,
+    if (nested) {
+      // No card in a card: open, it lies in a hollow of its own, which comes
+      // with the rows.
+      final hollow = _palette(context).canvas;
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Dimens.spacing8),
+        child: RepaintBoundary(
+          child: AnimatedBuilder(
+            animation: _size,
+            builder: (context, child) => DecoratedBox(
+              decoration: BoxDecoration(
+                color: hollow.withValues(alpha: _size.value.clamp(0.0, 1.0)),
+                borderRadius: Dimens.borderRadiusL,
+              ),
+              child: child,
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [header, ?inside],
+              ),
             ),
           ),
-          ?inside,
-        ],
+        ),
       );
     }
     return RepaintBoundary(
@@ -326,7 +329,9 @@ class RowIcon extends StatelessWidget {
   );
 }
 
-Color _muted(BuildContext context) =>
+AppPalette _palette(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark
-    ? AppPalette.dark.textMuted
-    : AppPalette.light.textMuted;
+    ? AppPalette.dark
+    : AppPalette.light;
+
+Color _muted(BuildContext context) => _palette(context).textMuted;

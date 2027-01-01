@@ -337,7 +337,6 @@ class _ProfilePageState extends State<ProfilePage> {
           icon: Icons.settings_rounded,
           color: const Color(0xFF5F6B73),
           title: S.of(context).settingsLabel,
-          ofCards: true,
           children: _settings(context),
         ),
         const SizedBox(height: Dimens.spacing12),
@@ -392,67 +391,62 @@ class _ProfilePageState extends State<ProfilePage> {
     final s = S.of(context);
     final sync = locator.isRegistered<HomeSync>() ? locator<HomeSync>() : null;
     return [
-      for (final (i, group) in [
-        _part(
-          SettingsPart.units,
-          Icons.straighten_rounded,
-          const Color(0xFF0F7F72),
-          s.settingsCategoryUnits,
-        ),
-        _part(
-          SettingsPart.goals,
-          Icons.track_changes_rounded,
-          const Color(0xFFA87400),
-          s.settingsCategoryGoals,
-        ),
-        _part(
-          SettingsPart.display,
-          Icons.dashboard_customize_rounded,
-          const Color(0xFF2F6FD0),
-          s.settingsCategoryDisplay,
-        ),
-        _part(
-          SettingsPart.appearance,
-          Icons.palette_rounded,
-          const Color(0xFFC2417C),
-          s.settingsCategoryAppearance,
-        ),
-        _part(
-          SettingsPart.notifications,
-          Icons.notifications_rounded,
-          const Color(0xFFC2601A),
-          s.settingsNotificationsLabel,
-        ),
-        if (sync != null)
-          ListenableBuilder(
-            listenable: sync,
-            builder: (context, _) => FoldGroup(
-              id: 'sync',
-              icon: Icons.dns_rounded,
-              color: const Color(0xFF1F6F8B),
-              title: s.homeSyncTitle,
-              subtitle: homeSyncSubtitle(context, sync),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const HomeSyncScreen()),
-              ),
+      _part(
+        SettingsPart.units,
+        Icons.straighten_rounded,
+        const Color(0xFF0F7F72),
+        s.settingsCategoryUnits,
+      ),
+      _part(
+        SettingsPart.goals,
+        Icons.track_changes_rounded,
+        const Color(0xFFA87400),
+        s.settingsCategoryGoals,
+      ),
+      _part(
+        SettingsPart.display,
+        Icons.dashboard_customize_rounded,
+        const Color(0xFF2F6FD0),
+        s.settingsCategoryDisplay,
+      ),
+      _part(
+        SettingsPart.appearance,
+        Icons.palette_rounded,
+        const Color(0xFFC2417C),
+        s.settingsCategoryAppearance,
+      ),
+      _part(
+        SettingsPart.notifications,
+        Icons.notifications_rounded,
+        const Color(0xFFC2601A),
+        s.settingsNotificationsLabel,
+      ),
+      if (sync != null)
+        ListenableBuilder(
+          listenable: sync,
+          builder: (context, _) => FoldGroup(
+            id: 'sync',
+            icon: Icons.dns_rounded,
+            color: const Color(0xFF1F6F8B),
+            title: s.homeSyncTitle,
+            subtitle: homeSyncSubtitle(context, sync),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const HomeSyncScreen()),
             ),
           ),
-        _part(
-          SettingsPart.security,
-          Icons.lock_rounded,
-          const Color(0xFF7A4FC9),
-          s.settingsCategorySecurity,
         ),
-        _part(
-          SettingsPart.data,
-          Icons.storage_rounded,
-          const Color(0xFF7D5A4F),
-          s.settingsCategoryData,
-        ),
-      ].indexed) ...[
-        if (i > 0) const SizedBox(height: Dimens.spacing12),
-        group,
-      ],
+      _part(
+        SettingsPart.security,
+        Icons.lock_rounded,
+        const Color(0xFF7A4FC9),
+        s.settingsCategorySecurity,
+      ),
+      _part(
+        SettingsPart.data,
+        Icons.storage_rounded,
+        const Color(0xFF7D5A4F),
+        s.settingsCategoryData,
+      ),
     ];
   }
 
