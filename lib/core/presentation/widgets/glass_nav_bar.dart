@@ -110,11 +110,8 @@ class _GlassNavBarState extends State<GlassNavBar>
     _move();
   }
 
-  ModalRoute<Object?>? _route;
-
-  /// While the screen slides in or out, the glass would see the wrong place,
-  /// so it is solid meanwhile.
-  bool _moving = false;
+  /// The lens, and the page with the bar on it: it stays glass as it slides.
+  late Listenable _motion;
 
   /// The liquid glass to show, or null for the solid bar.
   ui.FragmentProgram? _program;
@@ -123,25 +120,11 @@ class _GlassNavBarState extends State<GlassNavBar>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final route = ModalRoute.of(context);
-    if (route == _route) return;
-    _route?.animation?.removeStatusListener(_onRoute);
-    _route?.secondaryAnimation?.removeStatusListener(_onRoute);
-    _route = route;
-    route?.animation?.addStatusListener(_onRoute);
-    route?.secondaryAnimation?.addStatusListener(_onRoute);
-    _moving = _routeMoving;
-  }
-
-  bool get _routeMoving {
-    final route = _route;
-    if (route == null) return false;
-    return !(route.animation?.isCompleted ?? true) ||
-        !(route.secondaryAnimation?.isDismissed ?? true);
-  }
-
-  void _onRoute(AnimationStatus _) {
-    final moving = _routeMoving;
-    if (moving != _moving) setState(() => _moving = moving);
+    _motion = Listenable.merge([
+      _lens,
+      route?.animation,
+      route?.secondaryAnimation,
+    ]);
   }
 
   @override
@@ -167,8 +150,6 @@ class _GlassNavBarState extends State<GlassNavBar>
 
   @override
   void dispose() {
-    _route?.animation?.removeStatusListener(_onRoute);
-    _route?.secondaryAnimation?.removeStatusListener(_onRoute);
     widget.drag?.passing.removeListener(_onPassing);
     _ticker.dispose();
     _lens.dispose();
@@ -251,9 +232,7 @@ class _GlassNavBarState extends State<GlassNavBar>
     return ValueListenableBuilder(
       valueListenable: GlassShader.program,
       builder: (context, program, _) {
-        _program = widget.glass &&
-                !_moving &&
-                !MediaQuery.highContrastOf(context)
+        _program = widget.glass && !MediaQuery.highContrastOf(context)
             ? program
             : null;
         return _frame(page, isIOS, safe);
@@ -366,24 +345,12 @@ class _GlassNavBarState extends State<GlassNavBar>
       fit: StackFit.expand,
       clipBehavior: Clip.none,
       children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.16),
-                blurRadius: 22,
-                offset: const Offset(0, 6),
-                blurStyle: BlurStyle.outer,
-              ),
-            ],
-          ),
-        ),
+        CustomPaint(painter: _ShadowPainter(isDark)),
         if (_program case final program?)
           GlassBackdrop(
             program: program,
             radius: _height / 2,
-            repaint: _lens,
+            repaint: _motion,
             lens: (size) => (
               shape: _track.shapeOf(_lens, size.height),
               lift: _lens.lift,
@@ -712,6 +679,39 @@ Paint _rim(Rect box, bool isDark, double strength) => Paint()
     ],
     stops: const [0, 0.35, 0.65, 1],
   ).createShader(box);
+
+/// Only around the glass, as it is see-through. An outer blur would leave a
+/// bright gap between the lower edge and the shadow, which lies deeper.
+class _ShadowPainter extends CustomPainter {
+  final bool isDark;
+
+  const _ShadowPainter(this.isDark);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final glass = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(size.height / 2),
+    );
+    final shadow = BoxShadow(
+      color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.16),
+      blurRadius: 22,
+    );
+    canvas
+      ..save()
+      ..clipPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(glass.outerRect.inflate(60))
+          ..addRRect(glass),
+      )
+      ..drawRRect(glass.shift(const Offset(0, 6)), shadow.toPaint())
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_ShadowPainter old) => old.isDark != isDark;
+}
 
 class _RimPainter extends CustomPainter {
   final bool isDark;

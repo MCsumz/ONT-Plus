@@ -24,6 +24,8 @@ uniform float uFrost;
 
 uniform sampler2D uTexture;
 
+const int POINTS = 12;
+
 out vec4 fragColor;
 
 // Distance to the edge of a rounded rectangle, negative inside.
@@ -47,6 +49,7 @@ vec2 outward(vec2 p, vec4 r, float radius) {
 // The edge takes the image from further in, like curved glass.
 vec2 bend(vec2 p, vec4 r, float radius, float width, float amount) {
   float inside = -box(p, r, radius);
+  if (inside >= width) return p;
   float t = clamp(1.0 - inside / width, 0.0, 1.0);
   return p - outward(p, r, radius) * amount * (1.0 - sqrt(1.0 - t * t));
 }
@@ -76,15 +79,21 @@ void main() {
     q = mix(q, l, inLens);
   }
 
-  // Blur: points on a spiral around q.
+  // Blur: points on a spiral around q. Reading the image is what costs, so
+  // there are only a few. Each pixel turns the spiral its own way; turned alike
+  // they would show text behind as several faint copies of itself.
   float radius = uFrost * uDpr;
+  float turn = 6.2831853 *
+      fract(52.9829189 * fract(dot(floor(p), vec2(0.06711056, 0.00583715))));
+  vec2 dir = vec2(cos(turn), sin(turn));
   vec3 sum = vec3(0.0);
-  for (int i = 0; i < 20; i++) {
-    float a = float(i) * 2.3999632;
-    float d = sqrt((float(i) + 0.5) / 20.0) * radius;
-    sum += look(q + vec2(cos(a), sin(a)) * d);
+  for (int i = 0; i < POINTS; i++) {
+    sum += look(q + dir * (sqrt((float(i) + 0.5) / float(POINTS)) * radius));
+    // On by the golden angle.
+    dir = vec2(-0.7373688 * dir.x - 0.6754903 * dir.y,
+        0.6754903 * dir.x - 0.7373688 * dir.y);
   }
-  vec3 color = sum / 20.0;
+  vec3 color = sum / float(POINTS);
 
   // A little more colourful, then tinted, so the labels stay readable.
   float gray = dot(color, vec3(0.2126, 0.7152, 0.0722));

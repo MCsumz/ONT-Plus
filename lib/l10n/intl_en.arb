@@ -1735,6 +1735,33 @@
   "@supportShareOntPlusLink": {
     "placeholders": { "releasesUrl": { "type": "String" } }
   },
+  "appLockTitle": "App lock",
+  "appLockSubtitle": "Open ONT+ only with your own PIN",
+  "appLockReason": "Unlock ONT+",
+  "appLockUsePin": "Use PIN",
+  "appLockEnter": "Enter PIN",
+  "appLockChoose": "Choose a PIN",
+  "appLockRepeat": "Enter the PIN again",
+  "appLockLengths": "4 or 6 digits",
+  "appLockMismatch": "The two PINs were different. Please start again.",
+  "appLockWrong": "Wrong PIN",
+  "appLockWait": "Too many attempts. Try again from {time}.",
+  "@appLockWait": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "appLockForgot": "Don't forget it: a PIN can't be reset. Only deleting the app and its data would help, so keep a backup or sync with your home server.",
+  "appLockDone": "Done",
+  "appLockDelete": "Delete",
+  "appLockChange": "Change PIN",
+  "appLockChanged": "The new PIN is set",
+  "appLockWithFingerprint": "Unlock with fingerprint",
+  "appLockWithFaceId": "Unlock with Face ID",
+  "appLockWithTouchId": "Unlock with Touch ID",
+  "appLockBiometricSubtitle": "The PIN always works too",
   "homeSyncTitle": "Home server sync",
   "homeSyncIntro": "Keep every phone in step through a small server on your home network. ONT+ syncs with the server by itself while it is open — additions, edits and deletions go both ways. Pull down on any main page to sync right away. Away from home it only syncs if you enter an address for there. Every profile has its own diary on the server, apart from the others, and the server only ever stores it encrypted with your passphrase.",
   "homeSyncSettingsSubtitleOff": "Not set up",

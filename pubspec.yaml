@@ -105,6 +105,10 @@ dependencies:
   # Dictating a meal on the Describe fields. Uses the platform recognizer
   # (Android SpeechRecognizer / iOS SFSpeech); no audio is sent by the app.
   speech_to_text: ^7.5.0
+  # Fingerprint or face for the app lock. Asks the phone itself; nothing is sent.
+  local_auth: ^3.0.4
+  local_auth_android: ^2.4.0
+  local_auth_darwin: ^2.2.0
 
 dev_dependencies:
   flutter_test:

@@ -2,6 +2,14 @@
 
 What changed in each version of ONT+, the newest first. The app shows it under Settings > What's new.
 
+## 2.8.58 - 2027-01-01
+
+### App lock, and calmer glass
+
+- **App lock:** open ONT+ only with your own PIN of 4 or 6 digits, and with fingerprint or face if your phone has it. It is off until you turn it on under **Settings > Data > App lock**, and counts for this phone and all profiles on it.
+- With the lock on, ONT+ asks again after 30 seconds away, and the overview of open apps shows only the logo. After 5 wrong PINs you have to wait, longer each time. The widget on your home screen still shows its numbers.
+- **Liquid glass:** the menu stays glass while a page slides in or out, where it turned solid before. It is also lighter on the phone, without faint copies of the text behind it, and the bright gap above its shadow is gone.
+
 ## 2.8.57 - 2027-01-01
 
 ### Sync away from home

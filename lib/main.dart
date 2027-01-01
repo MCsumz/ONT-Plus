@@ -7,6 +7,8 @@ import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
 import 'package:opennutritracker/features/profile/presentation/screens/profile_picker_screen.dart';
 import 'package:opennutritracker/core/presentation/widgets/glow.dart';
 import 'package:opennutritracker/core/presentation/widgets/liquid_glass.dart';
+import 'package:opennutritracker/core/presentation/widgets/lock_gate.dart';
+import 'package:opennutritracker/core/utils/app_lock.dart';
 import 'package:opennutritracker/core/utils/phone_setting.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:logging/logging.dart';
@@ -128,6 +130,8 @@ Future<void> _bootstrapApp() async {
     ),
   );
   unawaited(GlassMenuSetting.instance.load());
+  // Waited for: nothing may be seen before.
+  await AppLock.instance.load();
   // Decides the first screen.
 
   // Drop cached remote-search results that haven't been touched in 90
@@ -282,6 +286,11 @@ class _OpenNutriTrackerAppState extends State<OpenNutriTrackerApp>
     super.dispose();
   }
 
+  /// While the app is locked, going back must not close the pages behind the
+  /// lock. This is asked before the navigator, as it was there first.
+  @override
+  Future<bool> didPopRoute() async => AppLock.instance.locked;
+
   /// Android delivers this when someone changes the app's language from
   /// Settings -> Apps -> OpenNutriTracker -> Language while the app is alive.
   /// `MaterialApp.locale` is pinned to our own saved choice, so without
@@ -412,8 +421,10 @@ class _OpenNutriTrackerAppState extends State<OpenNutriTrackerApp>
       ],
       supportedLocales: _appLocales,
       // Above the Navigator, so dialogs and sheets are covered too.
-      builder: (context, child) =>
-          KeyboardDismisser(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => LockGate(
+        lock: AppLock.instance,
+        child: KeyboardDismisser(child: child ?? const SizedBox.shrink()),
+      ),
       navigatorObservers: [FrameWatch.instance],
       initialRoute: NavigationOptions.splashRoute,
       onGenerateRoute: (settings) =>

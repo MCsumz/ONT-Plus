@@ -22,6 +22,7 @@ class MainActivity : FlutterFragmentActivity() {
     private val healthRationaleChannelName = "com.opennutritracker/health_rationale"
     private val healthConnectChannelName = "com.opennutritracker/health_connect"
     private val updatesChannelName = "com.opennutritracker/updates"
+    private val biometricsChannelName = "com.opennutritracker/biometrics"
 
     /**
      * Scope for the Health Connect reads, which are suspend functions.
@@ -106,6 +107,17 @@ class MainActivity : FlutterFragmentActivity() {
                             applicationContext,
                         )
                     }
+                    else -> result.notImplemented()
+                }
+            }
+
+        // Whether the system itself asks for a finger or face (Android 9). Before
+        // that the plugin shows a dialog of its own, which needs another theme
+        // than this app has and would crash.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, biometricsChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "supported" -> result.success(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
                     else -> result.notImplemented()
                 }
             }

@@ -60,7 +60,9 @@ import 'package:opennutritracker/features/settings/presentation/widgets/kcal_goa
 import 'package:opennutritracker/features/settings/presentation/widgets/macro_split_dialog.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/nutrient_goals_screen.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/per_meal_kcal_share_dialog.dart';
+import 'package:opennutritracker/features/settings/presentation/widgets/app_lock_tiles.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/settings_rows.dart';
+import 'package:opennutritracker/core/utils/app_lock.dart';
 import 'package:opennutritracker/features/settings/presentation/support/support_screen.dart';
 
 /// What the settings route was opened *for*.
@@ -664,6 +666,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                   ),
+                AppLockTiles(palette: palette, lock: AppLock.instance),
                 SettingsTile(
                   palette: palette,
                   icon: Icons.cached_rounded,
