@@ -18,11 +18,15 @@ double _part(double t, double from, double to, [Curve curve = Curves.linear]) =>
 /// middle and the macro bars all keep to it, so that they are one movement: what
 /// fills up does so exactly as the drops arrive.
 ///
-/// A snack takes as long as it always did. The more it is, the more drops there
-/// are and the longer they pour, so that a whole day does not race around.
+/// The more energy it is, the longer it takes and the more drops there are, in
+/// either direction: a bite is quick, a meal takes its time, and a whole day does
+/// not race around.
 class EnergyPace {
+  /// The part of a day's energy that is moved, below 0 if it is taken out.
+  final double share;
+
   /// Energy is taken out: the drops leave the ring.
-  final bool back;
+  bool get back => share < 0;
 
   /// From the first drop at the ring's end to the last one, in milliseconds.
   final double _fill;
@@ -32,7 +36,7 @@ class EnergyPace {
   final int drops;
 
   const EnergyPace._(
-    this.back,
+    this.share,
     this._fill,
     this._firstInside,
     this._lastInside,
@@ -42,17 +46,26 @@ class EnergyPace {
   /// For [share] of a day's energy, below 0 if it is taken out, which moves the
   /// ring's end [from] one place [to] another, both 0 to 1.
   factory EnergyPace(double share, {required double from, required double to}) {
-    final much = _part(share.abs(), 0.25, 1);
-    final fill = 986 + 1900 * much;
+    final much = share.abs().clamp(0.0, 1.0);
+    // By the root: between a bite and a meal there is as much to tell apart as
+    // between a meal and a day.
+    final root = math.sqrt(much);
     // A long stream is calm inside the ring too, which is a long way by then.
     double inside(double turns) => 314 + 400 * much * turns;
     return EnergyPace._(
-      share < 0,
-      fill,
+      share,
+      300 + 2650 * root,
       inside(from),
       inside(to),
-      (20 * (1 + 1.4 * much)).round(),
+      (10 + 38 * root).round(),
     );
+  }
+
+  /// The part of a day's energy that is still on its way when this has run for
+  /// [time].
+  double restAfter(Duration time) {
+    final moved = (time - wait).inMicroseconds / filling.inMicroseconds;
+    return share * (1 - curve.transform(moved.clamp(0.0, 1.0)));
   }
 
   /// A drop's way through the air, in milliseconds.

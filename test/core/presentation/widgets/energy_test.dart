@@ -123,27 +123,48 @@ void main() {
           to: (from + share).clamp(0.0, 1.0),
         );
 
-    test('a snack is as quick as it always was', () {
-      for (final from in [0.0, 0.7]) {
-        final snack = pace(0.1, from: from);
-        expect(snack.wait.inMilliseconds, 714);
-        expect(snack.filling.inMilliseconds, 986);
-        expect(snack.length.inMilliseconds, 1700);
-        expect(snack.drops, 20);
-      }
+    test('a bite is quick, a meal takes its time, a day the longest', () {
+      int ms(double share) => pace(share).filling.inMilliseconds;
+      expect(ms(0.03), lessThan(800));
+      expect(ms(0.1), inInclusiveRange(1000, 1250));
+      expect(ms(0.3), inInclusiveRange(1600, 1900));
+      expect(ms(0.5), inInclusiveRange(2000, 2300));
+      expect(ms(1), inInclusiveRange(2700, 3200));
+      // Three days at once are no longer than one.
+      expect(ms(3), ms(1));
     });
 
     test('the more it is, the longer it takes and the more drops come', () {
-      var before = pace(0.25);
-      for (final share in [0.4, 0.6, 0.8, 1.0]) {
+      var before = pace(0.02);
+      for (final share in [0.05, 0.1, 0.2, 0.4, 0.6, 0.8, 1.0]) {
         final more = pace(share);
         expect(more.filling, greaterThan(before.filling));
         expect(more.drops, greaterThan(before.drops));
         before = more;
       }
-      expect(before.filling.inMilliseconds, inInclusiveRange(2500, 3200));
-      // Three days at once are no longer than one.
-      expect(pace(3).filling, before.filling);
+    });
+
+    test('removing takes as long as adding the same', () {
+      for (final share in [0.05, 0.3, 0.6, 1.0]) {
+        final gone = pace(-share, from: 1);
+        expect(gone.back, isTrue);
+        expect(gone.wait, Duration.zero);
+        expect(gone.filling, pace(share).filling);
+        expect(gone.drops, pace(share).drops);
+      }
+    });
+
+    test('knows how much is still on its way', () {
+      final meal = pace(0.4);
+      expect(meal.restAfter(Duration.zero), 0.4);
+      expect(meal.restAfter(meal.wait), 0.4);
+      expect(
+        meal.restAfter(meal.wait + meal.filling ~/ 2),
+        closeTo(0.2, 0.01),
+      );
+      expect(meal.restAfter(meal.length * 2), 0);
+      final gone = pace(-0.4, from: 1);
+      expect(gone.restAfter(gone.filling ~/ 2), closeTo(-0.2, 0.01));
     });
 
     test('a ring is full as the goal is reached, not once the rest is there',
@@ -158,13 +179,6 @@ void main() {
       expect(back.transform(0.75), closeTo(0.5, 0.001));
       final inside = EnergyPace.curveWithin(Curves.linear, 0.2, 0.6);
       expect(inside.transform(0.3), closeTo(0.3, 0.001));
-    });
-
-    test('a removed day takes its time as well', () {
-      final gone = pace(-1, from: 1);
-      expect(gone.back, isTrue);
-      expect(gone.wait, Duration.zero);
-      expect(gone.filling, pace(1).filling);
     });
   });
 

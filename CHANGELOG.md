@@ -2,6 +2,13 @@
 
 What changed in each version of ONT+, the newest first. The app shows it under Settings > What's new.
 
+## 2.8.56 - 2027-01-01
+
+### The more calories, the calmer the ring
+
+- **The calories set the pace, both ways.** The more you add or remove, the longer the ring takes: a bite is quick, a meal takes about two seconds, a whole day about three. Until now everything up to a quarter of a day took the same second, so removing a big meal still rushed.
+- Remove or add a second entry while the ring is still moving, and it takes the time for both together instead of hurrying to catch up.
+
 ## 2.8.55 - 2027-01-01
 
 ### The ring takes its time

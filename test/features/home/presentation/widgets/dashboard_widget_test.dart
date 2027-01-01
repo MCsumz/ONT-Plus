@@ -186,6 +186,59 @@ void main() {
     }
   });
 
+  testWidgets('two meals removed one after the other take as long as both',
+      (tester) async {
+    Widget eaten(double kcal) => _wrap(DashboardWidget(
+          day: DateTime(2026),
+          totalKcalSupplied: kcal,
+          totalKcalBurned: 0,
+          totalKcalDaily: 2000,
+          totalKcalLeft: 2000 - kcal,
+          totalCarbsIntake: kcal / 10,
+          totalFatsIntake: 30,
+          totalProteinsIntake: 60,
+          totalCarbsGoal: 200,
+          totalFatsGoal: 60,
+          totalProteinsGoal: 120,
+        ));
+    double ring() => tester
+        .widget<CircularPercentIndicator>(find.byType(CircularPercentIndicator))
+        .percent;
+    Future<int> until(double percent) async {
+      var ms = 0;
+      while ((ring() - percent).abs() > 0.002 && ms < 9000) {
+        await tester.pump(const Duration(milliseconds: 20));
+        ms += 20;
+      }
+      return ms;
+    }
+
+    await tester.pumpWidget(eaten(1800));
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pumpWidget(eaten(1200));
+    final one = await until(0.6);
+    expect(one, greaterThan(1400));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    // The second one as the first has hardly begun to leave.
+    await tester.pumpWidget(eaten(800));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpWidget(eaten(200));
+    await tester.pump();
+    final both = await until(0.1);
+    expect(both, greaterThan(one + 200));
+    final bar = tester.widget<LivingBar>(find.byType(LivingBar).first);
+    expect(bar.value, closeTo(0.1, 0.001));
+    expect(
+      bar.pace!.filling.inMilliseconds,
+      closeTo(EnergyPace(-0.5, from: 1, to: 0).filling.inMilliseconds, 60),
+    );
+  });
+
   testWidgets(
     'kcal gauge turns red when intake exceeds the daily goal',
     (tester) async {

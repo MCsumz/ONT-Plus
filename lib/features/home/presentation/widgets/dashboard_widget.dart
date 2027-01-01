@@ -1,5 +1,6 @@
 import 'package:animated_flip_counter/animated_flip_counter.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:opennutritracker/core/presentation/widgets/glow.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
 import 'package:opennutritracker/core/presentation/widgets/energy.dart';
@@ -107,17 +108,36 @@ class _DashboardWidgetState extends State<DashboardWidget> {
   final _suppliedIcon = GlobalKey();
   final _ringEnd = RingEnd();
 
-  /// Of food logged or removed, not of another day.
-  static EnergyPace? _pace(_Figures from, _Figures to) {
+  /// The pace of the latest change, and when it set off.
+  ({_Figures to, EnergyPace? pace, Duration at})? _latest;
+
+  /// Of food logged or removed, not of another day. The ring and each of the
+  /// macro tiles ask for it, and get the same.
+  EnergyPace? _pace(_Figures from, _Figures to) {
+    final now = SchedulerBinding.instance.currentFrameTimeStamp;
+    final latest = _latest;
+    if (latest != null && latest.to == to && now - latest.at < _together) {
+      return latest.pace;
+    }
     final more = to.supplied - from.supplied;
     // Less than one is the same sum, added up in another order.
     if (to.day != from.day || more.abs() < 0.5) return null;
-    return EnergyPace(
-      to.daily > 0 ? more / to.daily : more.sign,
+    var share = to.daily > 0 ? more / to.daily : more.sign;
+    // What did not arrive yet of the change before has to get there as well.
+    final rest =
+        latest?.to == from ? latest!.pace?.restAfter(now - latest.at) ?? 0.0 : 0.0;
+    if (rest.sign == share.sign) share += rest;
+    final pace = EnergyPace(
+      share,
       from: _filled(daily: from.daily, left: from.left),
       to: _filled(daily: to.daily, left: to.left),
     );
+    _latest = (to: to, pace: pace, at: now);
+    return pace;
   }
+
+  /// They do not all come into view in the same frame.
+  static const _together = Duration(milliseconds: 500);
 
   /// How often the goal was reached, and on which days: each only once.
   int _reached = 0;
@@ -334,6 +354,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                   palette: palette,
                   breath: breath,
                   figures: figures,
+                  paceOf: _pace,
                   order: 0,
                 ),
               ),
@@ -347,6 +368,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                   palette: palette,
                   breath: breath,
                   figures: figures,
+                  paceOf: _pace,
                   order: 1,
                 ),
               ),
@@ -360,6 +382,7 @@ class _DashboardWidgetState extends State<DashboardWidget> {
                   palette: palette,
                   breath: breath,
                   figures: figures,
+                  paceOf: _pace,
                   order: 2,
                 ),
               ),
@@ -424,6 +447,7 @@ class _MacroTile extends StatelessWidget {
 
   /// What the ring shows, which the bars fill up together with.
   final _Figures figures;
+  final EnergyPace? Function(_Figures from, _Figures to) paceOf;
 
   const _MacroTile({
     required this.label,
@@ -434,6 +458,7 @@ class _MacroTile extends StatelessWidget {
     required this.breath,
     required this.order,
     required this.figures,
+    required this.paceOf,
   });
 
   @override
@@ -442,6 +467,7 @@ class _MacroTile extends StatelessWidget {
         value: (intake: intake, goal: goal, figures: figures),
         builder: (context, shown) => _Paced(
           figures: shown.figures,
+          paceOf: paceOf,
           builder: (context, pace) =>
               _tile(context, shown.intake, shown.goal, pace),
         ),
@@ -497,9 +523,14 @@ class _MacroTile extends StatelessWidget {
 /// Builds with the pace at which the ring goes on to each new [figures].
 class _Paced extends StatefulWidget {
   final _Figures figures;
+  final EnergyPace? Function(_Figures from, _Figures to) paceOf;
   final Widget Function(BuildContext context, EnergyPace? pace) builder;
 
-  const _Paced({required this.figures, required this.builder});
+  const _Paced({
+    required this.figures,
+    required this.paceOf,
+    required this.builder,
+  });
 
   @override
   State<_Paced> createState() => _PacedState();
@@ -512,7 +543,7 @@ class _PacedState extends State<_Paced> {
   void didUpdateWidget(covariant _Paced old) {
     super.didUpdateWidget(old);
     if (widget.figures != old.figures) {
-      _pace = _DashboardWidgetState._pace(old.figures, widget.figures);
+      _pace = widget.paceOf(old.figures, widget.figures);
     }
   }
 
