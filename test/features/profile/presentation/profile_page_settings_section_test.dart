@@ -5,6 +5,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
+import 'package:opennutritracker/core/presentation/widgets/fold_group.dart';
 import 'package:opennutritracker/core/presentation/widgets/glass_nav_bar.dart';
 import 'package:opennutritracker/core/domain/entity/body_weight_unit_entity.dart';
 import 'package:opennutritracker/core/domain/entity/profile_entity.dart';
@@ -90,6 +92,12 @@ Finder _byId(String id) => find.byWidgetPredicate(
   (w) => w is Semantics && w.properties.identifier == id,
 );
 
+/// A group of the tab, even if it is scrolled out of sight.
+Finder _group(String id) => find.byWidgetPredicate(
+  (w) => w is Semantics && w.properties.identifier == 'you-$id',
+  skipOffstage: false,
+);
+
 void main() {
   late ScrollPosition scroll;
 
@@ -122,25 +130,28 @@ void main() {
     await toEnd(tester);
   }
 
-  /// Opens one of the tab's three points.
+  /// Opens one of the tab's groups.
   Future<void> open(WidgetTester tester, String id) async {
-    await tester.ensureVisible(_byId('you-$id'));
+    await tester.ensureVisible(_group(id));
     await tester.pumpAndSettle();
-    await tester.tap(_byId('you-$id'));
+    await tester.tap(_group(id));
     await tester.pumpAndSettle();
-    await toEnd(tester);
   }
 
-  testWidgets('three closed points, and the signature below them', (
+  final groups = ['profile', for (final part in SettingsPart.values) part.name];
+
+  testWidgets('all groups closed on the page, and the signature below them', (
     tester,
   ) async {
     await pumpYou(tester);
-    for (final id in ['profile', 'settings', 'about']) {
-      expect(_byId('you-$id'), findsOneWidget);
+    for (final id in groups) {
+      expect(_group(id), findsOneWidget, reason: id);
     }
+    // Only with a home server.
+    expect(_group('sync'), findsNothing);
     // Closed, nothing of them shows.
     expect(_byId('profile-height'), findsNothing);
-    expect(find.widgetWithText(ExpansionTile, 'Data'), findsNothing);
+    expect(_byId('settings-food-units'), findsNothing);
     expect(find.text('Sources & References'), findsNothing);
     expect(find.textContaining('Marcell Marko'), findsOneWidget);
     expect(_byId('about-report'), findsOneWidget);
@@ -167,38 +178,48 @@ void main() {
 
   testWidgets('each part of Settings opens on its own', (tester) async {
     await pumpYou(tester);
-    await open(tester, 'settings');
-    for (final group in [
-      'Data',
-      'Daily Reminder',
-      'Appearance',
-      'Display',
-      'Goals & nutrition',
-      'Units & energy',
-    ]) {
-      await tester.scrollUntilVisible(
-        find.widgetWithText(ExpansionTile, group),
-        -200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.widgetWithText(ExpansionTile, group), findsOneWidget);
-    }
-    // Closed, nothing of them shows.
-    expect(_byId('settings-food-units'), findsNothing);
-
-    await tester.ensureVisible(find.text('Units & energy'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Units & energy'));
-    await tester.pumpAndSettle();
+    await open(tester, 'units');
     expect(_byId('settings-food-units'), findsOneWidget);
     // Without a heading of its own: the group's title is it.
     expect(find.text('Units & energy'), findsOneWidget);
     // The others stay closed.
-    expect(_byId('settings-theme'), findsNothing);
+    expect(_byId('settings-nutrient-goals'), findsNothing);
+    expect(_byId('settings-app-lock'), findsNothing);
+
+    await open(tester, 'security');
+    expect(_byId('settings-app-lock'), findsOneWidget);
+    // And closes again.
+    await open(tester, 'units');
+    expect(_byId('settings-food-units'), findsNothing);
+  });
+
+  testWidgets('a group turns round on its way', (tester) async {
+    await pumpYou(tester);
+    await tester.ensureVisible(_group('units'));
+    await tester.pumpAndSettle();
+    await tester.tap(_group('units'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    double end() => tester.getTopLeft(_group('goals')).dy;
+    final half = end();
+    await tester.tap(_group('units'));
+    await tester.pump();
+    expect(end(), closeTo(half, 1), reason: 'without a jump');
+    await tester.pumpAndSettle();
+    expect(end(), lessThan(half));
+    expect(_byId('settings-food-units'), findsNothing);
+  });
+
+  testWidgets('in a group the rows have no frame of their own', (tester) async {
+    await pumpYou(tester);
+    await open(tester, 'units');
+    final row = _byId('settings-food-units');
     expect(
-      find.byWidgetPredicate(
-        (w) => w is SettingsScreen && w.parts?.single == SettingsPart.units,
-      ),
+      find.ancestor(of: row, matching: find.byType(AppCard)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row, matching: find.byType(RowIcon)),
       findsOneWidget,
     );
   });
@@ -210,6 +231,7 @@ void main() {
     await open(tester, 'about');
     expect(find.text('Sources & References'), findsOneWidget);
     expect(_byId('settings-support'), findsOneWidget);
+    await toEnd(tester);
     // Once: About itself leaves it to the signature below.
     expect(find.textContaining('Marcell Marko'), findsOneWidget);
     expect(_byId('about-report'), findsOneWidget);
@@ -227,17 +249,7 @@ void main() {
   ) async {
     await pumpYou(tester);
     await open(tester, 'profile');
-    await open(tester, 'settings');
-    await tester.scrollUntilVisible(
-      find.widgetWithText(ExpansionTile, 'Data'),
-      -200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    // Clear of the bar over the end of the list.
-    await tester.ensureVisible(find.text('Data'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Data'));
-    await tester.pumpAndSettle();
+    await open(tester, 'data');
     final data = find.byWidgetPredicate(
       (w) => w is SettingsScreen && w.parts?.single == SettingsPart.data,
     );
@@ -256,16 +268,15 @@ void main() {
     tester,
   ) async {
     await pumpYou(tester);
-    Finder part(SettingsPart part) => find.byWidgetPredicate(
-      (w) => w is SettingsScreen && w.parts?.single == part,
-      skipOffstage: false,
-    );
-    // The points of the tab, but not yet the groups inside a closed one.
-    expect(part(SettingsPart.about), findsOneWidget);
-    expect(part(SettingsPart.data), findsNothing);
-    await open(tester, 'settings');
-    for (final group in SettingsPart.values) {
-      expect(part(group), findsOneWidget, reason: group.name);
+    for (final part in SettingsPart.values) {
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is SettingsScreen && w.parts?.single == part,
+          skipOffstage: false,
+        ),
+        findsOneWidget,
+        reason: part.name,
+      );
     }
     expect(_byId('settings-food-units'), findsNothing, reason: 'still closed');
   });
@@ -274,11 +285,7 @@ void main() {
     tester,
   ) async {
     await pumpYou(tester);
-    await open(tester, 'settings');
-    await tester.ensureVisible(find.text('Data'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Data'));
-    await tester.pumpAndSettle();
+    await open(tester, 'data');
     scroll.jumpTo(0);
     await tester.pumpAndSettle();
     final header = tester.element(

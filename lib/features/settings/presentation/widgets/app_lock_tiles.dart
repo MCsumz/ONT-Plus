@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/presentation/widgets/fold_group.dart';
 import 'package:opennutritracker/core/presentation/widgets/pin_pad.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/utils/app_lock.dart';
@@ -61,15 +62,8 @@ class _AppLockTilesState extends State<AppLockTiles> {
     return Semantics(
       identifier: identifier,
       child: SwitchListTile(
-        secondary: SettingsIconChip(
-          palette: widget.palette,
-          icon: icon,
-          color: Theme.of(context).colorScheme.primary,
-        ),
-        title: Text(
-          title,
-          style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-        ),
+        secondary: SettingsIconChip(palette: widget.palette, icon: icon),
+        title: Text(title, style: FoldGroup.rowTitle(context)),
         subtitle: Text(
           subtitle,
           style: text.bodyMedium?.copyWith(color: widget.palette.textMuted),

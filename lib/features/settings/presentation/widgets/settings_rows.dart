@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
-import 'package:opennutritracker/core/presentation/widgets/thin_outline.dart';
 import 'package:opennutritracker/core/presentation/widgets/badged_title.dart';
+import 'package:opennutritracker/core/presentation/widgets/fold_group.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 
@@ -51,34 +51,18 @@ class SettingsGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The group's card is there already.
+    if (FoldGroup.around(context)) {
+      return RepaintBoundary(
+        child: Column(mainAxisSize: MainAxisSize.min, children: tiles),
+      );
+    }
     final rows = <Widget>[];
     for (var i = 0; i < tiles.length; i++) {
       if (i > 0) {
         rows.add(Divider(height: Dimens.hairline, color: palette.border));
       }
       rows.add(tiles[i]);
-    }
-    if (context.findAncestorWidgetOfExactType<AppCard>() != null) {
-      // Inside a card already, as on the You tab: only the outline shows on
-      // it. The same colour filled in once more, and a shadow on it, would
-      // cost on every frame scrolled for nothing.
-      return RepaintBoundary(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: Dimens.borderRadiusL,
-            border: ThinOutline(palette.border, Dimens.hairline),
-          ),
-          child: Material(
-            color: Colors.transparent,
-            borderRadius: Dimens.borderRadiusL,
-            child: Padding(
-              padding: const EdgeInsets.all(Dimens.hairline) +
-                  const EdgeInsets.symmetric(vertical: Dimens.spacing4),
-              child: Column(mainAxisSize: MainAxisSize.min, children: rows),
-            ),
-          ),
-        ),
-      );
     }
     // The rows' ripples have round corners of their own, inside the card's.
     // Drawn by itself, so that touching a row leaves the other groups alone.
@@ -142,11 +126,8 @@ class SettingsTile extends StatelessWidget {
   /// and re-deriving it at a second site was the obvious way to get it subtly
   /// wrong. The typography stays here, so a settings row still looks like a
   /// settings row.
-  Widget _title(TextTheme text) {
-    final style = text.titleMedium?.copyWith(
-      fontWeight: FontWeight.w700,
-      color: titleColor,
-    );
+  Widget _title(BuildContext context) {
+    final style = FoldGroup.rowTitle(context)?.copyWith(color: titleColor);
     if (singleLineTitle && badge == null) {
       return Text(
         title,
@@ -167,11 +148,10 @@ class SettingsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = Theme.of(context).colorScheme.primary;
     final text = Theme.of(context).textTheme;
-    final tint = iconColor ?? accent;
     final tile = ListTile(
       enabled: enabled,
-      leading: SettingsIconChip(palette: palette, icon: icon, color: tint),
-      title: _title(text),
+      leading: SettingsIconChip(palette: palette, icon: icon, color: iconColor),
+      title: _title(context),
       subtitle: subtitle != null
           ? Text(
               subtitle!,
@@ -194,25 +174,29 @@ class SettingsTile extends StatelessWidget {
 class SettingsIconChip extends StatelessWidget {
   final AppPalette palette;
   final IconData icon;
-  final Color color;
+
+  /// The accent, unless it means something.
+  final Color? color;
 
   const SettingsIconChip({
     super.key,
     required this.palette,
     required this.icon,
-    required this.color,
+    this.color,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (FoldGroup.around(context)) return RowIcon(Icon(icon), color: color);
+    final tint = color ?? Theme.of(context).colorScheme.primary;
     return Container(
       width: 40,
       height: 40,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: tint.withValues(alpha: 0.12),
         borderRadius: Dimens.borderRadiusS,
       ),
-      child: Icon(icon, color: color, size: 22),
+      child: Icon(icon, color: tint, size: 22),
     );
   }
 }

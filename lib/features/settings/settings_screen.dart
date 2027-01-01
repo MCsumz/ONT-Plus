@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:opennutritracker/core/presentation/widgets/fold_group.dart';
 import 'package:opennutritracker/core/presentation/widgets/liquid_glass.dart';
 import 'package:opennutritracker/core/utils/phone_setting.dart';
 import 'package:opennutritracker/features/settings/presentation/log/log_screen.dart';
@@ -85,7 +86,16 @@ class SettingsScreenArguments {
 }
 
 /// The categories of [SettingsScreen], in the order it shows them.
-enum SettingsPart { units, goals, display, appearance, notifications, data, about }
+enum SettingsPart {
+  units,
+  goals,
+  display,
+  appearance,
+  notifications,
+  data,
+  security,
+  about,
+}
 
 class SettingsScreen extends StatefulWidget {
   /// When true, renders the settings list inline (no Scaffold/AppBar, the list
@@ -650,7 +660,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   title: S.of(context).exportImportAppDataLabel,
                   onTap: () => _showExportImportDialog(context),
                 ),
-                if (locator.isRegistered<HomeSync>())
+                // On the You tab it has an entry of its own.
+                if (widget.parts == null && locator.isRegistered<HomeSync>())
                   ListenableBuilder(
                     listenable: locator<HomeSync>(),
                     builder: (context, _) => SettingsTile(
@@ -666,7 +677,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                   ),
-                AppLockTiles(palette: palette, lock: AppLock.instance),
                 SettingsTile(
                   palette: palette,
                   icon: Icons.cached_rounded,
@@ -691,6 +701,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onTap: () => _confirmDeleteAllData(context),
                 ),
               ],
+            ),
+            const SizedBox(height: Dimens.spacing20),
+            SettingsCategoryHeader(
+              palette: palette,
+              label: S.of(context).settingsCategorySecurity,
+            ),
+            SettingsGroup(
+              palette: palette,
+              tiles: [AppLockTiles(palette: palette, lock: AppLock.instance)],
             ),
             const SizedBox(height: Dimens.spacing20),
             SettingsCategoryHeader(
@@ -1838,14 +1857,10 @@ class _SettingsSwitchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
     final text = Theme.of(context).textTheme;
     final tile = SwitchListTile(
-      secondary: SettingsIconChip(palette: palette, icon: icon, color: accent),
-      title: Text(
-        title,
-        style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-      ),
+      secondary: SettingsIconChip(palette: palette, icon: icon),
+      title: Text(title, style: FoldGroup.rowTitle(context)),
       subtitle: subtitle != null
           ? Text(
               subtitle!,

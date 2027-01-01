@@ -11,10 +11,8 @@ import 'package:opennutritracker/core/domain/entity/user_weight_goal_entity.dart
 import 'package:opennutritracker/core/domain/entity/weight_log_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/add_weight_log_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_user_usecase.dart';
-import 'package:opennutritracker/core/presentation/widgets/seen_builder.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_banner_version.dart';
-import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
-import 'package:opennutritracker/core/presentation/widgets/motion.dart';
+import 'package:opennutritracker/core/presentation/widgets/fold_group.dart';
 import 'package:opennutritracker/core/presentation/widgets/section_group.dart';
 import 'package:opennutritracker/core/presentation/widgets/calories_profile_info_dialog.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
@@ -39,7 +37,11 @@ import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart'
 import 'package:opennutritracker/features/settings/presentation/bloc/settings_bloc.dart';
 import 'package:opennutritracker/features/settings/settings_screen.dart';
 import 'package:opennutritracker/features/settings/presentation/widgets/water_goal_dialog.dart';
+import 'package:opennutritracker/features/sync/domain/home_sync.dart';
 import 'package:opennutritracker/features/sync/presentation/home_sync_indicator.dart';
+import 'package:opennutritracker/features/sync/presentation/home_sync_screen.dart';
+import 'package:opennutritracker/features/updates/domain/app_update.dart';
+import 'package:opennutritracker/features/updates/domain/app_updater.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -124,17 +126,14 @@ class _ProfilePageState extends State<ProfilePage> {
           nutritionalStatus: userBMIEntity.nutritionalStatus,
         ),
         const SizedBox(height: Dimens.spacing32),
-        _Fold(
+        FoldGroup(
           id: 'profile',
-          palette: palette,
           icon: Icons.person_rounded,
+          color: const Color(0xFF2E8B57),
           title: S.of(context).profileLabel,
           children: [
-            SectionHeader(label: S.of(context).goalLabel, palette: palette),
-            const SizedBox(height: Dimens.spacing12),
-            SectionGroup(
-              palette: palette,
-              tiles: [
+            FoldHead(S.of(context).goalLabel),
+            ...[
                 _ProfileTile(
                   identifier: 'profile-activity',
                   palette: palette,
@@ -163,14 +162,9 @@ class _ProfilePageState extends State<ProfilePage> {
                     bodyWeightUnit,
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: Dimens.spacing24),
-            SectionHeader(label: S.of(context).weightLabel, palette: palette),
-            const SizedBox(height: Dimens.spacing12),
-            SectionGroup(
-              palette: palette,
-              tiles: [
+            ],
+            FoldHead(S.of(context).weightLabel),
+            ...[
                 _ProfileTile(
                   identifier: 'profile-weight',
                   palette: palette,
@@ -259,17 +253,9 @@ class _ProfilePageState extends State<ProfilePage> {
                   onTap: () =>
                       Navigator.of(context).pushNamed(NavigationOptions.fastingRoute),
                 ),
-              ],
-            ),
-            const SizedBox(height: Dimens.spacing24),
-            SectionHeader(
-              label: S.of(context).settingsWaterGoalLabel,
-              palette: palette,
-            ),
-            const SizedBox(height: Dimens.spacing12),
-            SectionGroup(
-              palette: palette,
-              tiles: [
+            ],
+            FoldHead(S.of(context).settingsWaterGoalLabel),
+            ...[
                 _ProfileTile(
                   identifier: 'profile-water-goal',
                   palette: palette,
@@ -280,17 +266,9 @@ class _ProfilePageState extends State<ProfilePage> {
                       : '$effectiveWaterGoalMl ${S.of(context).mlLabel}',
                   onTap: () => _showWaterGoalDialog(context, usesImperialFoodUnits),
                 ),
-              ],
-            ),
-            const SizedBox(height: Dimens.spacing24),
-            SectionHeader(
-              label: S.of(context).profileLabel,
-              palette: palette,
-            ),
-            const SizedBox(height: Dimens.spacing12),
-            SectionGroup(
-              palette: palette,
-              tiles: [
+            ],
+            FoldHead(S.of(context).profileLabel),
+            ...[
                 _ProfileTile(
                   identifier: 'profile-height',
                   palette: palette,
@@ -339,14 +317,9 @@ class _ProfilePageState extends State<ProfilePage> {
                       _showCaloriesProfileDialog(context, user);
                     },
                   ),
-              ],
-            ),
-            const SizedBox(height: Dimens.spacing24),
-            SectionHeader(label: S.of(context).recipesLabel, palette: palette),
-            const SizedBox(height: Dimens.spacing12),
-            SectionGroup(
-              palette: palette,
-              tiles: [
+            ],
+            FoldHead(S.of(context).recipesLabel),
+            ...[
                 _ProfileTile(
                   identifier: 'profile-recipes',
                   palette: palette,
@@ -356,80 +329,125 @@ class _ProfilePageState extends State<ProfilePage> {
                   onTap: () =>
                       Navigator.of(context).pushNamed(NavigationOptions.recipesRoute),
                 ),
-              ],
-            ),
-          ],
-        ),
-        const SizedBox(height: Dimens.spacing12),
-        _Fold(
-          id: 'settings',
-          palette: palette,
-          icon: Icons.settings_rounded,
-          title: S.of(context).settingsLabel,
-          children: [
-            for (final (part, icon, title) in [
-              (
-                SettingsPart.units,
-                Icons.straighten_rounded,
-                S.of(context).settingsCategoryUnits,
-              ),
-              (
-                SettingsPart.goals,
-                Icons.track_changes_rounded,
-                S.of(context).settingsCategoryGoals,
-              ),
-              (
-                SettingsPart.display,
-                Icons.dashboard_customize_rounded,
-                S.of(context).settingsCategoryDisplay,
-              ),
-              (
-                SettingsPart.appearance,
-                Icons.palette_rounded,
-                S.of(context).settingsCategoryAppearance,
-              ),
-              (
-                SettingsPart.notifications,
-                Icons.notifications_rounded,
-                S.of(context).settingsNotificationsLabel,
-              ),
-              (
-                SettingsPart.data,
-                Icons.storage_rounded,
-                S.of(context).settingsCategoryData,
-              ),
-            ])
-              Padding(
-                padding: const EdgeInsets.only(bottom: Dimens.spacing12),
-                child: _SettingsSection(
-                  key: ValueKey(part),
-                  palette: palette,
-                  part: part,
-                  icon: icon,
-                  title: title,
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: Dimens.spacing12),
-        _Fold(
-          id: 'about',
-          palette: palette,
-          icon: Icons.info_outline_rounded,
-          title: S.of(context).settingsCategoryAbout,
-          children: const [
-            SettingsScreen(
-              embedded: true,
-              parts: {SettingsPart.about},
-              banner: false,
-            ),
+            ],
           ],
         ),
         const SizedBox(height: Dimens.spacing24),
+        SectionHeader(label: S.of(context).settingsLabel, palette: palette),
+        const SizedBox(height: Dimens.spacing12),
+        ..._settings(context),
+        const SizedBox(height: Dimens.spacing12),
         // Always in sight at the end: who makes ONT+, and the two links.
         const _Signature(),
       ],
     );
+  }
+
+  /// The settings, each category in a group of its own. What is in them comes
+  /// from [SettingsScreen].
+  List<Widget> _settings(BuildContext context) {
+    final s = S.of(context);
+    Widget part(
+      SettingsPart part,
+      IconData icon,
+      Color color,
+      String title, {
+      String? subtitle,
+      bool badge = false,
+    }) => FoldGroup(
+      id: part.name,
+      icon: icon,
+      color: color,
+      title: title,
+      subtitle: subtitle,
+      badge: badge,
+      children: [
+        SettingsScreen(embedded: true, parts: {part}, banner: false),
+      ],
+    );
+    final sync = locator.isRegistered<HomeSync>() ? locator<HomeSync>() : null;
+    final updater = locator.isRegistered<AppUpdater>()
+        ? locator<AppUpdater>()
+        : null;
+    Widget about(AppUpdate? update) => part(
+      SettingsPart.about,
+      Icons.info_rounded,
+      const Color(0xFF4A58B8),
+      s.settingsCategoryAbout,
+      subtitle: update == null ? null : s.appUpdateAvailable(update.version),
+      badge: update != null,
+    );
+    return [
+      for (final group in [
+        part(
+          SettingsPart.units,
+          Icons.straighten_rounded,
+          const Color(0xFF5F6B73),
+          s.settingsCategoryUnits,
+        ),
+        part(
+          SettingsPart.goals,
+          Icons.track_changes_rounded,
+          const Color(0xFFA87400),
+          s.settingsCategoryGoals,
+        ),
+        part(
+          SettingsPart.display,
+          Icons.dashboard_customize_rounded,
+          const Color(0xFF2F6FD0),
+          s.settingsCategoryDisplay,
+        ),
+        part(
+          SettingsPart.appearance,
+          Icons.palette_rounded,
+          const Color(0xFFC2417C),
+          s.settingsCategoryAppearance,
+        ),
+        part(
+          SettingsPart.notifications,
+          Icons.notifications_rounded,
+          const Color(0xFFC2601A),
+          s.settingsNotificationsLabel,
+        ),
+        if (sync != null)
+          ListenableBuilder(
+            listenable: sync,
+            builder: (context, _) => FoldGroup(
+              id: 'sync',
+              icon: Icons.dns_rounded,
+              color: const Color(0xFF1F6F8B),
+              title: s.homeSyncTitle,
+              subtitle: homeSyncSubtitle(context, sync),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const HomeSyncScreen()),
+              ),
+            ),
+          ),
+        part(
+          SettingsPart.security,
+          Icons.lock_rounded,
+          const Color(0xFF7A4FC9),
+          s.settingsCategorySecurity,
+        ),
+        part(
+          SettingsPart.data,
+          Icons.storage_rounded,
+          const Color(0xFF7D5A4F),
+          s.settingsCategoryData,
+        ),
+        if (updater == null)
+          about(null)
+        else
+          ListenableBuilder(
+            listenable: updater,
+            builder: (context, _) => about(updater.available),
+          ),
+      ])
+        Padding(
+          padding: const EdgeInsets.only(bottom: Dimens.spacing12),
+          child: group,
+        ),
+    ];
   }
 
   Future<void> _showSetPALCategoryDialog(
@@ -709,263 +727,6 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 }
 
-/// Lets a closed group [build] what is in it once its page is in sight and
-/// nothing moves, one group in each frame.
-void _buildAhead(State state, bool Function() missing, VoidCallback build) {
-  bool inSight() =>
-      Visibility.of(state.context) &&
-      TickerMode.valuesOf(state.context).enabled;
-  if (!inSight()) return;
-  whenAtRest(
-    wanted: () => state.mounted && missing() && inSight(),
-    act: build,
-  );
-}
-
-/// One category of Settings in a group of its own, closed until opened, so
-/// the tab stays easy to take in.
-/// Reuses SettingsScreen; the pushed route still shows all of it.
-class _SettingsSection extends StatefulWidget {
-  final AppPalette palette;
-  final SettingsPart part;
-  final IconData icon;
-  final String title;
-
-  const _SettingsSection({
-    super.key,
-    required this.palette,
-    required this.part,
-    required this.icon,
-    required this.title,
-  });
-
-  @override
-  State<_SettingsSection> createState() => _SettingsSectionState();
-}
-
-class _SettingsSectionState extends State<_SettingsSection>
-    with AutomaticKeepAliveClientMixin {
-  bool _isOpen = false;
-  bool _built = false;
-
-  /// Open, it stays when scrolled out of sight: the list would drop it, and
-  /// coming back would find it closed.
-  @override
-  bool get wantKeepAlive => _isOpen;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_built) _buildAhead(this, () => !_built, _prepare);
-  }
-
-  void _prepare() => setState(() => _built = true);
-
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
-    final theme = Theme.of(context);
-    // Drawn by itself: while one category opens, the others only move.
-    return RepaintBoundary(
-      child: Listener(
-        onPointerDown: _built ? null : (_) => _prepare(),
-        child: _card(theme),
-      ),
-    );
-  }
-
-  Widget _card(ThemeData theme) {
-    return AppCard(
-      padding: EdgeInsets.zero,
-      // The header's ripple is rounded like the card instead.
-      clipped: false,
-      child: Theme(
-        data: theme.copyWith(dividerColor: Colors.transparent),
-        child: ListTileTheme.merge(
-          shape: const RoundedRectangleBorder(
-            borderRadius: Dimens.borderRadiusL,
-          ),
-          child: ExpansionTile(
-            shape: const Border(),
-            collapsedShape: const Border(),
-            // Nothing reaches out of it, and cutting along the outline costs
-            // on every frame the page is scrolled.
-            clipBehavior: Clip.none,
-            // Built ahead, or at the latest as the finger comes down, so that
-            // opening only has to move it, and kept from then on.
-            maintainState: _built,
-            tilePadding: const EdgeInsets.symmetric(
-              horizontal: Dimens.spacing16,
-              vertical: Dimens.spacing4,
-            ),
-            leading: Icon(widget.icon, color: widget.palette.textMuted),
-            title: Text(widget.title, style: theme.textTheme.titleMedium),
-            childrenPadding: const EdgeInsets.only(bottom: Dimens.spacing8),
-            onExpansionChanged: (isOpen) {
-              _isOpen = isOpen;
-              updateKeepAlive();
-            },
-            children: [
-              ListTileTheme.merge(
-                shape: theme.listTileTheme.shape,
-                child: SettingsScreen(embedded: true, parts: {widget.part}),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// One point of the You tab: a card to tap, and what belongs to it below
-/// it, closed until opened.
-class _Fold extends StatefulWidget {
-  final String id;
-  final AppPalette palette;
-  final IconData icon;
-  final String title;
-  final List<Widget> children;
-
-  const _Fold({
-    required this.id,
-    required this.palette,
-    required this.icon,
-    required this.title,
-    required this.children,
-  });
-
-  @override
-  State<_Fold> createState() => _FoldState();
-}
-
-class _FoldState extends State<_Fold>
-    with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
-  late final AnimationController _open = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 320),
-  )..addStatusListener((_) => setState(() {}));
-  late final Animation<double> _size = CurvedAnimation(
-    parent: _open,
-    curve: Curves.easeInOutCubic,
-  );
-  bool _isOpen = false;
-  bool _built = false;
-
-  /// Open, it stays when scrolled out of sight: the list would drop it, and
-  /// coming back would find it closed.
-  @override
-  bool get wantKeepAlive => _isOpen;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_built) _buildAhead(this, () => !_built, _prepare);
-  }
-
-  /// Builds the contents out of sight, so that opening only has to move them:
-  /// ahead, or at the latest as the finger comes down.
-  void _prepare() {
-    if (!_built) setState(() => _built = true);
-  }
-
-  void _toggle() {
-    setState(() {
-      _isOpen = !_isOpen;
-      _built = true;
-    });
-    updateKeepAlive();
-    if (motionOff(context)) {
-      _open.value = _isOpen ? 1 : 0;
-    } else if (_isOpen) {
-      _open.forward();
-    } else {
-      _open.reverse();
-    }
-  }
-
-  @override
-  void dispose() {
-    _open.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
-    final accent = Theme.of(context).colorScheme.primary;
-    final text = Theme.of(context).textTheme;
-    final closed = _open.isDismissed;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          identifier: 'you-${widget.id}',
-          expanded: _isOpen,
-          child: AppCard(
-            padding: EdgeInsets.zero,
-            clipped: false,
-            child: Listener(
-              onPointerDown: (_) => _prepare(),
-              child: ListTile(
-                shape: const RoundedRectangleBorder(
-                  borderRadius: Dimens.borderRadiusL,
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: Dimens.spacing16,
-                  vertical: Dimens.spacing4,
-                ),
-                leading: _IconChip(palette: widget.palette, icon: widget.icon),
-                title: Text(
-                  widget.title,
-                  style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                trailing: RotationTransition(
-                  turns: Tween(begin: 0.0, end: 0.5).animate(_size),
-                  child: Icon(Icons.expand_more_rounded, color: accent),
-                ),
-                onTap: _toggle,
-              ),
-            ),
-          ),
-        ),
-        if (_built)
-          // Kept when closed, so what was opened inside stays as it was.
-          Offstage(
-            offstage: closed,
-            child: TickerMode(
-              enabled: !closed,
-              child: AnimatedBuilder(
-                animation: _size,
-                builder: (context, child) => ClipRect(
-                  // Only on the move: open, it would cut the cards' shadows
-                  // off at the sides, and cost on every frame scrolled.
-                  clipBehavior: _open.isCompleted ? Clip.none : Clip.hardEdge,
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    heightFactor: _size.value,
-                    child: child,
-                  ),
-                ),
-                // Not faded as well: that draws all of it into a layer of
-                // its own on every frame. Drawn once, then only moved.
-                child: RepaintBoundary(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SizedBox(height: Dimens.spacing16),
-                      ...widget.children,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
 /// The short signature at the end of the tab: ONT+, its version, who makes
 /// it, and where to report a problem or donate.
 class _Signature extends StatefulWidget {
@@ -1034,7 +795,7 @@ class _ProfileTile extends StatelessWidget {
         leading: _IconChip(palette: palette, icon: icon, iconWidget: iconWidget),
         title: Text(
           title,
-          style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          style: FoldGroup.rowTitle(context),
         ),
         subtitle: subtitleWidget ??
             (subtitle != null
@@ -1081,7 +842,7 @@ class _ProfileSwitchTile extends StatelessWidget {
         secondary: _IconChip(palette: palette, icon: icon),
         title: Text(
           title,
-          style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          style: FoldGroup.rowTitle(context),
         ),
         subtitle: Text(
           subtitle,
@@ -1105,6 +866,7 @@ class _IconChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (FoldGroup.around(context)) return RowIcon(iconWidget ?? Icon(icon));
     final accent = Theme.of(context).colorScheme.primary;
     return Container(
       width: 40,

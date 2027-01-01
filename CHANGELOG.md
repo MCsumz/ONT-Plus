@@ -2,6 +2,14 @@
 
 What changed in each version of ONT+, the newest first. The app shows it under Settings > What's new.
 
+## 2.8.61 - 2027-01-01
+
+### Clearer settings
+
+- **Settings as in the other apps:** each group lies directly on the You tab, with an icon in a strong colour of its own, and springs open. Before, they were hidden one level deeper.
+- The rows lie directly in their card, without a second frame and without the pale boxes around their icons.
+- **Home server** has an entry of its own that shows how the sync stands, the app lock is now under **Security**, and a dot on **About** tells of an update.
+
 ## 2.8.60 - 2027-01-01
 
 ### Undo for several at once
