@@ -94,8 +94,12 @@ void main() {
       ..add([for (var i = 0; i < 190; i++) _frame(build: 2000, draw: 4000)], 120)
       ..add([for (var i = 0; i < 10; i++) _frame(build: 3000, draw: 21000)], 120)
       ..tab = 'You'
-      // Too few to say anything about.
+      // Too few to say anything about, until it is shown again.
+      ..add([for (var i = 0; i < 70; i++) _frame(build: 1000, draw: 1000)], 120)
+      ..tab = 'Diary'
       ..add([_frame(build: 1000, draw: 1000)], 120)
+      ..tab = 'You'
+      ..add([for (var i = 0; i < 70; i++) _frame(build: 1000, draw: 1000)], 120)
       ..report();
     await listening.cancel();
     expect(watch, isNotNull);
@@ -103,6 +107,9 @@ void main() {
       'Home tab: 200 frames at 120 Hz, 10 late (5.0 %), '
           'build 2.0 ms, slowest 1 % 3.0, worst 3.0, '
           'draw 4.0 ms, slowest 1 % 21.0, worst 21.0',
+      'You tab: 140 frames at 120 Hz, 0 late (0.0 %), '
+          'build 1.0 ms, slowest 1 % 1.0, worst 1.0, '
+          'draw 1.0 ms, slowest 1 % 1.0, worst 1.0',
     ]);
   });
 

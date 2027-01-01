@@ -61,6 +61,9 @@ class AppUpdater extends ChangeNotifier {
     '${AppConst.sourceCodeUrl.replaceFirst('//github.com/', '//api.github.com/repos/')}'
     '/releases/latest',
   );
+  static final _newestPage = Uri.parse(
+    '${AppConst.sourceCodeUrl}/releases/latest',
+  );
   static const _downloads = '${AppConst.sourceCodeUrl}/releases/download/';
 
   final AppUpdateStore _store;
@@ -205,6 +208,13 @@ class AppUpdater extends ChangeNotifier {
     notifyListeners();
     final client = _client();
     try {
+      final known = _state.latest;
+      if (known?.apk != null && known?.version == await _newest(client)) {
+        _reached = true;
+        await _remember(_state.copyWith(lastCheck: _now()));
+        _log.info('The newest release is still ${known?.version}');
+        return true;
+      }
       final response = await client
           .get(
             _latestRelease,
@@ -233,6 +243,47 @@ class AppUpdater extends ChangeNotifier {
       _log.info('Could not ask for the newest release: $e');
       _problem = AppUpdateProblem.offline;
       return false;
+    } finally {
+      client.close();
+    }
+  }
+
+  /// The address of the newest release leads on to the one with its version.
+  /// It may be asked for as often as one likes, other than GitHub's API: that
+  /// answers 60 times an hour for a whole home, and every open app asks it.
+  /// Null if it leads somewhere else; the API knows better then.
+  Future<String?> _newest(http.Client client) async {
+    final request = http.Request('GET', _newestPage)
+      ..followRedirects = false
+      ..headers['User-Agent'] = AppConst.userAgentAppName;
+    final response = await client.send(request).timeout(_timeout);
+    // Only where it leads is of use, not the page.
+    unawaited(response.stream.listen(null, onError: (_) {}).cancel());
+    return AppUpdate.versionOfPage(response.headers['location'] ?? '');
+  }
+
+  /// CHANGELOG.md as it is in [available]: it also has the versions between
+  /// that one and this app. Null without a connection.
+  Future<String?> newestChangelog() async {
+    final tag = available?.tag;
+    if (tag == null) return null;
+    final client = _client();
+    try {
+      final response = await client
+          .get(
+            Uri.parse(
+              '${AppConst.sourceCodeUrl.replaceFirst('//github.com/', '//raw.githubusercontent.com/')}'
+              '/$tag/CHANGELOG.md',
+            ),
+            headers: const {'User-Agent': AppConst.userAgentAppName},
+          )
+          .timeout(_timeout);
+      return response.statusCode == 200
+          ? utf8.decode(response.bodyBytes)
+          : null;
+    } catch (e) {
+      _log.info('Could not get the changelog of $tag: $e');
+      return null;
     } finally {
       client.close();
     }

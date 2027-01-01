@@ -2,6 +2,15 @@
 
 What changed in each version of ONT+, the newest first. The app shows it under Settings > What's new.
 
+## 2.8.64 - 2027-01-01
+
+### All news at once
+
+- **What's new shows every version you don't have yet:** if several have come out since yours, all of them are listed with their dates, and not only the last one. Without a connection it shows the last one, as before.
+- **Looking for updates is lighter:** ONT+ first only asks which version is the newest, and fetches the details when it is one it doesn't know yet. So several phones at home no longer use up what GitHub allows per hour.
+- **The glass bar has less to work out:** the light on its edge is only calculated near the edge. It looks the same.
+- **The log about smoothness is more complete:** screens that are only shown briefly are now counted together over several visits.
+
 ## 2.8.63 - 2027-01-01
 
 ### Settings in their card

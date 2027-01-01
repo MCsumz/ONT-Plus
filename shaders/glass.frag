@@ -102,11 +102,14 @@ void main() {
 
   // Light on the edge, stronger at the top left.
   float inside = -box(p, uBar, uBarRadius);
-  float rim = 1.0 - smoothstep(0.0, 2.5 * uDpr, inside);
-  vec2 n = outward(p, uBar, uBarRadius);
-  float light = max(dot(n, normalize(vec2(-0.45, -1.0))), 0.0);
-  float back = max(dot(n, normalize(vec2(0.45, 1.0))), 0.0);
-  color += rim * (0.22 * light * light + 0.08 * back * back);
+  // Only near it: further in it adds nothing, and is most of the glass.
+  if (inside < 2.5 * uDpr) {
+    float rim = 1.0 - smoothstep(0.0, 2.5 * uDpr, inside);
+    vec2 n = outward(p, uBar, uBarRadius);
+    float light = max(dot(n, normalize(vec2(-0.45, -1.0))), 0.0);
+    float back = max(dot(n, normalize(vec2(0.45, 1.0))), 0.0);
+    color += rim * (0.22 * light * light + 0.08 * back * back);
+  }
 
   fragColor = vec4(color, 1.0);
 }

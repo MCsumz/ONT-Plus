@@ -65,6 +65,9 @@ void main() {
   late List<String> installed;
   late Map<String, dynamic> release;
 
+  /// Where the address of the newest release leads.
+  late String Function() page;
+
   void running(String version, {String package = 'x.develop'}) =>
       PackageInfo.setMockInitialValues(
         appName: 'ONT+',
@@ -80,6 +83,8 @@ void main() {
     asked = [];
     installed = [];
     release = _release();
+    page = () =>
+        'https://github.com/MCsumz/ONT-Plus/releases/tag/${release['tag_name']}';
     running('2.8.19-plus');
   });
   tearDown(() async {
@@ -96,6 +101,14 @@ void main() {
 
   http.Client client() => MockClient((request) async {
     asked.add(request.url);
+    if (request.url.path.endsWith('/releases/latest') &&
+        request.url.host == 'github.com') {
+      expect(request.followRedirects, isFalse);
+      return http.Response('', 302, headers: {'location': page()});
+    }
+    if (request.url.host == 'raw.githubusercontent.com') {
+      return http.Response('## 2.8.20 - 2026-12-29', 200);
+    }
     return request.url.host == 'api.github.com'
         ? http.Response.bytes(utf8.encode(jsonEncode(release)), 200)
         : http.Response.bytes(_apk, 200);
@@ -176,6 +189,43 @@ void main() {
       // Started anew right after.
       await updater().checkIfDue();
       expect(asked, hasLength(3));
+    });
+
+    test('asks the API only when there is a new version', () async {
+      List<String> hosts() => [for (final url in asked) url.host];
+      await updater().check();
+      expect(hosts(), ['api.github.com']);
+      asked.clear();
+      now = now.add(const Duration(hours: 1));
+      final it = updater();
+      expect(await it.check(), isTrue);
+      expect(hosts(), ['github.com']);
+      expect(it.lastCheck, now);
+      expect(it.available?.version, '2.8.20');
+
+      asked.clear();
+      release = _release(version: '2.8.21');
+      expect(await it.check(), isTrue);
+      expect(hosts(), ['github.com', 'api.github.com']);
+      expect(it.available?.version, '2.8.21');
+
+      // Somewhere unexpected: the API knows better.
+      asked.clear();
+      page = () => 'https://github.com/login';
+      expect(await it.check(), isTrue);
+      expect(hosts(), ['github.com', 'api.github.com']);
+    });
+
+    test('gets the changelog as it is in the newest version', () async {
+      final it = updater();
+      expect(await it.newestChangelog(), isNull);
+      expect(asked, isEmpty);
+      await it.check();
+      expect(await it.newestChangelog(), startsWith('## 2.8.20'));
+      expect(
+        asked.last.toString(),
+        'https://raw.githubusercontent.com/MCsumz/ONT-Plus/v2.8.20-plus.1/CHANGELOG.md',
+      );
     });
 
     test('has nothing to bring up when this is the newest', () async {

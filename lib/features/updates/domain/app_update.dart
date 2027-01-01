@@ -42,6 +42,21 @@ class AppUpdate {
   });
 
   static final _tag = RegExp(r'^v(\d{1,4}\.\d{1,4}\.\d{1,4})-plus\.\d{1,4}$');
+  static final _page = RegExp(r'/releases/tag/([^/]+)$');
+
+  /// The version of the release whose page is at [address].
+  static String? versionOfPage(String address) {
+    final tag = _page.firstMatch(address)?.group(1);
+    return tag == null ? null : _tag.firstMatch(tag)?.group(1);
+  }
+
+  /// Its tag, "v2.8.19-plus.1", as the address of its APK has it.
+  String? get tag {
+    final path = apk?.url.pathSegments ?? const [];
+    final tag = path.length < 2 ? null : path[path.length - 2];
+    return tag != null && _tag.hasMatch(tag) ? tag : null;
+  }
+
   static final _digest = RegExp(r'^sha256:([0-9a-f]{64})$');
 
   /// Far more than ONT+ will ever be: nothing larger is downloaded.

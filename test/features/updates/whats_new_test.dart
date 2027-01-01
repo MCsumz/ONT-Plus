@@ -42,6 +42,12 @@ class _Updater extends ChangeNotifier implements AppUpdater {
   @override
   AppUpdate? available;
 
+  /// The changelog of the newest version; null is no connection.
+  String? newest;
+
+  @override
+  Future<String?> newestChangelog() async => newest;
+
   void found(AppUpdate update) {
     available = update;
     notifyListeners();
@@ -145,6 +151,42 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('abc', findRichText: true), findsNothing);
+  });
+
+  testWidgets('shows all versions after the installed one, with a connection', (
+    tester,
+  ) async {
+    final updater = _Updater()
+      ..newest = _log.replaceFirst(
+        '## 2.8.20 ',
+        '## 2.8.22 - 2026-12-31\n\n- Second step\n\n'
+            '## 2.8.21 - 2026-12-30\n\n- First step\n\n## 2.8.20 ',
+      );
+    addTearDown(updater.dispose);
+    await tester.pumpWidget(
+      app(WhatsNewScreen(updater: updater, bundle: _Bundle())),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('New'), findsNothing);
+    updater.found(
+      AppUpdate.fromRelease({
+        'tag_name': 'v2.8.22-plus.1',
+        'body': '- Only the last one',
+        'assets': <Object>[],
+      }, 'https://example.com')!,
+    );
+    await tester.pumpAndSettle();
+    final tops = [
+      for (final version in ['2.8.22', '2.8.21', '2.8.20'])
+        tester.getTopLeft(find.text(version)).dy,
+    ];
+    expect(tops, [...tops]..sort());
+    expect(find.text('New'), findsNWidgets(2));
+    expect(find.text('Dec 30, 2026'), findsOneWidget);
+    expect(
+      find.textContaining('Only the last one', findRichText: true),
+      findsNothing,
+    );
   });
 
   testWidgets('the installed one is framed in the accent colour', (

@@ -13,7 +13,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 /// What changed in each version of ONT+, the newest first. It comes from the
 /// CHANGELOG.md the app is built with, so it is there without a connection.
 class WhatsNewScreen extends StatefulWidget {
-  /// With it, a version that is out but not installed is at the top.
+  /// With it, the versions that are out but not installed are at the top: all
+  /// of them with a connection, and the last one without.
   final AppUpdater? updater;
 
   /// Defaults to the app's own.
@@ -27,12 +28,41 @@ class WhatsNewScreen extends StatefulWidget {
 
 class _WhatsNewScreenState extends State<WhatsNewScreen> {
   List<ReleaseChange> _changes = const [];
+
+  /// Out, but not installed.
+  List<ReleaseChange> _newer = const [];
+
+  /// The version [_newer] goes up to, or is being asked for.
+  String? _askedFor;
   String? _current;
 
   @override
   void initState() {
     super.initState();
     _load();
+    widget.updater?.addListener(_loadNewer);
+  }
+
+  @override
+  void dispose() {
+    widget.updater?.removeListener(_loadNewer);
+    super.dispose();
+  }
+
+  Future<void> _loadNewer() async {
+    final current = _current;
+    final updater = widget.updater;
+    final version = updater?.available?.version;
+    if (updater == null || current == null || version == _askedFor) return;
+    _askedFor = version;
+    final text = version == null ? null : await updater.newestChangelog();
+    if (!mounted || version != _askedFor) return;
+    setState(
+      () => _newer = [
+        for (final change in parseChangelog(text ?? ''))
+          if (AppUpdate.isNewer(change.version, current)) change,
+      ],
+    );
   }
 
   Future<void> _load() async {
@@ -47,6 +77,7 @@ class _WhatsNewScreenState extends State<WhatsNewScreen> {
       _current = AppUpdate.versionIn(info.version);
       _changes = parseChangelog(text);
     });
+    await _loadNewer();
   }
 
   @override
@@ -59,7 +90,14 @@ class _WhatsNewScreenState extends State<WhatsNewScreen> {
         builder: (context, _) {
           final dates = MaterialLocalizations.of(context);
           final newer = widget.updater?.available;
-          final before = newer == null ? 0 : 1;
+          final before = [
+            if (newer != null && _newer.isEmpty)
+              (version: newer.version, date: null, lines: noteLines(newer.notes)),
+            if (newer != null) ..._newer,
+          ];
+          String? date(ReleaseChange change) => change.date == null
+              ? null
+              : dates.formatShortDate(change.date!);
           return ListView.separated(
             padding: EdgeInsets.fromLTRB(
               Dimens.spacing16,
@@ -67,23 +105,23 @@ class _WhatsNewScreenState extends State<WhatsNewScreen> {
               Dimens.spacing16,
               Dimens.spacing24 + MediaQuery.paddingOf(context).bottom,
             ),
-            itemCount: _changes.length + before,
+            itemCount: before.length + _changes.length,
             separatorBuilder: (_, _) =>
                 const SizedBox(height: Dimens.spacing12),
             itemBuilder: (_, i) {
-              if (i < before) {
+              if (i < before.length) {
+                final change = before[i];
                 return _VersionCard(
-                  version: newer!.version,
+                  version: change.version,
+                  date: date(change),
                   badge: s.appUpdateNewBadge,
-                  lines: noteLines(newer.notes),
+                  lines: change.lines,
                 );
               }
-              final change = _changes[i - before];
+              final change = _changes[i - before.length];
               return _VersionCard(
                 version: change.version,
-                date: change.date == null
-                    ? null
-                    : dates.formatShortDate(change.date!),
+                date: date(change),
                 badge: change.version == _current ? s.whatsNewInstalled : null,
                 isInstalled: change.version == _current,
                 lines: change.lines,

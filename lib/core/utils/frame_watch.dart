@@ -18,9 +18,9 @@ class FrameWatch extends NavigatorObserver {
 
   final _screens = <Route<dynamic>>[];
   String _tab = 'Home';
-  final _build = <int>[];
-  final _draw = <int>[];
-  int _late = 0;
+
+  /// By screen. One with few frames so far waits until it is shown again.
+  final _seen = <String, _Frames>{};
 
   void start() {
     SchedulerBinding.instance.addTimingsCallback(
@@ -53,29 +53,29 @@ class FrameWatch extends NavigatorObserver {
   void add(List<FrameTiming> timings, double refreshRate) {
     _rate = refreshRate;
     final budget = 1000000 / refreshRate;
+    final frames = _seen[_screen] ??= _Frames();
     for (final timing in timings) {
       final build = timing.buildDuration.inMicroseconds;
       final draw = timing.rasterDuration.inMicroseconds;
-      _build.add(build);
-      _draw.add(draw);
-      if (math.max(build, draw) > budget) _late++;
+      frames.build.add(build);
+      frames.draw.add(draw);
+      if (math.max(build, draw) > budget) frames.late++;
     }
-    if (_build.length >= _most) report();
+    if (frames.build.length >= _most) report();
   }
 
-  /// Writes down the frames since the last report.
+  /// Writes down the frames of each screen that has enough of them.
   void report() {
-    final frames = _build.length;
-    if (frames >= _enough) {
-      final share = (100 * _late / frames).toStringAsFixed(1);
+    _seen.removeWhere((screen, seen) {
+      final frames = seen.build.length;
+      if (frames < _enough) return false;
+      final share = (100 * seen.late / frames).toStringAsFixed(1);
       _log.info(
-        '$_screen: $frames frames at ${_rate.round()} Hz, $_late late '
-        '($share %), build ${_of(_build)}, draw ${_of(_draw)}',
+        '$screen: $frames frames at ${_rate.round()} Hz, ${seen.late} late '
+        '($share %), build ${_of(seen.build)}, draw ${_of(seen.draw)}',
       );
-    }
-    _build.clear();
-    _draw.clear();
-    _late = 0;
+      return true;
+    });
   }
 
   /// "2.1 ms, slowest 1 % 9.0, worst 14.2": a typical frame and the bad ones.
@@ -115,4 +115,10 @@ class FrameWatch extends NavigatorObserver {
     _screens.remove(oldRoute);
     if (newRoute is PageRoute) _screens.add(newRoute);
   }
+}
+
+class _Frames {
+  final build = <int>[];
+  final draw = <int>[];
+  int late = 0;
 }
