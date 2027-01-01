@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
+import 'package:opennutritracker/core/presentation/widgets/pull_sheet.dart';
 import 'package:opennutritracker/core/utils/haptics.dart';
 import 'package:opennutritracker/core/presentation/widgets/empty_hint.dart';
 import 'package:opennutritracker/core/presentation/widgets/error_dialog.dart';
@@ -1083,10 +1084,8 @@ class _AddMealScreenState extends State<AddMealScreen> {
   }
 
   void _onQuickAddPressed() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
+    showPullSheet<void>(
+      context,
       builder: (sheetContext) => QuickAddBottomSheet(
         intakeType: _mealType.getIntakeType(),
         day: _day,

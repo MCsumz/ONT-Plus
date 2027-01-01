@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:opennutritracker/core/data/dbo/meal_nutriments_dbo.dart';
+import 'package:opennutritracker/core/presentation/widgets/pull_sheet.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/quick_add_bottom_sheet.dart';
 import 'package:logging/logging.dart';
@@ -712,10 +713,8 @@ Future<LoggedIntakeEdit?> openLoggedIntakeEditor(
   // A Quick add entry's ⋮ → Edit: the Quick add form, filled in, for its
   // name, calories, macros, photo and meal.
   if (quickAddForm) {
-    return showModalBottomSheet<LoggedIntakeEdit>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
+    return showPullSheet<LoggedIntakeEdit>(
+      context,
       builder: (_) => QuickAddBottomSheet(
         intakeType: intake.type,
         day: day,

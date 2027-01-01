@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:logging/logging.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:opennutritracker/core/presentation/widgets/pull_sheet.dart';
 import 'package:opennutritracker/core/utils/haptics.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/utils/ai_credential_storage.dart';
@@ -1711,8 +1712,10 @@ class _BulkAddScreenState extends State<BulkAddScreen> {
   }
 
   Future<void> _showCandidatePicker(int index, BulkAddRow row) async {
-    final chosen = await showModalBottomSheet<int>(
-      context: context,
+    final chosen = await showPullSheet<int>(
+      context,
+      handle: false,
+      tall: false,
       builder: (context) => SafeArea(
         // Label the surface, not each row — identifiers would churn with
         // the candidate count.
@@ -1748,10 +1751,8 @@ class _BulkAddScreenState extends State<BulkAddScreen> {
   }
 
   void _showQuickAdd() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
+    showPullSheet<void>(
+      context,
       builder: (_) => QuickAddBottomSheet(
         intakeType: _args.intakeTypeEntity,
         day: _args.day,

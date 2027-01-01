@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:opennutritracker/core/domain/entity/custom_activity_template_entity.dart';
 import 'package:opennutritracker/core/domain/entity/physical_activity_entity.dart';
+import 'package:opennutritracker/core/presentation/widgets/pull_sheet.dart';
 import 'package:opennutritracker/core/styles/app_palette.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
@@ -87,9 +88,9 @@ class _ActivityDetailBottomSheetState extends State<ActivityDetailBottomSheet> {
         await widget.activityDetailBloc.loadCustomActivityTemplates();
     if (!mounted) return;
 
-    final picked = await showModalBottomSheet<CustomActivityTemplateEntity>(
-      context: context,
-      isScrollControlled: true,
+    final picked = await showPullSheet<CustomActivityTemplateEntity>(
+      context,
+      handle: false,
       builder: (sheetContext) {
         return SafeArea(
           child: Padding(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/domain/usecase/create_profile_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
+import 'package:opennutritracker/core/presentation/widgets/pull_sheet.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
 import 'package:opennutritracker/features/profile/presentation/utils/profile_display_name.dart';
@@ -16,9 +17,9 @@ import 'package:opennutritracker/generated/l10n.dart';
 /// Bottom sheet that lists every profile, switches to the tapped one, and
 /// offers shortcuts to add a profile or open the management screen.
 Future<void> showProfileSwitcherSheet(BuildContext pageContext) async {
-  await showModalBottomSheet<void>(
-    context: pageContext,
-    showDragHandle: true,
+  await showPullSheet<void>(
+    pageContext,
+    tall: false,
     builder: (sheetContext) {
       final getProfiles = locator<GetProfilesUsecase>();
       final profiles = getProfiles.getProfiles();

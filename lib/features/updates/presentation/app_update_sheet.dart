@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/presentation/widgets/pull_sheet.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/app_const.dart';
 import 'package:opennutritracker/features/updates/domain/app_update.dart';
@@ -23,11 +24,8 @@ class AppUpdateSheet extends StatelessWidget {
   }
 
   static Future<void> show(BuildContext context, AppUpdater updater) =>
-      showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        showDragHandle: true,
-        useSafeArea: true,
+      showPullSheet<void>(
+        context,
         builder: (_) => AppUpdateSheet(updater: updater),
       );
 

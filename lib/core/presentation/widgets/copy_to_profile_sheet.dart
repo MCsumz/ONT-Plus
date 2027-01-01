@@ -3,6 +3,7 @@ import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/profile_entity.dart';
 import 'package:opennutritracker/core/domain/usecase/get_profiles_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/send_intake_to_profiles_usecase.dart';
+import 'package:opennutritracker/core/presentation/widgets/pull_sheet.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/features/profile/presentation/utils/profile_display_name.dart';
 import 'package:opennutritracker/features/profile/presentation/widgets/profile_avatar.dart';
@@ -23,10 +24,8 @@ Future<void> showCopyToProfileSheet(
 
   final messenger = ScaffoldMessenger.of(context);
   final copiedSnackbar = S.of(context).copiedToProfileSnackbar;
-  final copied = await showModalBottomSheet<bool>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
+  final copied = await showPullSheet<bool>(
+    context,
     builder: (sheetContext) =>
         _CopyToProfileSheet(intakes: intakes, otherProfiles: otherProfiles),
   );

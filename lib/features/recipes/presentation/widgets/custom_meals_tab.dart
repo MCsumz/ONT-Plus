@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:opennutritracker/core/presentation/widgets/pull_sheet.dart';
 import 'package:opennutritracker/core/utils/image_decode_size.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
 import 'package:opennutritracker/core/presentation/widgets/app_card.dart';
@@ -203,8 +204,10 @@ class CustomMealsTab extends StatelessWidget {
         .toList();
     if (candidates.isEmpty) return;
 
-    final partner = await showModalBottomSheet<MealEntity>(
-      context: context,
+    final partner = await showPullSheet<MealEntity>(
+      context,
+      handle: false,
+      tall: false,
       builder: (ctx) {
         return Semantics(
           identifier: 'custom-foods-merge-picker',

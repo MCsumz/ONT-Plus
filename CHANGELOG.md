@@ -2,6 +2,12 @@
 
 What changed in each version of ONT+, the newest first. The app shows it under Settings > What's new.
 
+## 2.8.65 - 2027-01-01
+
+### Sheets that are easy to close
+
+- **Sheets close from anywhere:** the sheets that come up from below can now be pulled down wherever you touch them, and not only by the handle at the top. On a list, that works as soon as it is at its top. This goes for quick add, copying a day or meals, switching the profile, the update message and all other sheets with a list in them. They look the same as before.
+
 ## 2.8.64 - 2027-01-01
 
 ### All news at once

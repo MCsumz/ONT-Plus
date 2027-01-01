@@ -2,6 +2,7 @@ import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
 import 'package:opennutritracker/core/domain/entity/intake_entity.dart';
 import 'package:opennutritracker/core/domain/entity/intake_type_entity.dart';
+import 'package:opennutritracker/core/presentation/widgets/pull_sheet.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/day_boundary_calc.dart';
 import 'package:opennutritracker/features/home/presentation/widgets/copy_from_day_sheet.dart';
@@ -31,11 +32,8 @@ class CopyDaySheet extends StatefulWidget {
     required DateTime viewedDay,
     required bool usesImperialUnits,
   }) async {
-    final picked = await showModalBottomSheet<_PickedDay>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      useSafeArea: true,
+    final picked = await showPullSheet<_PickedDay>(
+      context,
       builder: (_) => CopyDaySheet(
         viewedDay: viewedDay,
         usesImperialUnits: usesImperialUnits,

@@ -1,6 +1,7 @@
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:opennutritracker/core/presentation/widgets/pull_sheet.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
@@ -353,11 +354,8 @@ class CopyFromDaySheet extends StatefulWidget {
     required bool usesImperialUnits,
     CopyFromDaySource? source,
   }) async =>
-      await showModalBottomSheet<List<CopiedIntake>>(
-        context: context,
-        isScrollControlled: true,
-        showDragHandle: true,
-        useSafeArea: true,
+      await showPullSheet<List<CopiedIntake>>(
+        context,
         builder: (_) => CopyFromDaySheet(
           targetDay: targetDay,
           mealType: mealType,
