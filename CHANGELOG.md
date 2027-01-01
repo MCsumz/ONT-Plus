@@ -2,6 +2,13 @@
 
 What changed in each version of ONT+, the newest first. The app shows it under Settings > What's new.
 
+## 2.8.60 - 2027-01-01
+
+### Undo for several at once
+
+- **Undo brings back everything you removed in a row:** the message now counts what you delete while it still shows, such as "3 items deleted", and one tap on **Undo** puts all of it back, each on its own day. Before, only the last one came back.
+- That goes for food, activities and setting the water back to 0, also mixed.
+
 ## 2.8.59 - 2027-01-01
 
 ### Lighter pages

@@ -557,6 +557,8 @@
   "infoAddedIntakeLabel": "Added new intake",
   "ironLabel": "iron",
   "itemDeletedSnackbar": "Item deleted",
+  "itemsDeletedSnackbar": "{count} items deleted",
+  "@itemsDeletedSnackbar": {"placeholders": {"count": {"type": "int"}}},
   "itemUpdatedSnackbar": "Item updated",
   "kcalGoalInfoActivityExplanation": "Calories burned by logged activities are added on top of your goal, so your planned deficit or surplus stays the same on training days.",
   "kcalGoalInfoActivitySection": "Step 4 · Today's exercise",

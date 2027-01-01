@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:opennutritracker/core/presentation/widgets/item_deleted.dart';
 import 'package:opennutritracker/core/utils/haptics.dart';
 import 'package:opennutritracker/core/styles/dimens.dart';
 import 'package:opennutritracker/core/utils/calc/unit_calc.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/core/utils/tracked_day_lock.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
 import 'package:opennutritracker/generated/l10n.dart';
 
@@ -170,27 +172,25 @@ class _LogWaterDialogState extends State<LogWaterDialog> {
     final navigator = Navigator.of(context);
     final s = S.of(context);
     final bloc = locator<HomeBloc>();
+    final stamp = ProfileStamp.now();
     final removed = await bloc.clearWaterIntake();
     if (mounted) navigator.pop();
     if (removed.isEmpty) return;
     Haptics.removed();
     final ml = removed.fold<int>(0, (sum, entry) => sum + entry.amountMl);
-    messenger.showSnackBar(
-      SnackBar(
-        persist: false,
-        duration: const Duration(seconds: 6),
-        content: Text(
-          widget.usesImperialUnits
-              ? s.logWaterClearedLabelFlOz(
-                  UnitCalc.mlToFlOz(ml.toDouble()).round(),
-                )
-              : s.logWaterClearedLabel(ml),
-        ),
-        action: SnackBarAction(
-          label: s.logWaterClearedUndoLabel,
-          onPressed: () => bloc.restoreWaterIntake(removed),
-        ),
-      ),
+    showUndo(
+      messenger,
+      s,
+      duration: const Duration(seconds: 6),
+      text: widget.usesImperialUnits
+          ? s.logWaterClearedLabelFlOz(
+              UnitCalc.mlToFlOz(ml.toDouble()).round(),
+            )
+          : s.logWaterClearedLabel(ml),
+      undo: () async {
+        // Not into another profile.
+        if (stamp.isCurrent) await bloc.restoreWaterIntake(removed);
+      },
     );
   }
 

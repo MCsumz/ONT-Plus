@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opennutritracker/core/domain/entity/water_intake_entity.dart';
 import 'package:opennutritracker/core/utils/locator.dart';
+import 'package:opennutritracker/features/diary/presentation/bloc/calendar_day_bloc.dart';
+import 'package:opennutritracker/features/diary/presentation/bloc/diary_bloc.dart';
 import 'package:opennutritracker/features/home/presentation/bloc/home_bloc.dart';
 import 'package:opennutritracker/features/home/presentation/widgets/log_water_dialog.dart';
 import 'package:opennutritracker/features/home/presentation/widgets/quick_water_widget.dart';
@@ -30,6 +32,19 @@ class _RecordingHomeBloc extends Fake implements HomeBloc {
   @override
   Future<void> restoreWaterIntake(List<WaterIntakeEntity> entries) async =>
       restored = entries;
+
+  @override
+  void add(HomeEvent event) {}
+}
+
+class _FakeDiaryBloc extends Fake implements DiaryBloc {
+  @override
+  void add(DiaryEvent event) {}
+}
+
+class _FakeCalendarDayBloc extends Fake implements CalendarDayBloc {
+  @override
+  void add(CalendarDayEvent event) {}
 }
 
 Widget _app(Widget child) => MaterialApp(
@@ -53,7 +68,10 @@ void main() {
 
   setUp(() {
     homeBloc = _RecordingHomeBloc();
-    locator.registerSingleton<HomeBloc>(homeBloc);
+    locator
+      ..registerSingleton<HomeBloc>(homeBloc)
+      ..registerSingleton<DiaryBloc>(_FakeDiaryBloc())
+      ..registerSingleton<CalendarDayBloc>(_FakeCalendarDayBloc());
   });
 
   tearDown(() async => locator.reset());

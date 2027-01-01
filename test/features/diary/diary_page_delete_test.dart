@@ -422,19 +422,35 @@ void main() {
       expect(find.byType(ActivityCard), findsOneWidget);
     });
 
-    testWidgets('is offered for a few seconds only, for the last one', (
-      tester,
-    ) async {
+    testWidgets('is offered for a few seconds only', (tester) async {
       await setUpDiary(yesterdayHasRow: true);
       await openYesterday(tester);
       await deleteToast(tester);
       await deleteRide(tester);
-      expect(find.text(l10nEn.itemDeletedSnackbar), findsOneWidget);
+      expect(find.text(l10nEn.itemsDeletedSnackbar(2)), findsOneWidget);
 
       await tester.pump(const Duration(seconds: 4));
       await settle(tester);
-      expect(find.text(l10nEn.itemDeletedSnackbar), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
       expect(intakeBox.isEmpty && activityBox.isEmpty, isTrue);
+    });
+
+    testWidgets('puts all back that was deleted in a row', (tester) async {
+      await setUpDiary(yesterdayHasRow: true);
+      await openYesterday(tester);
+      await deleteToast(tester);
+      await deleteRide(tester);
+      expect(rowOf(yesterday)!.caloriesTracked, 0);
+      expect(rowOf(yesterday)!.calorieGoal, 2000);
+
+      await tester.tap(find.text(l10nEn.logWaterClearedUndoLabel));
+      await settle(tester);
+      expect(find.text('Toast'), findsOneWidget);
+      expect(find.byType(ActivityCard), findsOneWidget);
+      expect(rowOf(yesterday)!.caloriesTracked, 200);
+      expect(rowOf(yesterday)!.calorieGoal, 2150);
+      expect(rowOf(today)!.caloriesTracked, 500);
+      expect(find.byType(SnackBar), findsNothing);
     });
 
     testWidgets('does nothing in another profile', (tester) async {
