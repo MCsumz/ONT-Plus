@@ -35,10 +35,16 @@ Wire format: every message is a frame - b"ONTS", a version byte (1), an
 8-byte big-endian length and the payload. The server opens with a hello
 holding a random nonce; the phone answers with its request, proving it knows
 the passphrase with an HMAC over that nonce.
+
+Away from home: on a second port, 1000 above the first, the server takes the
+same frames within a WebSocket, for a tunnel such as Cloudflare's that runs on
+this computer. Only this computer reaches that port. Whoever does not know the
+path, which comes from the passphrase, gets nothing but 404.
 """
 
 import argparse
 import asyncio
+import base64
 import datetime
 import getpass
 import hashlib
@@ -51,6 +57,7 @@ import shutil
 import struct
 import sys
 import tempfile
+import time
 
 MAGIC = b"ONTS"
 FRAME_VERSION = 1
@@ -63,7 +70,20 @@ KEEP_HISTORY = 10
 KEEP_UPLOADS = 5
 MAX_JSON = 4 * 1024 * 1024
 MAX_PHOTO = 32 * 1024 * 1024
+# For each piece of a message, not for all of it: over mobile data a diary can
+# take minutes.
 IDLE_TIMEOUT = 60
+PIECE = 64 * 1024
+
+WEB_OFFSET = 1000
+WEB_TIMEOUT = 15
+MAX_WEB_PIECE = 1024 * 1024
+MAX_WEB_CONNECTIONS = 20
+# After so many wrong paths or passphrases through the tunnel within so many
+# seconds nobody gets in that way for a while. At home it goes on.
+MAX_WRONG = 10
+WRONG_WINDOW = 600
+
 # What this server can do beyond pull and push; phones without it in the
 # hello keep the photos inside the diary, as before.
 # "trash": a deleted profile is kept as a backup, and phones that still have
@@ -284,27 +304,85 @@ async def read_frame(reader, limit):
         raise ValueError("not an ONT+ sync frame")
     if length <= 0 or length > limit:
         raise ValueError("implausible frame size %d" % length)
-    chunks = []
-    remaining = length
-    while remaining:
-        chunk = await asyncio.wait_for(
-            reader.read(min(remaining, 1 << 20)), IDLE_TIMEOUT
+    data = bytearray()
+    while len(data) < length:
+        data += await asyncio.wait_for(
+            reader.readexactly(min(PIECE, length - len(data))), IDLE_TIMEOUT
         )
-        if not chunk:
-            raise asyncio.IncompleteReadError(b"", remaining)
-        chunks.append(chunk)
-        remaining -= len(chunk)
-    return b"".join(chunks)
+    return bytes(data)
 
 
 async def write_frame(writer, payload):
     writer.write(HEADER.pack(MAGIC, FRAME_VERSION, len(payload)))
-    writer.write(payload)
-    await writer.drain()
+    for start in range(0, len(payload), PIECE):
+        writer.write(payload[start:start + PIECE])
+        await asyncio.wait_for(writer.drain(), IDLE_TIMEOUT)
 
 
 async def write_json(writer, obj):
     await write_frame(writer, json.dumps(obj).encode("utf-8"))
+
+
+class WebStream:
+    """What lies within the messages of a WebSocket, as if it were a plain
+    connection."""
+
+    def __init__(self, reader, writer):
+        self.reader = reader
+        self.writer = writer
+        self.buffer = bytearray()
+
+    @staticmethod
+    def frame(opcode, data):
+        n = len(data)
+        if n < 126:
+            size = bytes([n])
+        elif n < 65536:
+            size = b"\x7e" + struct.pack(">H", n)
+        else:
+            size = b"\x7f" + struct.pack(">Q", n)
+        return bytes([0x80 | opcode]) + size + data
+
+    async def message(self):
+        first, second = await self.reader.readexactly(2)
+        opcode, n = first & 15, second & 127
+        # A phone always masks what it sends; no extension was agreed on.
+        if first & 0x70 or not second & 0x80:
+            raise ValueError("not a valid message")
+        if n == 126:
+            n = struct.unpack(">H", await self.reader.readexactly(2))[0]
+        elif n == 127:
+            n = struct.unpack(">Q", await self.reader.readexactly(8))[0]
+        if n > (MAX_WEB_PIECE if opcode < 8 else 125):
+            raise ValueError("message too large")
+        mask = await self.reader.readexactly(4)
+        data = await self.reader.readexactly(n)
+        if n:
+            key = (mask * (n // 4 + 1))[:n]
+            data = (
+                int.from_bytes(data, "big") ^ int.from_bytes(key, "big")
+            ).to_bytes(n, "big")
+        if opcode in (0, 2):
+            self.buffer += data
+        elif opcode == 8:
+            raise ConnectionError("closed")
+        elif opcode == 9:
+            self.writer.write(self.frame(10, data))
+        elif opcode != 10:
+            raise ValueError("not a valid message")
+
+    async def readexactly(self, n):
+        while len(self.buffer) < n:
+            await self.message()
+        data = bytes(self.buffer[:n])
+        del self.buffer[:n]
+        return data
+
+    def write(self, data):
+        self.writer.write(self.frame(2, data))
+
+    async def drain(self):
+        await self.writer.drain()
 
 
 class Profiles:
@@ -390,12 +468,105 @@ class Server:
         self.max_bundle = max_bundle
         self.auth_key = bytes.fromhex(store.config()["authKey"])
         self.locks = {}
+        self.web_path = "/" + hmac.new(
+            self.auth_key, b"web path", hashlib.sha256
+        ).hexdigest()[:32]
+        self.web_connections = 0
+        self.wrong = []
 
     def lock(self, store):
         return self.locks.setdefault(store.data_dir, asyncio.Lock())
 
+    def shut(self):
+        """Whether there were too many wrong attempts through the tunnel."""
+        now = time.monotonic()
+        self.wrong = [t for t in self.wrong if now - t < WRONG_WINDOW]
+        return len(self.wrong) >= MAX_WRONG
+
+    async def handle_web(self, reader, writer):
+        """A connection from the tunnel."""
+        self.web_connections += 1
+        try:
+            if self.web_connections <= MAX_WEB_CONNECTIONS:
+                await self.open_web(reader, writer)
+        except (
+            asyncio.IncompleteReadError,
+            asyncio.LimitOverrunError,
+            asyncio.TimeoutError,
+            ConnectionError,
+        ):
+            pass
+        except ValueError as e:
+            log("tunnel: %s" % e)
+        finally:
+            self.web_connections -= 1
+            try:
+                writer.close()
+                await writer.wait_closed()
+            except Exception:
+                pass
+
+    async def open_web(self, reader, writer):
+        head = await asyncio.wait_for(
+            reader.readuntil(b"\r\n\r\n"), WEB_TIMEOUT
+        )
+        lines = head.decode("latin-1").split("\r\n")
+        method, path, _ = lines[0].split(" ", 2)
+        headers = {}
+        for line in lines[1:]:
+            name, colon, value = line.partition(":")
+            if colon:
+                headers[name.strip().lower()] = value.strip()
+        known = hmac.compare_digest(
+            path.encode("utf-8"), self.web_path.encode("utf-8")
+        )
+        # Any other path is not a phone with another passphrase, only someone
+        # looking for open doors.
+        guess = re.fullmatch("/[0-9a-f]{32}", path) is not None
+        if guess and not known and not self.shut():
+            log("tunnel: wrong passphrase")
+            self.wrong.append(time.monotonic())
+        key = headers.get("sec-websocket-key")
+        if (
+            not known
+            or self.shut()
+            or method != "GET"
+            or not key
+            or headers.get("upgrade", "").lower() != "websocket"
+        ):
+            writer.write(
+                b"HTTP/1.1 404 Not Found\r\n"
+                b"Content-Length: 0\r\nConnection: close\r\n\r\n"
+            )
+            await asyncio.wait_for(writer.drain(), WEB_TIMEOUT)
+            return
+        accept = base64.b64encode(
+            hashlib.sha1(
+                (key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode("latin-1")
+            ).digest()
+        )
+        writer.write(
+            b"HTTP/1.1 101 Switching Protocols\r\n"
+            b"Upgrade: websocket\r\nConnection: Upgrade\r\n"
+            b"Sec-WebSocket-Accept: " + accept + b"\r\n\r\n"
+        )
+        stream = WebStream(reader, writer)
+        await self.answer(stream, stream, "tunnel")
+        writer.write(WebStream.frame(8, struct.pack(">H", 1000)))
+        await asyncio.wait_for(writer.drain(), WEB_TIMEOUT)
+
     async def handle(self, reader, writer):
-        peer = writer.get_extra_info("peername")
+        """A connection at home."""
+        try:
+            await self.answer(reader, writer, writer.get_extra_info("peername"))
+        finally:
+            try:
+                writer.close()
+                await writer.wait_closed()
+            except Exception:
+                pass
+
+    async def answer(self, reader, writer, peer):
         try:
             nonce = secrets.token_bytes(32)
             await write_json(
@@ -415,6 +586,8 @@ class Server:
             ).digest()
             if not hmac.compare_digest(proof, expected):
                 log("%s: wrong passphrase" % (peer,))
+                if peer == "tunnel":
+                    self.wrong.append(time.monotonic())
                 await asyncio.sleep(1)  # slows down guessing
                 await write_json(writer, {"ok": False, "error": "auth"})
                 return
@@ -457,12 +630,6 @@ class Server:
             log("%s: %s" % (peer, e))
         except ConnectionError:
             pass
-        finally:
-            try:
-                writer.close()
-                await writer.wait_closed()
-            except Exception:
-                pass
 
     def has_room(self, profile):
         ids = self.profiles.ids()
@@ -502,34 +669,46 @@ class Server:
                 % (peer, profile, device))
         await write_json(writer, {"ok": True, "deleted": deleted})
 
+    async def refused(self, store, request, writer):
+        """Tells a phone whose push cannot be taken why not."""
+        if not request.get("toBackup") and self.profiles.is_deleted(
+            profile_id(request.get("profile"))
+        ):
+            await write_json(
+                writer, {"ok": False, "error": "deleted", "backup": True}
+            )
+            return True
+        state = store.state()
+        if (
+            not request.get("replace")
+            and state["version"] != 0
+            and (
+                request.get("baseVersion") != state["version"]
+                or request.get("lineage") != state["lineage"]
+            )
+        ):
+            # Another phone pushed since this one pulled: it merges again.
+            await write_json(writer, {"ok": False, "error": "conflict", **state})
+            return True
+        return False
+
     async def push(self, store, request, reader, writer, peer):
         replace = bool(request.get("replace"))
         device = str(request.get("device") or "a phone")[:80]
         label = request.get("label")
         if not isinstance(label, str) or len(label) > MAX_LABEL:
             label = None
+        if await self.refused(store, request, writer):
+            return
+        await write_json(writer, {"ok": True, "send": True})
+        # Nobody has to wait for a phone with a slow connection: what it sends
+        # is taken first, and only kept if nothing came in between.
+        bundle = await read_frame(reader, self.max_bundle)
         async with self.lock(store):
-            if not request.get("toBackup") and self.profiles.is_deleted(
-                profile_id(request.get("profile"))
-            ):
-                # Deleted while this one waited.
-                await write_json(
-                    writer, {"ok": False, "error": "deleted", "backup": True}
-                )
+            if await self.refused(store, request, writer):
                 return
             state = store.state()
             fresh = replace or state["version"] == 0
-            if not fresh and (
-                request.get("baseVersion") != state["version"]
-                or request.get("lineage") != state["lineage"]
-            ):
-                # Another phone pushed since this one pulled: it merges again.
-                await write_json(
-                    writer, {"ok": False, "error": "conflict", **state}
-                )
-                return
-            await write_json(writer, {"ok": True, "send": True})
-            bundle = await read_frame(reader, self.max_bundle)
             lineage = secrets.token_urlsafe(18) if fresh else state["lineage"]
             saved = store.save(
                 bundle,
@@ -651,6 +830,17 @@ def cmd_serve(args):
         listener = await asyncio.start_server(
             server.handle, host=args.bind, port=args.port
         )
+        port = args.port + WEB_OFFSET if args.web_port is None else args.web_port
+        web = None
+        if port:
+            try:
+                web = await asyncio.start_server(
+                    server.handle_web, host="127.0.0.1", port=port
+                )
+                log("for a tunnel: http://localhost:%d" % port)
+            except (OSError, OverflowError) as e:
+                # At home it works all the same.
+                log("no port %d for a tunnel (%s)" % (port, e))
         state = store.state()
         log(
             "ONT+ home sync on %s:%d, data in %s (version %d, %d profiles)"
@@ -680,6 +870,11 @@ def main(argv=None):
     p_serve.add_argument("--data", required=True)
     p_serve.add_argument("--bind", default="0.0.0.0")
     p_serve.add_argument("--port", type=int, default=DEFAULT_PORT)
+    p_serve.add_argument(
+        "--web-port", type=int,
+        help="port for a tunnel on this computer, 0 for none; "
+             "1000 above --port by default",
+    )
     p_serve.add_argument("--max-mb", type=int, default=512)
     p_serve.set_defaults(func=cmd_serve)
 

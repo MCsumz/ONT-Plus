@@ -26,6 +26,7 @@ class HomeSyncScreen extends StatefulWidget {
 class _HomeSyncScreenState extends State<HomeSyncScreen> {
   final _formKey = GlobalKey<FormState>();
   final _address = TextEditingController();
+  final _publicAddress = TextEditingController();
   final _passphrase = TextEditingController();
   late final HomeSync _sync;
   bool _autoSync = true;
@@ -46,6 +47,7 @@ class _HomeSyncScreenState extends State<HomeSyncScreen> {
 
   void _fill() {
     _address.text = _sync.config.address;
+    _publicAddress.text = _sync.config.publicAddress;
     _autoSync = _sync.config.autoSync;
     _ready = true;
   }
@@ -54,6 +56,7 @@ class _HomeSyncScreenState extends State<HomeSyncScreen> {
   void dispose() {
     _sync.removeListener(_onChange);
     _address.dispose();
+    _publicAddress.dispose();
     _passphrase.dispose();
     super.dispose();
   }
@@ -67,6 +70,7 @@ class _HomeSyncScreenState extends State<HomeSyncScreen> {
 
   bool get _dirty =>
       _address.text.trim() != _sync.config.address ||
+      _publicAddress.text.trim() != _sync.config.publicAddress ||
       _autoSync != _sync.config.autoSync ||
       _passphrase.text.isNotEmpty;
 
@@ -76,6 +80,7 @@ class _HomeSyncScreenState extends State<HomeSyncScreen> {
     try {
       await _sync.saveSettings(
         address: _address.text,
+        publicAddress: _publicAddress.text,
         autoSync: _autoSync,
         passphrase: _passphrase.text,
       );
@@ -199,6 +204,7 @@ class _HomeSyncScreenState extends State<HomeSyncScreen> {
     if (!mounted) return;
     setState(() {
       _address.clear();
+      _publicAddress.clear();
       _passphrase.clear();
       _autoSync = true;
     });
@@ -220,7 +226,11 @@ class _HomeSyncScreenState extends State<HomeSyncScreen> {
                 children: [
                   Text(s.homeSyncIntro, style: theme.textTheme.bodyMedium),
                   const SizedBox(height: Dimens.spacing16),
-                  _StatusCard(status: _sync.status, running: _sync.running),
+                  _StatusCard(
+                    status: _sync.status,
+                    running: _sync.running,
+                    away: _sync.isAway,
+                  ),
                   if (_sync.isConfigured &&
                       _sync.status.lastSuccess != null) ...[
                     const SizedBox(height: Dimens.spacing8),
@@ -229,6 +239,7 @@ class _HomeSyncScreenState extends State<HomeSyncScreen> {
                   const SizedBox(height: Dimens.spacing16),
                   HomeServerFields(
                     address: _address,
+                    publicAddress: _publicAddress,
                     passphrase: _passphrase,
                     enabled: !busy,
                     passphraseStored: _sync.hasPassphrase,
@@ -343,17 +354,19 @@ class _HomeSyncScreenState extends State<HomeSyncScreen> {
 /// phone's way in.
 class HomeServerFields extends StatefulWidget {
   final TextEditingController address;
+  final TextEditingController publicAddress;
   final TextEditingController passphrase;
   final bool enabled;
   final bool passphraseStored;
 
-  /// Neither may be left empty.
+  /// Neither address nor passphrase may be left empty.
   final bool required;
   final VoidCallback? onChanged;
 
   const HomeServerFields({
     super.key,
     required this.address,
+    required this.publicAddress,
     required this.passphrase,
     this.enabled = true,
     this.passphraseStored = false,
@@ -427,6 +440,32 @@ class _HomeServerFieldsState extends State<HomeServerFields> {
             },
           ),
         ),
+        const SizedBox(height: Dimens.spacing8),
+        Semantics(
+          identifier: 'home-sync-public-address',
+          child: TextFormField(
+            controller: widget.publicAddress,
+            enabled: widget.enabled,
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            decoration: InputDecoration(
+              labelText: s.homeSyncPublicAddressLabel,
+              hintText: s.homeSyncPublicAddressHint,
+              helperText: s.homeSyncPublicAddressHelper,
+              helperMaxLines: 4,
+              errorMaxLines: 4,
+              prefixIcon: const Icon(Icons.public_rounded),
+            ),
+            onChanged: (_) => widget.onChanged?.call(),
+            validator: (value) {
+              final text = value?.trim() ?? '';
+              if (text.isEmpty) return null;
+              return HomeSyncClient.parsePublicAddress(text) == null
+                  ? s.homeSyncPublicAddressInvalid
+                  : null;
+            },
+          ),
+        ),
       ],
     );
   }
@@ -435,8 +474,13 @@ class _HomeServerFieldsState extends State<HomeServerFields> {
 class _StatusCard extends StatelessWidget {
   final HomeSyncStatus status;
   final bool running;
+  final bool away;
 
-  const _StatusCard({required this.status, required this.running});
+  const _StatusCard({
+    required this.status,
+    required this.running,
+    required this.away,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -457,6 +501,7 @@ class _StatusCard extends StatelessWidget {
           status.serverVersion!,
           status.serverUpdatedBy ?? '—',
         ),
+      if (ok && away) s.homeSyncViaPublicAddress,
     ];
     return Card(
       margin: EdgeInsets.zero,
@@ -610,6 +655,7 @@ String outcomeText(S s, String outcome) => switch (outcome) {
   'replacedServer' => s.homeSyncOutcomeReplacedServer,
   'replacedLocal' => s.homeSyncOutcomeReplacedLocal,
   'unreachable' => s.homeSyncOutcomeUnreachable,
+  'refused' => s.homeSyncOutcomeRefused,
   'wrongPassphrase' => s.homeSyncOutcomeWrongPassphrase,
   'chooseProfile' => s.homeSyncOutcomeChooseProfile,
   'serverTooOld' => s.homeSyncOutcomeServerTooOld,

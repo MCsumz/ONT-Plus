@@ -2,6 +2,15 @@
 
 What changed in each version of ONT+, the newest first. The app shows it under Settings > What's new.
 
+## 2.8.57 - 2027-01-01
+
+### Sync away from home
+
+- **Your phones now stay in step away from home too**, over mobile data or any other network. Enter an address under **Settings > Home server sync > Address away from home**, and ONT+ finds the way by itself: your home network first, otherwise that address. Nothing to switch, for any number of phones and profiles.
+- Your diary and photos are encrypted on the phone as before, so nobody on the way can read them.
+- It needs an update of the home server and a tunnel such as Cloudflare's on it. The guide is in `tools/home_sync_server`. Without an address everything stays as it was.
+- A phone with a slow connection no longer makes the others wait while it uploads.
+
 ## 2.8.56 - 2027-01-01
 
 ### The more calories, the calmer the ring

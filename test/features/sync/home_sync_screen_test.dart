@@ -42,6 +42,13 @@ class _Keys implements HomeSyncKeyStore {
   Future<void> write(HomeSyncKeys keys) async => this.keys = keys;
 }
 
+class _Away extends HomeSync {
+  _Away({super.engine, super.settings});
+
+  @override
+  bool get isAway => true;
+}
+
 void main() {
   late Directory dir;
   late HomeSyncSettingsStore settings;
@@ -62,6 +69,9 @@ void main() {
   });
 
   Future<void> open(WidgetTester tester) async {
+    // Tall enough for the whole page.
+    tester.view.physicalSize = const Size(1200, 3900);
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       const MaterialApp(
         localizationsDelegates: [
@@ -100,6 +110,10 @@ void main() {
     await open(tester);
     await tester.enterText(find.byType(TextFormField).at(0), 'my server');
     await tester.enterText(find.byType(TextFormField).at(1), 'short');
+    await tester.enterText(
+      find.byType(TextFormField).at(2),
+      'http://localhost:48474',
+    );
     await tester.tap(find.byKey(const ValueKey('home-sync-save')));
     await tester.pumpAndSettle();
     expect(
@@ -107,6 +121,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Use at least 8 characters.'), findsOneWidget);
+    expect(find.textContaining('Enter the public name from your tunnel'), findsOneWidget);
     expect((await tester.runAsync(settings.readConfig))!.address, '');
   });
 
@@ -118,6 +133,10 @@ void main() {
     await tester.enterText(
       find.byType(TextFormField).at(1),
       'correct horse battery',
+    );
+    await tester.enterText(
+      find.byType(TextFormField).at(2),
+      'sync.example.com',
     );
     await tester.tap(find.byKey(const ValueKey('home-sync-save')));
     // The passphrase is stretched on another isolate, and the settings
@@ -134,6 +153,7 @@ void main() {
 
     final config = (await tester.runAsync(settings.readConfig))!;
     expect(config.address, 'server.local');
+    expect(config.publicAddress, 'sync.example.com');
     // Nobody asked the server yet whose diary it holds.
     expect(config.profiles, isEmpty);
     expect(find.text('Not chosen yet'), findsOneWidget);
@@ -198,6 +218,17 @@ void main() {
     expect(find.byIcon(Icons.phone_iphone_rounded), findsOneWidget);
     expect(find.textContaining('The last 5 of this profile'), findsOneWidget);
     expect(find.text('Berta · Android'), findsNothing);
+  });
+
+  testWidgets('says when it goes through the address away from home', (
+    tester,
+  ) async {
+    await locator.unregister<HomeSync>();
+    locator.registerSingleton<HomeSync>(
+      _Away(engine: _Engine(), settings: settings),
+    );
+    await openSynced(tester, const []);
+    expect(find.text('Through your address away from home'), findsOneWidget);
   });
 
   testWidgets('says when the server is too old to list them', (tester) async {

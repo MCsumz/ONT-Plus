@@ -52,6 +52,16 @@ class HomeSyncKeys {
         .join();
   }
 
+  /// Where the server answers through a tunnel; everywhere else it says 404.
+  static String webPath(Uint8List authKey) {
+    final mac = HMac(SHA256Digest(), 64)..init(KeyParameter(authKey));
+    return mac
+        .process(Uint8List.fromList(utf8.encode('web path')))
+        .take(16)
+        .map((b) => b.toRadixString(16).padLeft(2, '0'))
+        .join();
+  }
+
   /// HMAC-SHA256 over the server's [nonce] and the request's [op]: proof of
   /// the passphrase that is useless for any other connection.
   static Uint8List proof(Uint8List authKey, Uint8List nonce, String op) {

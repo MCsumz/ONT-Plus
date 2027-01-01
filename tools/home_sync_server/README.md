@@ -49,7 +49,7 @@ journalctl -u ont-plus-sync -f
 The server listens on TCP port **47474**. If the machine has a firewall,
 allow that port from your LAN only, for example
 `sudo ufw allow from 192.168.0.0/16 to any port 47474 proto tcp`.
-Don't forward it to the internet.
+Don't forward it to the internet; for that there is *Away from home*, below.
 
 Anywhere else, run it in the foreground:
 `python3 ont_plus_sync_server.py serve --data ./ont-sync-data`.
@@ -74,7 +74,35 @@ page instead: it takes over the profile you choose, or adds a new one. On a
 phone in use, **Add profile** offers the same.
 
 After that, every phone syncs when ONT+ opens or goes to the background.
-Away from home it gives up after a few seconds without bothering you.
+Away from home it gives up after a few seconds without bothering you, unless
+it knows a way there:
+
+## Away from home (optional)
+
+A phone can also reach the server from anywhere, through a tunnel that runs on
+the same machine, such as Cloudflare's. No port is opened to the internet.
+
+1. Update the server (see *Maintenance*) and every phone. The server now also
+   listens on port **48474**, 1000 above the other one, for programs on the same
+   machine only.
+2. In the tunnel, add a public name that leads to `http://localhost:48474`.
+   Cloudflare: *Networks → Tunnels → your tunnel → Public hostname*. Put no login
+   page (Access) and no bot check in front of it: the app cannot answer them.
+3. In ONT+, enter that name under **Settings → Home server sync → Address away
+   from home**, on every phone.
+
+Each phone still tries the server at home first and only then that name; there
+is nothing to switch. While ONT+ is open it asks for news every 10 seconds at
+home and once a minute away from it.
+
+- **What the tunnel sees:** that a phone syncs, when, how much, the version
+  numbers, and the names in *Last uploads* ("Anna · Android"). Not the diary,
+  the photos or the settings: those are sealed on the phone.
+- **Strangers** get nothing but "404 Not Found". The path comes from the
+  passphrase, which is then proved as at home. After 10 wrong ones within 10
+  minutes nobody gets in that way for a while; at home it goes on.
+- **Choose a long passphrase**, several words rather than one. Anyone may now
+  knock, and whoever runs the tunnel could try out passphrases at leisure.
 
 **Refresh data** in the same screen is for when you want one side to win
 outright:
@@ -128,6 +156,8 @@ This section is for the curious.
 - Every message is a frame: `ONTS`, version byte `1`, an 8-byte big-endian
   length, then the payload.
 - The server opens with `{"service":"ont-plus-home-sync","v":1,"nonce":…,"features":["photos","profiles"]}`.
+- Through a tunnel the same frames travel within a WebSocket, at the path
+  `/` + the first 32 hex digits of HMAC-SHA256(authKey, "web path").
 - The phone answers `{"op":…,"proof":HMAC-SHA256(authKey, nonce‖op),…}`, the
   op being `status`, `pull`, `push`, `photos_missing`, `photos_put`,
   `photos_get` or `profiles`.

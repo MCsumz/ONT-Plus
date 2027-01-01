@@ -39,8 +39,8 @@ class _SocketReader {
   final Duration idleTimeout;
   Uint8List _pending = Uint8List(0);
 
-  _SocketReader(Socket socket, {required this.idleTimeout})
-    : _input = StreamIterator(socket);
+  _SocketReader(Stream<Uint8List> input, {required this.idleTimeout})
+    : _input = StreamIterator(input);
 
   Future<Uint8List> read(int count, {SyncProgress? onProgress}) async {
     final out = BytesBuilder(copy: false);
@@ -91,17 +91,24 @@ class _SocketReader {
   Future<void> cancel() => _input.cancel();
 }
 
+/// Sends one piece; done once it is on its way.
+typedef _Send = Future<void> Function(Uint8List piece);
+
+_Send _sendOn(Socket socket) => (piece) {
+  socket.add(piece);
+  return socket.flush();
+};
+
 Future<void> _writeFrame(
-  Socket socket,
+  _Send send,
   Uint8List payload, {
   SyncProgress? onProgress,
 }) async {
-  socket.add(_Frame.header(payload.length));
+  await send(_Frame.header(payload.length));
   const chunk = 64 * 1024;
   for (var offset = 0; offset < payload.length; offset += chunk) {
     final end = (offset + chunk).clamp(0, payload.length);
-    socket.add(Uint8List.sublistView(payload, offset, end));
-    await socket.flush();
+    await send(Uint8List.sublistView(payload, offset, end));
     onProgress?.call(end, payload.length);
   }
 }
@@ -215,7 +222,11 @@ class SyncHost {
         onConnected?.call();
         final sealed = await reader.readFrame(onProgress: onReceive);
         final remote = await _cipher.decryptInBackground(sealed);
-        await _writeFrame(socket, _sealedBundle, onProgress: onSend);
+        await _writeFrame(
+          _sendOn(socket),
+          _sealedBundle,
+          onProgress: onSend,
+        );
         await close();
         return SyncExchange._(remote, socket, reader);
       } catch (_) {
@@ -259,7 +270,7 @@ class SyncJoin {
       );
       try {
         await _writeFrame(
-          socket,
+          _sendOn(socket),
           await cipher.encryptInBackground(bundle),
           onProgress: onSend,
         );
@@ -282,11 +293,18 @@ class SyncJoin {
 /// One connection exchanging framed messages (the sync's wire format) —
 /// how a phone talks to the home server.
 class SyncFrameChannel {
-  final Socket _socket;
   final _SocketReader _reader;
+  final _Send _send;
+  final Future<void> Function() _end;
+  final Duration _idleTimeout;
 
-  SyncFrameChannel._(this._socket, {required Duration idleTimeout})
-    : _reader = _SocketReader(_socket, idleTimeout: idleTimeout);
+  SyncFrameChannel._(
+    Stream<Uint8List> input,
+    this._send,
+    this._end, {
+    required Duration idleTimeout,
+  }) : _reader = _SocketReader(input, idleTimeout: idleTimeout),
+       _idleTimeout = idleTimeout;
 
   /// Connects to [host]:[port], giving up after [timeout] — which is what
   /// happens away from home, where the server's address leads nowhere.
@@ -298,20 +316,70 @@ class SyncFrameChannel {
   }) async {
     final socket = await Socket.connect(host, port, timeout: timeout);
     socket.setOption(SocketOption.tcpNoDelay, true);
-    return SyncFrameChannel._(socket, idleTimeout: idleTimeout);
+    // Reading and writing report its errors already.
+    unawaited(socket.done.then((_) {}, onError: (_) {}));
+    return SyncFrameChannel._(
+      socket,
+      _sendOn(socket),
+      () async => socket.destroy(),
+      idleTimeout: idleTimeout,
+    );
+  }
+
+  /// The same messages within a WebSocket, which is what a tunnel lets
+  /// through. Throws a [WebSocketException] with the answer's status when
+  /// [address] does not let this phone in.
+  static Future<SyncFrameChannel> connectWeb(
+    Uri address, {
+    Duration idleTimeout = const Duration(seconds: 30),
+  }) async {
+    final http = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 8)
+      ..userAgent = 'ont-plus';
+    try {
+      final socket = await WebSocket.connect(
+        '$address',
+        compression: CompressionOptions.compressionOff,
+        customClient: http,
+      ).timeout(const Duration(seconds: 15));
+      unawaited(socket.done.then((_) {}, onError: (_) {}));
+      return SyncFrameChannel._(
+        socket.map(
+          (message) => switch (message) {
+            final Uint8List bytes => bytes,
+            final List<int> bytes => Uint8List.fromList(bytes),
+            _ => throw const FormatException('not a sync message'),
+          },
+        ),
+        (piece) => socket.addStream(Stream.value(piece)),
+        () async =>
+            unawaited(socket.close().then((_) {}, onError: (_) {})),
+        idleTimeout: idleTimeout,
+      );
+    } finally {
+      http.close();
+    }
   }
 
   Future<Uint8List> read({SyncProgress? onProgress}) =>
       _reader.readFrame(onProgress: onProgress);
 
-  Future<void> write(Uint8List payload, {SyncProgress? onProgress}) =>
-      _writeFrame(_socket, payload, onProgress: onProgress);
+  /// The time limit is for each piece: over mobile data a diary can take
+  /// minutes.
+  Future<void> write(Uint8List payload, {SyncProgress? onProgress}) async {
+    try {
+      await _writeFrame(
+        (piece) => _send(piece).timeout(_idleTimeout),
+        payload,
+        onProgress: onProgress,
+      );
+    } on StateError {
+      throw const SocketException('Connection closed');
+    }
+  }
 
   Future<void> close() async {
-    try {
-      await _socket.flush();
-    } catch (_) {}
-    await _reader.cancel();
-    _socket.destroy();
+    unawaited(_reader.cancel().then((_) {}, onError: (_) {}));
+    await _end();
   }
 }

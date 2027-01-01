@@ -78,8 +78,13 @@ class HomeServerState {
 }
 
 enum HomeSyncError {
-  /// Nothing answered at the address: away from home, or the server is off.
+  /// Nothing answered: away from home without an address for there, or the
+  /// server is off.
   unreachable,
+
+  /// The address for away from home answers, but does not know this phone: a
+  /// wrong address, a tunnel that leads nowhere, or another passphrase.
+  refused,
 
   /// The server does not accept this passphrase.
   wrongPassphrase,
@@ -110,8 +115,49 @@ class HomeSyncClientException implements Exception {
   String toString() => 'HomeSyncClientException(${error.name})';
 }
 
+/// Which way to the server works at the moment, remembered from one request
+/// to the next.
+class HomeSyncRoute {
+  /// After the server was not found at home, home is left out this long.
+  static const awayFor = Duration(seconds: 45);
+
+  /// After the address for away from home did not know this phone, it is
+  /// left alone this long: the server counts wrong attempts.
+  static const refusedFor = Duration(minutes: 15);
+
+  final DateTime Function() _now;
+  DateTime? _away;
+  DateTime? _refused;
+
+  HomeSyncRoute({DateTime Function() now = DateTime.now}) : _now = now;
+
+  /// Whether the server was last looked for away from home.
+  bool get isAway => _away != null;
+
+  bool get _skipsHome => _within(_away, awayFor);
+  bool get _isRefused => _within(_refused, refusedFor);
+
+  bool _within(DateTime? since, Duration length) =>
+      since != null && _now().difference(since).abs() < length;
+
+  /// Home is tried first again: the phone may be back.
+  void lookForHome() => _away = null;
+
+  /// The user asks, or the settings changed: nothing that failed before is
+  /// left out.
+  void startAfresh() {
+    _away = null;
+    _refused = null;
+  }
+}
+
 /// Talks to the ONT+ home sync server (tools/home_sync_server): one
 /// connection per request, each opened with proof of the passphrase.
+///
+/// At home it connects directly. Elsewhere, with a [publicAddress], it goes
+/// through a tunnel such as Cloudflare's, with the same messages in a
+/// WebSocket. The diary is sealed on the phone either way, so the tunnel
+/// cannot read it.
 class HomeSyncClient {
   /// What the server can do besides pull and push, as its hello said;
   /// empty until the first request, and for servers before photos apart.
@@ -139,13 +185,19 @@ class HomeSyncClient {
   final String profile;
   final Duration connectTimeout;
 
+  /// The server's address away from home; null without one.
+  final Uri? publicAddress;
+  final HomeSyncRoute route;
+
   HomeSyncClient({
     required this.host,
     required this.port,
     required this.authKey,
     this.profile = '',
     this.connectTimeout = const Duration(seconds: 3),
-  });
+    this.publicAddress,
+    HomeSyncRoute? route,
+  }) : route = route ?? HomeSyncRoute();
 
   /// "server.local", "10.0.0.20:47474" or a pasted "http://host:port/":
   /// the host and port, or null for something that is no address.
@@ -168,6 +220,26 @@ class HomeSyncClient {
     }
     if (host.isEmpty || host.contains(RegExp(r'\s'))) return null;
     return (host: host, port: port);
+  }
+
+  /// "sync.example.com" or "https://sync.example.com", never without TLS;
+  /// null for anything else.
+  static Uri? parsePublicAddress(String text) {
+    final value = text.trim();
+    final uri = Uri.tryParse(value.contains('://') ? value : 'https://$value');
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        !RegExp(r'^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$').hasMatch(uri.host) ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      return null;
+    }
+    return Uri(
+      scheme: 'https',
+      host: uri.host,
+      port: uri.hasPort ? uri.port : null,
+    );
   }
 
   Future<HomeServerState> status() =>
@@ -239,11 +311,8 @@ class HomeSyncClient {
         throw const HomeSyncClientException(HomeSyncError.protocol);
       }
       await channel.write(sealedBundle, onProgress: onProgress);
-      final saved = await _readJson(channel);
-      if (saved['ok'] != true) {
-        throw const HomeSyncClientException(HomeSyncError.protocol);
-      }
-      return HomeServerState.fromJson(saved);
+      // While it was on its way another phone may have been quicker.
+      return HomeServerState.fromJson(_accepted(await _readJson(channel)));
     },
   );
 
@@ -294,22 +363,83 @@ class HomeSyncClient {
     String? profile,
   }) async {
     final wanted = profile ?? this.profile;
-    final SyncFrameChannel channel;
-    try {
-      channel = await SyncFrameChannel.connect(
-        host,
-        port,
-        timeout: connectTimeout,
-        // At home an answer takes milliseconds. A connection that went
-        // quiet, say because the phone slept, is better given up and retried.
-        idleTimeout: const Duration(seconds: 10),
-      );
-    } on SocketException {
-      throw const HomeSyncClientException(HomeSyncError.unreachable);
-    } on TimeoutException {
-      throw const HomeSyncClientException(HomeSyncError.unreachable);
+    final public = publicAddress;
+    if (public == null || !route._skipsHome) {
+      try {
+        final result = await _over(_home, op, fields, body, wanted);
+        route._away = null;
+        return result;
+      } on HomeSyncClientException catch (e) {
+        // In another network something else may have the same address.
+        if (public == null ||
+            e.error != HomeSyncError.unreachable &&
+                e.error != HomeSyncError.protocol) {
+          rethrow;
+        }
+        route._away = route._now();
+      }
+    }
+    if (route._isRefused) {
+      throw const HomeSyncClientException(HomeSyncError.refused);
     }
     try {
+      return await _over(() => _tunnel(public), op, fields, body, wanted);
+    } on HomeSyncClientException catch (e) {
+      if (e.error == HomeSyncError.refused) route._refused = route._now();
+      rethrow;
+    }
+  }
+
+  Future<SyncFrameChannel> _home() => SyncFrameChannel.connect(
+    host,
+    port,
+    timeout: connectTimeout,
+    // At home an answer takes milliseconds. A connection that went
+    // quiet, say because the phone slept, is better given up and retried.
+    idleTimeout: const Duration(seconds: 10),
+  );
+
+  Future<SyncFrameChannel> _tunnel(Uri public) async {
+    try {
+      return await SyncFrameChannel.connectWeb(
+        public.replace(
+          scheme: 'wss',
+          path: '/${HomeSyncKeys.webPath(authKey)}',
+        ),
+      );
+    } on WebSocketException catch (e) {
+      throw HomeSyncClientException(switch (e.httpStatusCode) {
+        // 404 is also what a tunnel answers that leads nowhere, the others
+        // what a login page in front of it does.
+        404 || 401 || 403 || 301 || 302 || 303 || 307 || 308 =>
+          HomeSyncError.refused,
+        _ => HomeSyncError.unreachable,
+      });
+    }
+  }
+
+  /// [response], unless the server refused.
+  static Map<String, dynamic> _accepted(Map<String, dynamic> response) {
+    if (response['ok'] == true) return response;
+    throw HomeSyncClientException(switch (response['error']) {
+      'auth' => HomeSyncError.wrongPassphrase,
+      'conflict' => HomeSyncError.conflict,
+      // Only with a backup there is it safe to remove it here.
+      'deleted' when response['backup'] == true => HomeSyncError.deleted,
+      _ => HomeSyncError.protocol,
+    }, HomeServerState.fromJson(response));
+  }
+
+  Future<T> _over<T>(
+    Future<SyncFrameChannel> Function() open,
+    String op,
+    Map<String, Object?> fields,
+    Future<T> Function(SyncFrameChannel, Map<String, dynamic>) body,
+    String wanted,
+  ) async {
+    SyncFrameChannel? channel;
+    try {
+      channel = await open();
       final hello = await _readJson(channel);
       final nonceHex = hello['nonce'];
       if (hello['service'] != _service || nonceHex is! String) {
@@ -341,27 +471,17 @@ class HomeSyncClient {
           ),
         ),
       );
-      final response = await _readJson(channel);
-      if (response['ok'] != true) {
-        throw HomeSyncClientException(switch (response['error']) {
-          'auth' => HomeSyncError.wrongPassphrase,
-          'conflict' => HomeSyncError.conflict,
-          // Only with a backup there is it safe to remove it here.
-          'deleted' when response['backup'] == true => HomeSyncError.deleted,
-          _ => HomeSyncError.protocol,
-        }, HomeServerState.fromJson(response));
-      }
-      return await body(channel, response);
+      return await body(channel, _accepted(await _readJson(channel)));
     } on HomeSyncClientException {
       rethrow;
-    } on SocketException {
+    } on IOException {
       throw const HomeSyncClientException(HomeSyncError.unreachable);
     } on TimeoutException {
       throw const HomeSyncClientException(HomeSyncError.unreachable);
     } on FormatException {
       throw const HomeSyncClientException(HomeSyncError.protocol);
     } finally {
-      await channel.close();
+      await channel?.close();
     }
   }
 

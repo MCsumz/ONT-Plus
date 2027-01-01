@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_client.dart';
 import 'package:opennutritracker/features/sync/data/home_sync_settings.dart';
 import 'package:opennutritracker/features/sync/data/sync_store.dart';
+import 'package:opennutritracker/features/sync/data/sync_transport.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync.dart';
 import 'package:opennutritracker/features/sync/domain/home_sync_keys.dart';
 import 'package:opennutritracker/features/sync/domain/sync_cipher.dart';
@@ -174,6 +176,37 @@ void main() {
       expect(HomeSyncClient.parseAddress('server.local:abc'), isNull);
       expect(HomeSyncClient.parseAddress('my server'), isNull);
     });
+  });
+
+  test('the address away from home is a name, and never without TLS', () {
+    Uri? parse(String text) => HomeSyncClient.parsePublicAddress(text);
+    expect('${parse(' sync.example.com ')}', 'https://sync.example.com');
+    expect('${parse('https://sync.example.com/x')}', 'https://sync.example.com');
+    expect('${parse('sync.example.com:8443')}', 'https://sync.example.com:8443');
+    for (final wrong in [
+      '',
+      'server',
+      'http://sync.example.com',
+      'http://localhost:48474',
+      'localhost:48474',
+      'sync.example.com?a=b',
+      'https://me:secret@sync.example.com',
+      'my server.com',
+    ]) {
+      expect(parse(wrong), isNull, reason: wrong);
+    }
+  });
+
+  test('the address away from home is kept, and missing in older settings', () {
+    final config = HomeSyncConfig.fromJson(
+      const HomeSyncConfig(
+        address: 'server.local',
+        publicAddress: 'sync.example.com',
+      ).toJson(),
+    );
+    expect(config.publicAddress, 'sync.example.com');
+    expect(config.copyWith(autoSync: false).publicAddress, 'sync.example.com');
+    expect(HomeSyncConfig.fromJson({'address': 'a'}).publicAddress, '');
   });
 
   test('the two keys differ', () {
@@ -502,6 +535,8 @@ void main() {
       Future<HomeSync> phone(
         _FakeEngine engine, {
         String? address,
+        String? publicAddress,
+        DateTime Function()? clock,
         String name = '',
         ProfilePicture? Function()? picture,
         bool join = true,
@@ -512,9 +547,11 @@ void main() {
           deviceName: () async => 'phone ${identityHashCode(engine)}',
           profileName: () => name,
           profilePicture: () async => picture?.call(),
+          clock: clock,
         );
         await sync.saveSettings(
           address: address ?? '127.0.0.1:${server.port}',
+          publicAddress: publicAddress,
           autoSync: true,
           passphrase: _passphrase,
         );
@@ -872,6 +909,272 @@ void main() {
         engine.profileId = 'p2';
         expect((await sync.sync()).outcome, HomeSyncOutcome.chooseProfile);
       });
+
+      group('away from home', () {
+        const nowhere = '127.0.0.1:1';
+        const public = 'sync.example.com';
+        late TestTunnel tunnel;
+
+        setUp(() async => tunnel = await TestTunnel.start(server.webPort));
+        tearDown(() => tunnel.stop());
+
+        test('a diary goes through the tunnel, sealed', () {
+          return tunnel.lead(() async {
+            // Larger than one piece, and nothing to squeeze out of it.
+            final random = Random(7);
+            final much = [
+              'secret soup',
+              for (var i = 0; i < 30000; i++) '${random.nextInt(1 << 32)}',
+            ]..sort();
+            final a = _FakeEngine(_diary(much));
+            final b = _FakeEngine(_diary(['apple']));
+            final syncA = await phone(
+              a,
+              address: nowhere,
+              publicAddress: public,
+              name: 'Marcell',
+            );
+            expect((await syncA.sync()).outcome, HomeSyncOutcome.uploaded);
+            expect(syncA.isAway, isTrue);
+            final syncB = await phone(
+              b,
+              address: nowhere,
+              publicAddress: 'https://$public/',
+            );
+            expect((await syncB.sync()).outcome, HomeSyncOutcome.synced);
+            expect(b.files['entries'], hasLength(much.length + 1));
+
+            final seen = latin1.decode(tunnel.seen.takeBytes());
+            expect(seen.length, greaterThan(200000));
+            for (final text in [
+              'soup',
+              'Marcell',
+              _passphrase,
+              _hex(keys.auth),
+              _hex(keys.encryption),
+            ]) {
+              expect(seen, isNot(contains(text)), reason: text);
+            }
+          });
+        });
+
+        test('photos and profiles go that way too', () {
+          return tunnel.lead(() async {
+            final away = HomeSyncClient(
+              host: '127.0.0.1',
+              port: 1,
+              authKey: keys.auth,
+              profile: 'anna',
+              publicAddress: HomeSyncClient.parsePublicAddress(public),
+            );
+            final id = '5a' * 32;
+            final photo = Uint8List.fromList(
+              List.generate(2500000, (i) => i * 7 % 253),
+            );
+            expect(await away.photosMissing([id]), [id]);
+            await away.photosPut({id: photo});
+            expect(await away.photosMissing([id]), isEmpty);
+            expect((await away.photosGet([id]))[id], photo);
+            await away.push(
+              Uint8List.fromList([1]),
+              baseVersion: 0,
+              lineage: null,
+              device: 'Anna',
+              photos: [id],
+            );
+            expect((await client.profiles()).map((p) => p.id), ['anna']);
+            await away.deleteProfile(device: 'Anna');
+            await expectLater(
+              away.status(),
+              throwsA(
+                isA<HomeSyncClientException>().having(
+                  (e) => e.error,
+                  'error',
+                  HomeSyncError.deleted,
+                ),
+              ),
+            );
+          });
+        });
+
+        test('four phones, two profiles, one of each away', () {
+          return tunnel.lead(() async {
+            final engines = [
+              for (var i = 0; i < 4; i++) _FakeEngine(_diary(['from $i'])),
+            ];
+            final syncs = <HomeSync>[];
+            for (var i = 0; i < 4; i++) {
+              final sync = await phone(
+                engines[i],
+                address: i.isEven ? null : nowhere,
+                publicAddress: public,
+                join: false,
+              );
+              await sync.linkTo(i < 2 ? 'marcell' : 'anna');
+              syncs.add(sync);
+            }
+            // Whoever was too slow merges again, as the app does by itself.
+            for (var round = 0; round < 3; round++) {
+              await Future.wait([for (final sync in syncs) sync.sync()]);
+            }
+            expect(engines[0].files['entries'], ['from 0', 'from 1']);
+            expect(engines[1].files['entries'], ['from 0', 'from 1']);
+            expect(engines[2].files['entries'], ['from 2', 'from 3']);
+            expect(engines[3].files['entries'], ['from 2', 'from 3']);
+            expect(
+              [for (final sync in syncs) sync.isAway],
+              [false, true, false, true],
+            );
+          });
+        });
+
+        test('home comes first, and is looked for again', () {
+          return tunnel.lead(() async {
+            var now = DateTime(2027, 1, 1, 12);
+            final route = HomeSyncRoute(now: () => now);
+            HomeSyncClient at(int port) => HomeSyncClient(
+              host: '127.0.0.1',
+              port: port,
+              authKey: keys.auth,
+              publicAddress: HomeSyncClient.parsePublicAddress(public),
+              route: route,
+            );
+            await at(server.port).status();
+            expect(tunnel.connections, 0);
+            await at(1).status();
+            expect(route.isAway, isTrue);
+            expect(tunnel.connections, 1);
+            // Just been looked for.
+            await at(server.port).status();
+            expect(tunnel.connections, 2);
+            now = now.add(HomeSyncRoute.awayFor);
+            await at(server.port).status();
+            expect(route.isAway, isFalse);
+            expect(tunnel.connections, 2);
+            await at(1).status();
+            route.lookForHome();
+            await at(server.port).status();
+            expect(tunnel.connections, 3);
+          });
+        });
+
+        test('another passphrase is not let in, nor asked about again', () {
+          return tunnel.lead(() async {
+            final engine = _FakeEngine(_diary(['apple']));
+            final sync = await phone(
+              engine,
+              address: nowhere,
+              publicAddress: public,
+            );
+            await sync.saveSettings(
+              address: nowhere,
+              autoSync: true,
+              passphrase: 'a different one',
+            );
+            expect(sync.config.publicAddress, public, reason: 'kept');
+            final before = tunnel.connections;
+            expect(
+              (await sync.sync(quick: true)).outcome,
+              HomeSyncOutcome.refused,
+            );
+            expect(tunnel.connections, before + 1);
+            expect(
+              (await sync.sync(quick: true)).outcome,
+              HomeSyncOutcome.refused,
+            );
+            expect(tunnel.connections, before + 1);
+            // Unless the user asks.
+            expect((await sync.syncNow()).outcome, HomeSyncOutcome.refused);
+            expect(tunnel.connections, before + 2);
+            expect(engine.files['entries'], ['apple']);
+          });
+        });
+
+        test('with the server off it is not reachable', () {
+          return tunnel.lead(() async {
+            final sync = await phone(
+              _FakeEngine(_diary(['apple'])),
+              address: nowhere,
+              publicAddress: public,
+            );
+            await tunnel.stop();
+            expect((await sync.sync()).outcome, HomeSyncOutcome.unreachable);
+          });
+        });
+      });
+    });
+
+    test('strangers at the tunnel get nothing but 404', () async {
+      final http = HttpClient();
+      addTearDown(http.close);
+      Future<int> ask(String path) async {
+        final answer = await (await http.getUrl(
+          Uri.parse('http://127.0.0.1:${server.webPort}$path'),
+        )).close();
+        expect(await answer.length, 0);
+        return answer.statusCode;
+      }
+
+      final path = '/${HomeSyncKeys.webPath(keys.auth)}';
+      Future<WebSocket> enter() =>
+          WebSocket.connect('ws://127.0.0.1:${server.webPort}$path');
+      expect(await ask('/'), 404);
+      expect(await ask(path), 404, reason: 'no WebSocket');
+      // Who looks around does not shut the door, who guesses does.
+      for (var i = 0; i < 15; i++) {
+        await ask('/wp-login.php');
+      }
+      await (await enter()).close();
+      for (var i = 0; i < 10; i++) {
+        await ask('/${'$i' * 32}');
+      }
+      await expectLater(enter(), throwsA(isA<WebSocketException>()));
+      // At home it goes on.
+      expect((await client.status()).isEmpty, isTrue);
+    });
+
+    test('nobody waits for a phone with a slow connection', () async {
+      final slow = await SyncFrameChannel.connect('127.0.0.1', server.port);
+      addTearDown(slow.close);
+      Future<Map<String, dynamic>> answer() async =>
+          jsonDecode(utf8.decode(await slow.read())) as Map<String, dynamic>;
+      final nonce = (await answer())['nonce'] as String;
+      await slow.write(
+        utf8.encode(
+          jsonEncode({
+            'op': 'push',
+            'proof': _hex(
+              HomeSyncKeys.proof(
+                keys.auth,
+                Uint8List.fromList([
+                  for (var i = 0; i < nonce.length; i += 2)
+                    int.parse(nonce.substring(i, i + 2), radix: 16),
+                ]),
+                'push',
+              ),
+            ),
+            'baseVersion': 0,
+            'lineage': null,
+            'device': 'slow',
+          }),
+        ),
+      );
+      expect((await answer())['send'], isTrue);
+      // It is on its way, and another phone comes and goes.
+      expect((await client.pull()).bundle, isNull);
+      await client
+          .push(
+            Uint8List.fromList([1]),
+            baseVersion: 0,
+            lineage: null,
+            device: 'quick',
+          )
+          .timeout(const Duration(seconds: 5));
+      await slow.write(Uint8List.fromList([2]));
+      final told = await answer();
+      expect(told['error'], 'conflict');
+      expect(told['version'], 1);
+      expect((await client.pull()).bundle, [1], reason: 'nothing overwritten');
     });
   });
 

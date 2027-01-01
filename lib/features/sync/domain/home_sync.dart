@@ -46,8 +46,11 @@ enum HomeSyncOutcome {
   replacedLocal,
   notConfigured,
 
-  /// Away from home, or the server is off.
+  /// Away from home without an address for there, or the server is off.
   unreachable,
+
+  /// The address for away from home does not know this phone.
+  refused,
   wrongPassphrase,
 
   /// The server holds diaries, and nobody has said yet which of them, or a
@@ -158,6 +161,9 @@ class HomeSync extends ChangeNotifier {
   /// something, and how long it waits after that failed.
   static const serverCheckInterval = Duration(seconds: 10);
   static const serverRetryInterval = Duration(seconds: 60);
+
+  /// How often away from home, which costs battery and mobile data.
+  static const serverAwayInterval = Duration(seconds: 60);
   static const _maxAttempts = 3;
 
   final SyncEngine _engine;
@@ -170,6 +176,7 @@ class HomeSync extends ChangeNotifier {
   final Duration _changeDelay;
   final Duration _serverCheckInterval;
   final Duration _serverRetryInterval;
+  final HomeSyncRoute _route;
 
   HomeSyncConfig _config = const HomeSyncConfig();
   final _statuses = <String, HomeSyncStatus>{};
@@ -208,7 +215,8 @@ class HomeSync extends ChangeNotifier {
        _connectTimeout = connectTimeout,
        _changeDelay = changeDelay,
        _serverCheckInterval = serverCheckInterval,
-       _serverRetryInterval = serverRetryInterval;
+       _serverRetryInterval = serverRetryInterval,
+       _route = HomeSyncRoute(now: clock ?? DateTime.now);
 
   HomeSyncConfig get config => _config;
 
@@ -219,6 +227,10 @@ class HomeSync extends ChangeNotifier {
   /// The server profile of the profile in use; null while there is none.
   String? get serverProfileId => _config.profiles[_engine.activeProfileId];
   bool get running => _running;
+
+  /// Whether the server was last reached through the address for away from
+  /// home.
+  bool get isAway => _route.isAway;
   bool get loaded => _loaded;
   bool get hasPassphrase => _keys != null;
   bool get isConfigured => _config.address.trim().isNotEmpty && _keys != null;
@@ -235,9 +247,11 @@ class HomeSync extends ChangeNotifier {
   }
 
   /// Saves the server address and switches; a non-empty [passphrase]
-  /// replaces the stored keys.
+  /// replaces the stored keys. [publicAddress] is where the server answers
+  /// away from home, empty for nowhere; null leaves it as it is.
   Future<void> saveSettings({
     required String address,
+    String? publicAddress,
     required bool autoSync,
     String? passphrase,
   }) async {
@@ -248,7 +262,12 @@ class HomeSync extends ChangeNotifier {
       await _settings.keys.write(keys);
       _keys = keys;
     }
-    _config = _config.copyWith(address: address.trim(), autoSync: autoSync);
+    _route.startAfresh();
+    _config = _config.copyWith(
+      address: address.trim(),
+      publicAddress: publicAddress?.trim(),
+      autoSync: autoSync,
+    );
     await _settings.writeConfig(_config);
     notifyListeners();
   }
@@ -271,6 +290,11 @@ class HomeSync extends ChangeNotifier {
   /// Which profiles the server holds, to choose from. Throws a
   /// [HomeSyncClientException] when it cannot be asked.
   Future<HomeServerProfiles> serverProfiles() async {
+    _route.startAfresh();
+    return _serverProfiles();
+  }
+
+  Future<HomeServerProfiles> _serverProfiles() async {
     await load();
     final (client, keys) = _clientFor('');
     final found = await client.profiles();
@@ -284,18 +308,23 @@ class HomeSync extends ChangeNotifier {
     );
   }
 
-  (HomeSyncClient, HomeSyncKeys) _clientFor(String serverId) {
+  (HomeSyncClient, HomeSyncKeys) _clientFor(String serverId) =>
+      _clientOrNull(serverId) ??
+      (throw const HomeSyncClientException(HomeSyncError.unreachable));
+
+  /// Null while address or passphrase are missing.
+  (HomeSyncClient, HomeSyncKeys)? _clientOrNull(String serverId) {
     final keys = _keys;
     final address = HomeSyncClient.parseAddress(_config.address);
-    if (keys == null || address == null) {
-      throw const HomeSyncClientException(HomeSyncError.unreachable);
-    }
+    if (keys == null || address == null) return null;
     final client = HomeSyncClient(
       host: address.host,
       port: address.port,
       authKey: keys.auth,
       profile: serverId,
       connectTimeout: _connectTimeout,
+      publicAddress: HomeSyncClient.parsePublicAddress(_config.publicAddress),
+      route: _route,
     );
     return (client, keys);
   }
@@ -315,6 +344,7 @@ class HomeSync extends ChangeNotifier {
   Future<void> deleteFromServer(String serverId) async {
     await load();
     await _current?.future;
+    _route.startAfresh();
     final (client, _) = _clientFor(serverId);
     await client.deleteProfile(device: await _deviceName());
     if (_lastFound case (:final profiles, :final canAdd)?) {
@@ -416,6 +446,7 @@ class HomeSync extends ChangeNotifier {
   /// Turns home sync off and forgets the address and passphrase.
   Future<void> clearSettings() async {
     _lastFound = null;
+    _route.startAfresh();
     await load();
     await _settings.keys.clear();
     _keys = null;
@@ -452,6 +483,7 @@ class HomeSync extends ChangeNotifier {
     await load();
     // Also without a place on the server: the sync finds one or asks.
     if (!isConfigured || !_config.autoSync) return null;
+    _route.lookForHome();
     await _current?.future;
     if (phoneSyncActive || _switching) return null;
     return _quietSync();
@@ -528,7 +560,13 @@ class HomeSync extends ChangeNotifier {
         _log.warning('Could not check the home server', e, st);
       }
       if (_serverWatchers.isNotEmpty) {
-        _scheduleServerCheck(ok ? _serverCheckInterval : _serverRetryInterval);
+        _scheduleServerCheck(
+          !ok
+              ? _serverRetryInterval
+              : isAway && _serverCheckInterval < serverAwayInterval
+              ? serverAwayInterval
+              : _serverCheckInterval,
+        );
       }
     });
   }
@@ -542,18 +580,11 @@ class HomeSync extends ChangeNotifier {
       return true;
     }
     final profileId = _engine.activeProfileId;
-    final keys = _keys;
-    final address = HomeSyncClient.parseAddress(_config.address);
-    if (keys == null || address == null) return true;
+    final way = _clientOrNull(serverProfileId!);
+    if (way == null) return true;
     final HomeServerState state;
     try {
-      state = await HomeSyncClient(
-        host: address.host,
-        port: address.port,
-        authKey: keys.auth,
-        profile: serverProfileId!,
-        connectTimeout: _connectTimeout,
-      ).status();
+      state = await way.$1.status();
     } on HomeSyncClientException catch (e) {
       if (e.error != HomeSyncError.deleted) return false;
       await _quietSync();
@@ -604,11 +635,11 @@ class HomeSync extends ChangeNotifier {
     if (_running || _switching || phoneSyncActive) {
       return const HomeSyncResult(HomeSyncOutcome.busy);
     }
-    final keys = _keys;
-    final address = HomeSyncClient.parseAddress(_config.address);
-    if (keys == null || address == null) {
+    if (_clientOrNull('') == null) {
       return const HomeSyncResult(HomeSyncOutcome.notConfigured);
     }
+    // Asked for by hand.
+    if (!quick) _route.startAfresh();
     final run = _Run(_engine.activeProfileId);
     _running = true;
     final current = _current = Completer<void>();
@@ -619,13 +650,7 @@ class HomeSync extends ChangeNotifier {
       if (place == null) {
         result = const HomeSyncResult(HomeSyncOutcome.chooseProfile);
       } else {
-        final client = HomeSyncClient(
-          host: address.host,
-          port: address.port,
-          authKey: keys.auth,
-          profile: place,
-          connectTimeout: _connectTimeout,
-        );
+        final (client, keys) = _clientFor(place);
         final cipher = SyncCipher(keys.encryption);
         try {
           result = switch (mode) {
@@ -653,6 +678,7 @@ class HomeSync extends ChangeNotifier {
     } on HomeSyncClientException catch (e) {
       result = HomeSyncResult(switch (e.error) {
         HomeSyncError.unreachable => HomeSyncOutcome.unreachable,
+        HomeSyncError.refused => HomeSyncOutcome.refused,
         HomeSyncError.wrongPassphrase => HomeSyncOutcome.wrongPassphrase,
         HomeSyncError.conflict => HomeSyncOutcome.serverBusy,
         HomeSyncError.serverTooOld => HomeSyncOutcome.serverTooOld,
@@ -715,7 +741,7 @@ class HomeSync extends ChangeNotifier {
   /// if the server is still empty. Null when it holds any diary: whether
   /// that is this person's only they know.
   Future<String?> _findPlace(_Run run) async {
-    final found = await serverProfiles();
+    final found = await _serverProfiles();
     if (found.profiles.isNotEmpty) return null;
     run.check(_engine);
     if (found.canAdd) {

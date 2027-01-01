@@ -31,6 +31,7 @@ class HomeServerJoinScreen extends StatefulWidget {
 class _HomeServerJoinScreenState extends State<HomeServerJoinScreen> {
   final _formKey = GlobalKey<FormState>();
   final _address = TextEditingController();
+  final _publicAddress = TextEditingController();
   final _passphrase = TextEditingController();
   final _sync = locator<HomeSync>();
   bool _busy = false;
@@ -42,6 +43,7 @@ class _HomeServerJoinScreenState extends State<HomeServerJoinScreen> {
     // Left without a profile: nothing stays set up.
     if (!_done) unawaited(_sync.clearSettings());
     _address.dispose();
+    _publicAddress.dispose();
     _passphrase.dispose();
     super.dispose();
   }
@@ -58,6 +60,7 @@ class _HomeServerJoinScreenState extends State<HomeServerJoinScreen> {
     try {
       await _sync.saveSettings(
         address: _address.text,
+        publicAddress: _publicAddress.text,
         autoSync: true,
         passphrase: _passphrase.text,
       );
@@ -66,6 +69,7 @@ class _HomeServerJoinScreenState extends State<HomeServerJoinScreen> {
       error = switch (e.error) {
         HomeSyncError.wrongPassphrase => s.homeSyncOutcomeWrongPassphrase,
         HomeSyncError.unreachable => s.homeSyncOutcomeUnreachable,
+        HomeSyncError.refused => s.homeSyncOutcomeRefused,
         _ => s.homeSyncOutcomeFailed,
       };
     }
@@ -144,6 +148,7 @@ class _HomeServerJoinScreenState extends State<HomeServerJoinScreen> {
             const SizedBox(height: Dimens.spacing24),
             HomeServerFields(
               address: _address,
+              publicAddress: _publicAddress,
               passphrase: _passphrase,
               enabled: !_busy,
               required: true,

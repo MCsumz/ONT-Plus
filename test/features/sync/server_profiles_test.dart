@@ -89,6 +89,7 @@ class _Sync extends HomeSync {
   @override
   Future<void> saveSettings({
     required String address,
+    String? publicAddress,
     required bool autoSync,
     String? passphrase,
   }) async {}

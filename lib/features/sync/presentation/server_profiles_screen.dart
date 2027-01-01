@@ -115,9 +115,12 @@ class _ServerProfilesScreenState extends State<ServerProfilesScreen> {
           const SizedBox(height: Dimens.spacing8),
           if (error != null) ...[
             Text(
-              error == HomeSyncError.wrongPassphrase
-                  ? s.homeSyncOutcomeWrongPassphrase
-                  : s.serverProfileUnreachable,
+              switch (error) {
+                HomeSyncError.wrongPassphrase =>
+                  s.homeSyncOutcomeWrongPassphrase,
+                HomeSyncError.refused => s.homeSyncOutcomeRefused,
+                _ => s.serverProfileUnreachable,
+              },
               key: const ValueKey('server-profiles-error'),
             ),
             Align(

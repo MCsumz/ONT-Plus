@@ -13,6 +13,10 @@ class HomeSyncConfig {
   /// not set up.
   final String address;
 
+  /// As typed: where the server answers away from home, through a tunnel.
+  /// Empty: it is only reached at home.
+  final String publicAddress;
+
   /// Sync when the app opens and when it is left.
   final bool autoSync;
 
@@ -23,16 +27,19 @@ class HomeSyncConfig {
 
   const HomeSyncConfig({
     this.address = '',
+    this.publicAddress = '',
     this.autoSync = true,
     this.profiles = const {},
   });
 
   HomeSyncConfig copyWith({
     String? address,
+    String? publicAddress,
     bool? autoSync,
     Map<String, String>? profiles,
   }) => HomeSyncConfig(
     address: address ?? this.address,
+    publicAddress: publicAddress ?? this.publicAddress,
     autoSync: autoSync ?? this.autoSync,
     profiles: profiles ?? this.profiles,
   );
@@ -47,6 +54,7 @@ class HomeSyncConfig {
 
   Map<String, dynamic> toJson() => {
     'address': address,
+    'publicAddress': publicAddress,
     'autoSync': autoSync,
     'profiles': profiles,
     // What versions before 2.8.27 read: the one profile that syncs.
@@ -58,6 +66,7 @@ class HomeSyncConfig {
     final only = json['profileId'];
     return HomeSyncConfig(
       address: json['address'] as String? ?? '',
+      publicAddress: json['publicAddress'] as String? ?? '',
       autoSync: json['autoSync'] as bool? ?? true,
       profiles: profiles is Map
           ? {

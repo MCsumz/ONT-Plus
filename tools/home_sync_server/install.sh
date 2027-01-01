@@ -35,3 +35,5 @@ echo
 # self-assigned 169.254.x one.
 ADDR=$(hostname -I | tr ' ' '\n' | grep -E '^(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)' | head -n 1)
 echo "Done. In ONT+: Settings -> Home server sync -> address ${ADDR:-$(hostname)}, your passphrase, Sync now."
+echo "Away from home: let a tunnel on this computer lead a public name to"
+echo "http://localhost:48474, without a login page, and enter that name in ONT+ too."
