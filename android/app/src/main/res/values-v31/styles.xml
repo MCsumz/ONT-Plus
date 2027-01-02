@@ -11,5 +11,7 @@
     </style>
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
+        <!-- No frame around the whole app once a keyboard is used. -->
+        <item name="android:defaultFocusHighlightEnabled">false</item>
     </style>
 </resources>

@@ -2,6 +2,13 @@
 
 What changed in each version of ONT+, the newest first. The app shows it under Settings > What's new.
 
+## 2.8.67 - 2027-01-02
+
+### A lock that minds the clock
+
+- **App lock:** it now also locks if the phone's clock was put back while ONT+ was in the background. Before, it could stay open then.
+- **With a keyboard:** Android no longer draws a green frame around the whole app once a physical keyboard is used.
+
 ## 2.8.66 - 2027-01-02
 
 ### Stronger colours in the dark

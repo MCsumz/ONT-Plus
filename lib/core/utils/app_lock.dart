@@ -245,10 +245,12 @@ class AppLock extends ChangeNotifier {
     return ok;
   }
 
-  /// Locks after a longer absence.
+  /// Locks after a longer absence, and if the clock was put back meanwhile:
+  /// then nobody can say how long it was.
   bool _lockIfAway() {
     if (_left == null || _background || _asking) return false;
-    if (enabled && _now().difference(_left!) >= grace) _locked = true;
+    final away = _now().difference(_left!);
+    if (enabled && (away >= grace || away.isNegative)) _locked = true;
     _left = null;
     return _locked;
   }

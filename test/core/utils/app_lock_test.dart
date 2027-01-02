@@ -97,6 +97,11 @@ void main() {
     expect(lock.locked, isFalse);
     away(const Duration(seconds: 30));
     expect(lock.locked, isTrue);
+
+    // The clock put back meanwhile is no way around it.
+    lock.unlock();
+    away(const Duration(hours: -1));
+    expect(lock.locked, isTrue);
   });
 
   Widget app(AppLock lock, Widget home) => MaterialApp(
