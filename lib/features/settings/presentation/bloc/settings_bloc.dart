@@ -307,7 +307,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       // The goal counts the day's activities, so it is read and written
       // with no boundary move between (#1317).
       withTrackedDayLockOnProfile(() async {
-        final totalKcalGoal = await _getKcalGoalUsecase.getKcalGoal();
+        final totalKcalGoal = await _getKcalGoalUsecase.getKcalGoal(day: day);
         final totalCarbsGoal = await _getMacroGoalUsecase.getCarbsGoal(
           totalKcalGoal,
         );

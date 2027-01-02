@@ -336,9 +336,9 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
         : EnergyDisplay.formatWithUnit(context, totalKcal);
     if (widget.showMealMacros && totalKcal > 0) {
       return '$kcalLine\n'
-          '${totalCarbsGram.toInt()} ${S.of(context).carbsLabelShort}  '
-          '${totalFatsGram.toInt()} ${S.of(context).fatLabelShort}  '
-          '${totalProteinsGram.toInt()} ${S.of(context).proteinLabelShort}';
+          '${totalCarbsGram.round()} ${S.of(context).carbsLabelShort}  '
+          '${totalFatsGram.round()} ${S.of(context).fatLabelShort}  '
+          '${totalProteinsGram.round()} ${S.of(context).proteinLabelShort}';
     }
     return kcalLine;
   }
@@ -384,7 +384,8 @@ class _IntakeVerticalListState extends State<IntakeVerticalList> {
               ),
               const SizedBox(width: Dimens.spacing8),
               if (_shouldShowHeaderSummary)
-                Flexible(
+                // All of its share, so the menu is at the edge everywhere.
+                Expanded(
                   child: Text(
                     _buildHeaderSummary(context),
                     maxLines: 2,

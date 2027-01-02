@@ -266,6 +266,16 @@ class _ActivityDetailBottomSheetState extends State<ActivityDetailBottomSheet> {
                               container: true,
                               child: TextFormField(
                                 controller: widget.quantityTextController,
+                                // The 0 it starts with gives way.
+                                onTap: () {
+                                  final quantity =
+                                      widget.quantityTextController;
+                                  if (quantity.text != '0') return;
+                                  quantity.selection = const TextSelection(
+                                    baseOffset: 0,
+                                    extentOffset: 1,
+                                  );
+                                },
                                 keyboardType: TextInputType.number,
                                 inputFormatters: <TextInputFormatter>[
                                   FilteringTextInputFormatter.allow(
@@ -349,6 +359,7 @@ class _ActivityDetailBottomSheetState extends State<ActivityDetailBottomSheet> {
                             ),
                           ),
                         ),
+                      const SizedBox(height: Dimens.spacing16),
                       SizedBox(
                         width: double.infinity, // Make button full width
                         child: Semantics(

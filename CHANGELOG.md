@@ -2,6 +2,17 @@
 
 What changed in each version of ONT+, the newest first. The app shows it under Settings > What's new.
 
+## 2.8.68 - 2027-01-02
+
+### Each day its own goal
+
+- **The right goal for other days:** if you logged food for yesterday or tomorrow, such as with quick add or "Copy a day", that day's goal also got today's exercise added. Now each day only gets its own. Goals stored before stay as they are.
+- **Brands in the search** no longer start with "xx:".
+- **Carbs, fat and protein** are rounded and no longer cut off: 5.9 g shows as 6, not as 5.
+- **On Home** the menu of each meal is at the right edge, for all of them alike.
+- **When logging an activity,** the 0 gives way when you type, and the Add button has some space above it.
+- **During the setup,** the text on the coloured button is easier to read.
+
 ## 2.8.67 - 2027-01-02
 
 ### A lock that minds the clock

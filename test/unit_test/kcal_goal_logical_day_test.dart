@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opennutritracker/core/data/repository/config_repository.dart';
 import 'package:opennutritracker/core/data/repository/user_activity_repository.dart';
@@ -135,6 +137,42 @@ void main() {
       configRepo,
       activityRepo,
     );
+  });
+
+  test('the goal of another day has the exercise of that day in it', () async {
+    final without = await kcalGoalUsecase.getKcalGoal(
+      totalKcalActivitiesParam: 0,
+    );
+    final today = await kcalGoalUsecase.getKcalGoal();
+    expect(today, closeTo(without + 312.5 + 87.25, 0.01));
+    for (final (day, burned) in [
+      (DateTime(2026, 7, 18), 0.0),
+      (DateTime.utc(2026, 7, 20), 0.0),
+      (DateTime(2026, 7, 20, 12), 0.0),
+      (logicalToday, 399.75),
+      // Before the boundary: still the 19th.
+      (DateTime(2026, 7, 20, 2), 399.75),
+    ]) {
+      expect(
+        await kcalGoalUsecase.getKcalGoal(day: day),
+        closeTo(without + burned, 0.01),
+        reason: '$day',
+      );
+    }
+  });
+
+  test('whoever keeps the goal of a day names that day', () {
+    final calls = RegExp(r'\.getKcalGoal\(([^;]*?)\);', dotAll: true);
+    for (final file in Directory('lib').listSync(recursive: true)) {
+      if (file is! File || !file.path.endsWith('.dart')) continue;
+      for (final call in calls.allMatches(file.readAsStringSync())) {
+        expect(
+          call[1],
+          anyOf(contains('day:'), contains('totalKcalActivitiesParam:')),
+          reason: '${file.path}: ${call[0]}',
+        );
+      }
+    }
   });
 
   test('the kcal goal asks for the logical day, not the wall-clock one',

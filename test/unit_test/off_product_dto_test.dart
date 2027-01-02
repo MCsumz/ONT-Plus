@@ -288,6 +288,15 @@ void main() {
       );
     });
 
+    test('leaves out the language before a brand', () {
+      String? brands(Object value) =>
+          OFFProductDTO.fromJson({'code': '1', 'brands': value}).brands;
+      expect(brands(['xx:Quaker', 'en:Oats & Co']), 'Quaker, Oats & Co');
+      expect(brands('xx:Quaker, xx:Hahne'), 'Quaker, Hahne');
+      expect(brands('Quaker, 7up, Re: Fresh'), 'Quaker, 7up, Re: Fresh');
+      expect(brands(['xx:']), 'xx:');
+    });
+
     test('blank entries in a brands list are dropped', () {
       final product = OFFProductDTO.fromJson({
         'code': '1',

@@ -7,16 +7,22 @@ import 'package:opennutritracker/features/add_meal/data/dto/off/off_product_nutr
 
 part 'off_product_dto.g.dart';
 
+/// The search puts the language before each brand: "xx:Quaker".
+final _brandLanguage = RegExp(r'(^|,\s*)[a-z]{2}:(?=\S)');
+
 String? _brandsFromJson(dynamic value) {
   if (value == null) return null;
   if (value is List) {
     final parts = value
-        .map((e) => e?.toString().trim())
+        .map((e) => e?.toString().trim().replaceFirst(_brandLanguage, ''))
         .whereType<String>()
         .where((e) => e.isNotEmpty);
     return parts.isEmpty ? null : parts.join(', ');
   }
-  final text = value.toString().trim();
+  final text = value.toString().trim().replaceAllMapped(
+    _brandLanguage,
+    (match) => match[1]!,
+  );
   return text.isEmpty ? null : text;
 }
 

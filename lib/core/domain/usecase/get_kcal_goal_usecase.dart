@@ -17,10 +17,14 @@ class GetKcalGoalUsecase {
     this._userActivityRepository,
   );
 
+  /// The goal of [day] with the exercise of that day in it. Whoever keeps it
+  /// for a day has to name that day: left out, it is today, whose exercise
+  /// has no place in the goal of another one.
   Future<double> getKcalGoal({
     UserEntity? userEntity,
     double? totalKcalActivitiesParam,
     double? kcalUserAdjustment,
+    DateTime? day,
   }) async {
     final user = userEntity ?? await _userRepository.getUserData();
     final config = await _configRepository.getConfig();
@@ -33,10 +37,18 @@ class GetKcalGoalUsecase {
           // and the boundary is a different day than the one Home's
           // activity list shows — the goal would silently drop those
           // burned calories.
-          DayBoundaryCalc.currentLogicalDayLabel(
-            config.dayStartOffsetHours,
-            config.dayStartOffsetMinutes,
-          ),
+          day == null
+              ? DayBoundaryCalc.currentLogicalDayLabel(
+                  config.dayStartOffsetHours,
+                  config.dayStartOffsetMinutes,
+                )
+              : DayBoundaryCalc.dayLabelOf(
+                  day,
+                  DayBoundaryCalc.totalMinutesOf(
+                    config.dayStartOffsetHours,
+                    config.dayStartOffsetMinutes,
+                  ),
+                ),
           dayStartOffsetHours: config.dayStartOffsetHours,
           dayStartOffsetMinutes: config.dayStartOffsetMinutes,
         )).map((activity) => activity.burnedKcal).toList().sum;

@@ -96,7 +96,9 @@ class _HighlightButtonState extends State<HighlightButton> {
             icon: const Icon(Icons.navigate_next_outlined),
             label: Text(
               widget.buttonLabel,
-              style: Theme.of(context).textTheme.labelLarge,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: active ? colors.onPrimaryContainer : null,
+              ),
             ),
           ),
         ),

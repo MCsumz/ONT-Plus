@@ -57,6 +57,7 @@ class _FakeKcalGoal extends Fake implements GetKcalGoalUsecase {
     dynamic userEntity,
     double? totalKcalActivitiesParam,
     double? kcalUserAdjustment,
+    DateTime? day,
   }) async => 2000;
 }
 
@@ -72,6 +73,7 @@ class _GatedKcalGoal extends _FakeKcalGoal {
     dynamic userEntity,
     double? totalKcalActivitiesParam,
     double? kcalUserAdjustment,
+    DateTime? day,
   }) async {
     if (!reached.isCompleted) reached.complete();
     await release.future;

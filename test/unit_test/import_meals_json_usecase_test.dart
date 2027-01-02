@@ -72,6 +72,7 @@ class _StubGetKcalGoalUsecase extends GetKcalGoalUsecase {
     userEntity,
     double? totalKcalActivitiesParam,
     double? kcalUserAdjustment,
+    DateTime? day,
   }) async =>
       2000;
 }
