@@ -102,6 +102,7 @@ import 'package:opennutritracker/features/trends/presentation/bloc/trends_bloc.d
 import 'package:opennutritracker/features/add_activity/presentation/bloc/activities_bloc.dart';
 import 'package:opennutritracker/features/add_activity/presentation/bloc/recent_activities_bloc.dart';
 import 'package:opennutritracker/features/add_meal/data/data_sources/off_data_source.dart';
+import 'package:opennutritracker/features/add_meal/data/data_sources/food_book.dart';
 import 'package:opennutritracker/features/add_meal/data/data_sources/sp_food_data_source.dart';
 import 'package:opennutritracker/features/add_meal/data/repository/products_repository.dart';
 import 'package:opennutritracker/features/add_meal/domain/usecase/resolve_parsed_meals_usecase.dart';
@@ -218,16 +219,22 @@ Future<void> initLocator() async {
   );
 
   // Backend
-  await Supabase.initialize(
-    url: Env.supabaseProjectUrl,
-    publishableKey: Env.supabaseProjectAnonKey,
-    // In debug builds supabase_flutter attaches its own printer to the
-    // shared root log stream (hierarchical logging is off), duplicating
-    // every app log line in a second format. LoggerConfig already prints
-    // everything — including supabase records — once.
-    debug: false,
-  );
-  locator.registerLazySingleton<SupabaseClient>(() => Supabase.instance.client);
+  // ONT+ carries its foods with it. Only with the address of an own server in
+  // .env are they asked for there.
+  if (Uri.tryParse(Env.supabaseProjectUrl)?.hasAuthority ?? false) {
+    await Supabase.initialize(
+      url: Env.supabaseProjectUrl,
+      publishableKey: Env.supabaseProjectAnonKey,
+      // In debug builds supabase_flutter attaches its own printer to the
+      // shared root log stream (hierarchical logging is off), duplicating
+      // every app log line in a second format. LoggerConfig already prints
+      // everything — including supabase records — once.
+      debug: false,
+    );
+    locator.registerLazySingleton<SupabaseClient>(() => Supabase.instance.client);
+  } else {
+    locator.registerLazySingleton<FoodBook>(FoodBook.new);
+  }
 
   // Notification service (#312)
   locator.registerLazySingleton<NotificationService>(

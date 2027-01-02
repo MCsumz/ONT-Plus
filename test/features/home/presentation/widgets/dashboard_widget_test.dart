@@ -295,4 +295,23 @@ void main() {
       semanticsHandle.dispose();
     },
   );
+
+  testWidgets('macros are rounded, as in the Diary', (tester) async {
+    await tester.pumpWidget(_wrap(const DashboardWidget(
+      totalKcalSupplied: 2800,
+      totalKcalBurned: 0,
+      totalKcalDaily: 2500,
+      totalKcalLeft: 500,
+      totalCarbsIntake: 404,
+      totalFatsIntake: 88.99,
+      totalProteinsIntake: 99.4,
+      totalCarbsGoal: 496.54,
+      totalFatsGoal: 91.95,
+      totalProteinsGoal: 124.14,
+    )));
+    await tester.pumpAndSettle();
+    for (final grams in ['404/497 g', '89/92 g', '99/124 g']) {
+      expect(find.text(grams), findsOneWidget);
+    }
+  });
 }

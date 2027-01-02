@@ -509,8 +509,8 @@ class _MacroTile extends StatelessWidget {
             value: intake,
             pace: pace,
             builder: (context, shown) => Text(
-              '${shown.toInt()}/${goal.toInt()} g',
-              semanticsLabel: '${intake.toInt()}/${goal.toInt()} g',
+              '${shown.round()}/${goal.round()} g',
+              semanticsLabel: '${intake.round()}/${goal.round()} g',
               style: textTheme.bodySmall?.copyWith(color: palette.textStrong, fontWeight: FontWeight.w700),
             ),
           ),

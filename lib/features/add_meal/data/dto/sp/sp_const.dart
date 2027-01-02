@@ -138,12 +138,13 @@ class SPConst {
   /// CIQUAL, Fineli, the Danish FCDB, Matvaretabellen and Livsmedelsverket,
   /// whose importers
   /// live in the backend repo (OpenNutriTracker-Backend) and whose rows
-  /// reach the hosted database only when the maintainer runs them.
+  /// reach the hosted database only when the maintainer runs them. FDC
+  /// Branded, about two million US products, is not among the foods ONT+
+  /// carries with it (tool/foods/build_foods.py).
   static const settingsSelectableFoodSources = [
     'fdc_foundation',
     'fdc_sr_legacy',
     'fdc_survey',
-    'fdc_branded',
     'bls',
   ];
 

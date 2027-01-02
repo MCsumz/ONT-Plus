@@ -154,6 +154,22 @@ void main() {
       expect(fastingRepo.lastUpdated!.cancelledAt, isNull);
     });
 
+    test('Home tells of a running fast before the warning is accepted here',
+        () async {
+      // It came with a backup from a phone where it was.
+      bloc.add(const FastingStartRequested(960));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      configRepo.acknowledged = false;
+
+      bloc.add(const FastingLoadRequested(onHome: true));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(bloc.state, isA<FastingActive>());
+
+      bloc.add(const FastingLoadRequested());
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(bloc.state, isA<FastingWarningRequired>());
+    });
+
     test(
       'load with un-acknowledged warning emits FastingWarningRequired',
       () async {

@@ -20,13 +20,13 @@ class FastingHomeChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocProvider(
       create: (_) =>
-          locator<FastingBloc>()..add(const FastingLoadRequested()),
+          locator<FastingBloc>()..add(const FastingLoadRequested(onHome: true)),
       // A fast may have come with an import or from another phone.
       child: BlocListener<HomeBloc, HomeState>(
         bloc: locator<HomeBloc>(),
         listenWhen: (_, state) => state is HomeLoadedState,
         listener: (context, _) =>
-            context.read<FastingBloc>().add(const FastingLoadRequested()),
+            context.read<FastingBloc>().add(const FastingLoadRequested(onHome: true)),
         child: const _FastingHomeChipView(),
       ),
     );

@@ -1,5 +1,9 @@
 # Self-hosting the Supabase food database
 
+> **ONT+ does not need this.** Since 2.8.70 it carries the foods of USDA FoodData Central and the BLS
+> with it ([`tool/foods/build_foods.py`](../tool/foods/build_foods.py)). A server is only asked if `.env`
+> holds its address when the app is built.
+
 OpenNutriTracker's backend food search runs against a Supabase project that the maintainer (Simon) manages on Supabase's managed cloud platform on behalf of everyone who runs the published app — it is not self-hosted infrastructure. Since version 2.0 that project is no longer an FDC-only mirror: it is a **multi-source food reference database** built and maintained from its own repository:
 
 **[github.com/simonoppowa/OpenNutriTracker-Backend](https://github.com/simonoppowa/OpenNutriTracker-Backend)**

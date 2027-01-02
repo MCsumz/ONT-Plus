@@ -7,6 +7,7 @@ import 'package:opennutritracker/core/utils/locator.dart';
 import 'package:opennutritracker/core/utils/app_locale.dart';
 import 'package:opennutritracker/core/utils/retry_util.dart';
 import 'package:opennutritracker/core/utils/supported_language.dart';
+import 'package:opennutritracker/features/add_meal/data/data_sources/food_book.dart';
 import 'package:opennutritracker/features/add_meal/data/dto/sp/sp_const.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_portion_entity.dart';
 import 'package:opennutritracker/features/add_meal/data/dto/sp/sp_food_dto.dart';
@@ -19,6 +20,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Searches the Supabase multi-source food backend (`food_summary` view,
 /// see opennutritracker-backend/sql/schema.sql).
+///
+/// ONT+ carries these foods itself and asks its [FoodBook]; a server is only
+/// asked if `.env` names one (docs/supabase-self-hosting.md).
 class SpFoodDataSource {
   final log = Logger('SpFoodDataSource');
 
@@ -106,10 +110,8 @@ class SpFoodDataSource {
     List<String>? enabledSources, {
     required bool forResolution,
   }) async {
-    final supaBaseClient = locator<SupabaseClient>();
     if (locale != null) {
       final localized = await _searchByTranslation(
-        supaBaseClient,
         locale,
         searchString,
         enabledSources,
@@ -125,7 +127,6 @@ class SpFoodDataSource {
     }
 
     final results = await _searchEnglish(
-      supaBaseClient,
       searchString,
       enabledSources,
       forResolution: forResolution,
@@ -158,7 +159,6 @@ class SpFoodDataSource {
 
     try {
       final rows = await _rpcRows(
-        locator<SupabaseClient>(),
         SPConst.portionLabelsByFoodIdsFn,
         {'ids': foodIds, 'loc': locale},
       );
@@ -208,7 +208,6 @@ class SpFoodDataSource {
 
     try {
       final rows = await _rpcRows(
-        locator<SupabaseClient>(),
         SPConst.portionsByFoodIdsFn,
         // English has no translations to look for, and the function treats an
         // unmatched locale as "none verified", so passing 'en' asks the same
@@ -263,11 +262,13 @@ class SpFoodDataSource {
   /// way — but it is typed `dynamic`, where `select()` handed back a typed
   /// list. One cast in one place rather than three.
   Future<List<Map<String, dynamic>>> _rpcRows(
-    SupabaseClient client,
     String fn,
     Map<String, dynamic> params,
   ) async {
-    final response = await client.rpc(fn, params: params);
+    if (locator.isRegistered<FoodBook>()) {
+      return locator<FoodBook>().ask(fn, params);
+    }
+    final response = await locator<SupabaseClient>().rpc(fn, params: params);
     // A set-returning function with no matches answers with an empty array,
     // never null; null would mean the function itself returned NULL, which
     // none of these can.
@@ -275,7 +276,6 @@ class SpFoodDataSource {
   }
 
   Future<List<SpFoodDTO>> _searchEnglish(
-    SupabaseClient client,
     String searchString,
     List<String>? enabledSources, {
     required bool forResolution,
@@ -290,7 +290,7 @@ class SpFoodDataSource {
     // DTO reads as null until then. The source filter and the row cap
     // move into the call because a filter chained onto an RPC would go back
     // into the URL, which is the thing being removed.
-    final response = await _rpcRows(client, SPConst.searchFoodSummaryFn, {
+    final response = await _rpcRows(SPConst.searchFoodSummaryFn, {
       'term': searchString,
       'sources': enabledSources,
       'max_rows': _candidatePoolSize,
@@ -313,14 +313,12 @@ class SpFoodDataSource {
   /// Match the translated descriptions first, then fetch the summary rows
   /// for the matched food ids and carry the translated name over.
   Future<List<SpFoodDTO>> _searchByTranslation(
-    SupabaseClient client,
     String locale,
     String searchString,
     List<String>? enabledSources, {
     required bool forResolution,
   }) async {
     final unrankedRows = await _rpcRows(
-      client,
       SPConst.searchFoodTranslationFn,
       {'term': searchString, 'loc': locale, 'max_rows': _candidatePoolSize},
     );
@@ -337,6 +335,8 @@ class SpFoodDataSource {
       [...unrankedRows],
       searchString,
       forResolution: forResolution,
+      // What the resolver ranks itself is cut in its own order.
+      forDisplay: !forResolution,
     );
 
     final nameByFoodId = {
@@ -365,7 +365,7 @@ class SpFoodDataSource {
     // term*, so an `in.(...)` filter would put a fingerprint of what the
     // user typed straight back into the URL the gateway logs. Removing the
     // term while leaving its shadow behind would not be worth doing.
-    final response = await _rpcRows(client, SPConst.foodSummaryByIdsFn, {
+    final response = await _rpcRows(SPConst.foodSummaryByIdsFn, {
       'ids': nameByFoodId.keys.toList(),
       'sources': enabledSources,
     });
@@ -527,10 +527,15 @@ List<Map<String, dynamic>> rankAndTruncateTranslationRows(
   List<Map<String, dynamic>> rows,
   String searchString, {
   bool forResolution = false,
+  bool forDisplay = false,
 }) => _rankAndTruncate(
   rows,
-  searchString,
-  describe: (row) => row[SPConst.translationDescription] as String?,
+  forDisplay ? plainLetters(searchString) : searchString,
+  beginningFirst: forDisplay,
+  describe: (row) {
+    final name = row[SPConst.translationDescription] as String?;
+    return forDisplay && name != null ? plainLetters(name) : name;
+  },
   hasPortion: forResolution
       ? (row) {
           final flag = row[SPConst.translationHasPortion];
@@ -575,6 +580,7 @@ List<T> _rankAndTruncate<T>(
   String searchString, {
   required String? Function(T item) describe,
   required bool? Function(T item) hasPortion,
+  bool beginningFirst = false,
 }) {
   final queryTokens = tokenize(searchString);
   final decorated = [
@@ -582,6 +588,7 @@ List<T> _rankAndTruncate<T>(
       (
         item: item,
         score: _backendScore(describe(item), queryTokens, hasPortion(item)),
+        begins: beginningFirst && _begins(describe(item), queryTokens) ? 1 : 0,
         length: describe(item)?.length ?? 0,
         portioned: hasPortion(item) == true ? 1 : 0,
       ),
@@ -589,6 +596,9 @@ List<T> _rankAndTruncate<T>(
   mergeSort(decorated, compare: (a, b) {
     final byScore = b.score.compareTo(a.score);
     if (byScore != 0) return byScore;
+    // Milk before a dough made with milk.
+    final byBeginning = b.begins.compareTo(a.begins);
+    if (byBeginning != 0) return byBeginning;
     final byLength = a.length.compareTo(b.length);
     if (byLength != 0) return byLength;
     return b.portioned.compareTo(a.portioned);
@@ -596,6 +606,12 @@ List<T> _rankAndTruncate<T>(
   return [
     for (final entry in decorated.take(SPConst.maxNumberOfItems)) entry.item,
   ];
+}
+
+/// Whether the first word of [description] is one that is searched for.
+bool _begins(String? description, Set<String> queryTokens) {
+  final first = tokenize(description).firstOrNull;
+  return first != null && queryTokens.contains(first);
 }
 
 /// [description] scored as its entity will be: the title, plus whichever

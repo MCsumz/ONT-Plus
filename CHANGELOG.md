@@ -2,6 +2,18 @@
 
 What changed in each version of ONT+, the newest first. The app shows it under Settings > What's new.
 
+## 2.8.70 - 2027-01-02
+
+**Plain foods, in the app itself**
+
+- **Apple, rice, milk, chicken:** about 20,800 plain foods from the American and the German food database are now part of ONT+. Searching them works without internet, and what you search there stays on your phone.
+- **Portions:** many of them start with a usual size, such as a small apple (165 g) or a cup of cooked rice.
+- **In German** they have their German names, and "Äpfel" finds the apple too.
+- **The message** that a food source didn't respond is gone, unless Open Food Facts itself can't be reached.
+- **Settings > Food databases** shows what is included and where it comes from. The American supermarket products are not in it; packaged products come from Open Food Facts as before.
+- **Home** rounds carbs, fat and protein like the Diary does.
+- **A running fast** from a backup shows on Home on a new phone too.
+
 ## 2.8.69 - 2027-01-02
 
 ### Backups, whole or not at all

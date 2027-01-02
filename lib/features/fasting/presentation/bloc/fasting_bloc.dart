@@ -24,7 +24,15 @@ sealed class FastingEvent extends Equatable {
 }
 
 class FastingLoadRequested extends FastingEvent {
-  const FastingLoadRequested();
+  /// Home only tells of a fast that runs, whether or not the warning was
+  /// accepted on this phone: it was where the fast was started, and the
+  /// fasting page still asks first.
+  final bool onHome;
+
+  const FastingLoadRequested({this.onHome = false});
+
+  @override
+  List<Object?> get props => [onHome];
 }
 
 class FastingWarningAcknowledged extends FastingEvent {
@@ -132,10 +140,12 @@ class FastingBloc extends Bloc<FastingEvent, FastingState> {
     FastingLoadRequested event,
     Emitter<FastingState> emit,
   ) async {
-    final config = await _getConfig.getConfig();
-    if (!config.fastingWarningAcknowledged) {
-      emit(const FastingWarningRequired());
-      return;
+    if (!event.onHome) {
+      final config = await _getConfig.getConfig();
+      if (!config.fastingWarningAcknowledged) {
+        emit(const FastingWarningRequired());
+        return;
+      }
     }
     await _emitFromCurrentSession(emit);
   }

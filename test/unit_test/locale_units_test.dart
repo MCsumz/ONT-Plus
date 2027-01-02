@@ -85,11 +85,10 @@ void main() {
   });
 
   group('defaultFoodSourceToggles', () {
-    test('German-speaking locales get the BLS and drop US branded foods', () {
+    test('German-speaking locales get the BLS', () {
       for (final locale in ['de_DE', 'de_AT', 'de_CH']) {
         final toggles = defaultFoodSourceToggles(locale);
         expect(toggles['bls'], isTrue, reason: locale);
-        expect(toggles['fdc_branded'], isFalse, reason: locale);
         // The generic FDC sources stay: food_translation gives them German
         // names, so they read as reference entries rather than noise.
         expect(toggles['fdc_foundation'], isTrue, reason: locale);
@@ -102,7 +101,6 @@ void main() {
       for (final locale in ['en_US', 'en_GB', 'it_IT', 'pl_PL']) {
         final toggles = defaultFoodSourceToggles(locale);
         expect(toggles['bls'], isFalse, reason: locale);
-        expect(toggles['fdc_branded'], isTrue, reason: locale);
         expect(toggles['fdc_foundation'], isTrue, reason: locale);
       }
     });
@@ -110,7 +108,7 @@ void main() {
     test('a locale without a country is treated as non-German', () {
       final toggles = defaultFoodSourceToggles('de');
       expect(toggles['bls'], isFalse);
-      expect(toggles['fdc_branded'], isTrue);
+      expect(toggles['fdc_survey'], isTrue);
     });
 
     test('covers exactly the selectable sources', () {

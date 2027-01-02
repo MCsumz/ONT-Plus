@@ -259,6 +259,7 @@
   "measureUnitTeaspoon": "{count, plural, one{teaspoon} other{teaspoons}}",
   "@measureUnitTeaspoon": {"placeholders": {"count": {"type": "num"}}},
   "settingsFoodSourcesLabel": "Food databases",
+  "foodSourcesInAppText": "ONT+ carries all of these except Open Food Facts with it: you can search them without a connection, and what you search there stays on your phone.\n\nSources: U.S. Department of Agriculture, FoodData Central. Bundeslebensmittelschlüssel 4.0, Max Rubner-Institut, CC BY 4.0, amounts rounded.",
   "settingsFoodSourcesSubtitle": "Choose where food search results come from",
   "onboardingOtherOptionsLabel": "Other options",
   "onboardingOtherOptionsSubtitle": "Personalize the app — you can change everything later in Settings",

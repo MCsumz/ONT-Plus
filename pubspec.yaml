@@ -143,6 +143,8 @@ flutter:
   assets:
     # Shown under Settings > What's new.
     - CHANGELOG.md
+    # The food databases, built by tool/foods/build_foods.py.
+    - assets/foods/foods.bin
     - assets/icon/ont_logo_square.svg
     - assets/icon/ont_splash_rings.svg
     - assets/icon/ont_splash_spoon.svg
