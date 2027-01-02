@@ -6,6 +6,7 @@ import 'package:opennutritracker/features/add_meal/data/data_sources/off_data_so
 import 'package:opennutritracker/features/add_meal/data/data_sources/sp_food_data_source.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_portion_entity.dart';
+import 'package:opennutritracker/features/add_meal/util/portion_unit.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/scanner/data/product_not_found_exception.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -140,6 +141,17 @@ class ProductsRepository {
       for (final meal in products)
         _decorate(meal, labels, portions),
     ];
+  }
+
+  /// [meal] with every size its page offers: its own serving, then the others.
+  /// Null when it has none to choose from.
+  Future<MealEntity?> withAllSizes(MealEntity meal) async {
+    final id = int.tryParse(meal.code ?? '');
+    if (id == null || meal.source != MealSourceEntity.fdc) return null;
+    final found = await _spBackendDataSource.fetchSizes([id]);
+    final sizes = found?[id];
+    if (sizes == null || sizes.isEmpty) return null;
+    return meal.withPortions(ownServingFirst(meal, sizes));
   }
 
   /// Applies whichever of the two lookups had something for this meal.

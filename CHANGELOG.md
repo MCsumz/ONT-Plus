@@ -2,6 +2,16 @@
 
 What changed in each version of ONT+, the newest first. The app shows it under Settings > What's new.
 
+## 2.8.71 - 2027-01-02
+
+**Small, medium or large**
+
+- **All sizes on a food's page:** an apple, for example, can now be small, medium, large or one slice, each with its weight. Before, only the first size was offered. About 8,200 foods have several.
+- **The entry keeps the size:** changing it later, or adding it again from "Recently", starts with the size you chose.
+- **½×, 1× and 2×** now count the size that is chosen, not always the first one.
+- **No more waiting in the search:** plain foods show up at once under All. Packaged products follow below them when Open Food Facts answers, so nothing moves while you read.
+- **Corrected:** some foods, such as cottage cheese, showed one weight for their size and counted another.
+
 ## 2.8.70 - 2027-01-02
 
 **Plain foods, in the app itself**

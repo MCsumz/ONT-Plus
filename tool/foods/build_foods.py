@@ -5,7 +5,10 @@ write (scripts/fdc/fdc_to_ont_csv.py and scripts/bls/bls_to_ont_csv.py):
 
     python3 tool/foods/build_foods.py out/fdc out/bls assets/foods/foods.bin
 
-The rules are those of food_summary and portions_by_food_ids in its sql/schema.sql.
+The rules are those of food_summary and portions_by_food_ids in its sql/schema.sql,
+except that the serving is always the first of the sizes, and that there are more of
+them. Which foods have a portion there is kept apart: the order of a search and the
+meal entry go by it.
 
 Sources: USDA FoodData Central (CC0), Bundeslebensmittelschluessel 4.0, Max
 Rubner-Institut (CC BY 4.0). Names are unchanged; amounts are rounded to four digits.
@@ -59,29 +62,35 @@ def main(*args):
                 portions.get(food["id"], []),
                 key=lambda p: (p["seq_num"] == "", int(p["seq_num"] or 0), int(p["id"])),
             )
+            # A size by name, each once. Not every source describes it in words of
+            # its own: then it is the amount and the unit, "1 cup, sliced".
+            sizes, described = {}, False
+            for p in own:
+                text, weight = p["portion_description"], number(p["gram_weight"])
+                if text:
+                    usable = text != "Quantity not specified" and not UNUSABLE.search(text)
+                else:
+                    unit = units.get(p["measure_unit_id"])
+                    words = [p["modifier"]] if unit == "undetermined" else [unit, p["modifier"]]
+                    text = " ".join(filter(None, [str(number(p["amount"]) or 1), *words]))
+                    usable = any(words) and not UNUSABLE.search(text)
+                if usable and (weight or 0) > 0:
+                    sizes.setdefault(text, weight)
+                    described = described or bool(p["portion_description"])
             serving = None
-            if own:
-                first = own[0]
-                unit = units.get(first["measure_unit_id"])
-                size = first["portion_description"] or (
-                    " ".join(filter(None, [first["amount"], first["modifier"]]))
-                    if first["modifier"]
-                    else None
-                )
+            if sizes:
+                # What is shown first is what is counted: some foods begin with
+                # "Quantity not specified", at another weight than any size.
+                name, weight = next(iter(sizes.items()))
+                serving = [None, "portion", name, weight]
+            elif own:
+                unit = units.get(own[0]["measure_unit_id"])
                 serving = [
-                    number(first["amount"]),
+                    number(own[0]["amount"]),
                     "portion" if unit == "undetermined" else unit,
-                    size,
-                    number(first["gram_weight"]),
+                    None,
+                    number(own[0]["gram_weight"]),
                 ]
-            usable = [
-                [p["portion_description"], number(p["gram_weight"])]
-                for p in own
-                if p["portion_description"]
-                and p["portion_description"] != "Quantity not specified"
-                and (number(p["gram_weight"]) or 0) > 0
-                and not UNUSABLE.search(p["portion_description"])
-            ]
             group = groups.get(food["food_category_id"])
             for names, name in ((sources, food["source"]), (categories, group)):
                 if name is not None and name not in names:
@@ -96,8 +105,9 @@ def main(*args):
                     None if group is None else categories.index(group),
                     german.get(food["id"]),
                     serving,
-                    usable,
+                    [[name, weight] for name, weight in sizes.items()],
                     amounts.get(food["id"], [None] * NUTRIENTS),
+                    int(described),
                 ]
             )
     foods.sort()

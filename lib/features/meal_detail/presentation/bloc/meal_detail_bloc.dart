@@ -134,6 +134,15 @@ class MealDetailBloc extends Bloc<MealDetailEvent, MealDetailState> {
     on<HydrateMealEvent>((event, emit) async {
       final meal = event.meal;
       final code = meal.code;
+      if (meal.source == MealSourceEntity.fdc) {
+        try {
+          final full = await _productsRepository.withAllSizes(meal);
+          if (full != null) emit(state.copyWith(hydratedMeal: full));
+        } catch (e, st) {
+          log.warning('No sizes for $code', e, st);
+        }
+        return;
+      }
       if (meal.source != MealSourceEntity.off ||
           meal.detailed ||
           code == null ||

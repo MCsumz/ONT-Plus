@@ -272,6 +272,31 @@ class MealEntity extends Equatable {
     detailed: detailed,
   );
 
+  /// The same meal with [portion] as its serving, text and weight together: how
+  /// an entry logged in that size is kept, so that the Diary counts it in it.
+  MealEntity withServing(MealPortionEntity portion) => MealEntity(
+    code: code,
+    name: name,
+    brands: brands,
+    thumbnailImageUrl: thumbnailImageUrl,
+    mainImageUrl: mainImageUrl,
+    url: url,
+    mealQuantity: mealQuantity,
+    mealUnit: mealUnit,
+    servingQuantity: portion.gramWeight,
+    servingUnit: servingUnit,
+    servingSize: portionText(portion),
+    nutriments: nutriments,
+    source: source,
+    backendSource: backendSource,
+    machineTranslatedName: machineTranslatedName,
+    servingSizeIsLocalized: portion.localized,
+    portions: [portion, ...portions.where((other) => other != portion)],
+    portionsUnavailable: portionsUnavailable,
+    localImagePath: localImagePath,
+    detailed: detailed,
+  );
+
   /// The same meal knowing every portion it can be counted in.
   ///
   /// Separate from [withServingLabel] because the two arrive from different
@@ -516,6 +541,15 @@ class MealEntity extends Equatable {
     caseSensitive: false,
   );
 
+  static String _withWeight(String text, double grams) =>
+      _containsWeightFigure.hasMatch(text)
+      ? text
+      : '$text (${_formatAmount(grams)} g)';
+
+  /// "1 medium (200 g)", as [servingSize] has it.
+  static String portionText(MealPortionEntity portion) =>
+      _withWeight(portion.label, portion.gramWeight);
+
   /// Human-readable default-serving label in the style of the FDC website
   /// ("1 slice (38 g)", "1 cup, sliced (240 g)"), falling back to the
   /// serving weight in grams when the portion has no description at all.
@@ -526,10 +560,9 @@ class MealEntity extends Equatable {
     if (description != null) {
       // Backend-provided household measure ("1 slice", "1 cup, sliced").
       // Append the portion's weight unless the text already states one.
-      if (gramWeight != null && !_containsWeightFigure.hasMatch(description)) {
-        return '$description (${_formatAmount(gramWeight)} g)';
-      }
-      return description;
+      return gramWeight == null
+          ? description
+          : _withWeight(description, gramWeight);
     }
 
     final quantity = foodItem.servingQuantity;

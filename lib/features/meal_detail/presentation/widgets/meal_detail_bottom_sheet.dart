@@ -145,7 +145,13 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
     widget.quantityTextController.removeListener(_onQuantityChanged);
     widget.quantityTextController.text = quantityText;
     widget.quantityTextController.addListener(_onQuantityChanged);
-    widget.onQuantityOrUnitChanged(quantityText, option.unit);
+    // "2×" of the size that is chosen, not of the first one.
+    final ofChosenSize =
+        isPortionUnit(option.unit) && isPortionUnit(widget.selectedUnit);
+    widget.onQuantityOrUnitChanged(
+      quantityText,
+      ofChosenSize ? widget.selectedUnit : option.unit,
+    );
   }
 
   String _formatQuantity(double value) {
@@ -252,6 +258,16 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
                                 if (widget.product.scalableServingQuantity !=
                                     null)
                                   _getServingDropdownItem(context),
+                                for (final (i, size)
+                                    in widget.product.portions.indexed)
+                                  if (i > 0 ||
+                                      widget.product.scalableServingQuantity ==
+                                          null)
+                                    _servingItem(
+                                      context,
+                                      portionUnit(i),
+                                      MealEntity.portionText(size),
+                                    ),
                                 if (widget.product.isSolid ||
                                     !widget.product.isLiquid &&
                                         !widget.product.isSolid)
@@ -439,6 +455,15 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
     ];
   }
 
+  /// The food with the size it is logged in as its serving.
+  MealEntity get _foodAsChosen {
+    final index = portionIndexOf(widget.mealDetailBloc.state.selectedUnit);
+    final sizes = widget.product.portions;
+    return index == null || index >= sizes.length
+        ? widget.product
+        : widget.product.withServing(sizes[index]);
+  }
+
   /// Logs the food, or with [toList] puts it on the add-food screen's list.
   Future<void> onAddButtonPressed(
     BuildContext context, {
@@ -514,7 +539,7 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
       final state = widget.mealDetailBloc.state;
       logTray.add(
         LogTrayItem(
-          meal: widget.product,
+          meal: _foodAsChosen,
           unit: storedUnit(state.selectedUnit),
           amount: double.parse(
             state.totalQuantityConverted.replaceAll(',', '.'),
@@ -542,10 +567,10 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
     // can wait for the tracked-day lock (#1317).
     await widget.mealDetailBloc.addIntake(
       context,
-      widget.mealDetailBloc.state.selectedUnit,
+      storedUnit(widget.mealDetailBloc.state.selectedUnit),
       widget.mealDetailBloc.state.totalQuantityConverted,
       widget.intakeTypeEntity,
-      widget.product,
+      _foodAsChosen,
       widget.day,
     );
 
@@ -630,15 +655,24 @@ class _MealDetailBottomSheetState extends State<MealDetailBottomSheet> {
     final servingSize = widget.product.servingSize;
     // Serving labels are stored in English (see MealEntity._spServingLabel);
     // translate the common household units at display time.
-    final servingLabel = (servingSize != null && servingSize.trim().isNotEmpty)
-        ? localizeServingLabel(S.of(context), servingSize)
+    final text = (servingSize != null && servingSize.trim().isNotEmpty)
+        ? servingSize
         : '${S.of(context).servingLabel} (${widget.product.servingQuantity} ${widget.product.servingUnit})';
+    return _servingItem(context, UnitDropdownItem.serving.toString(), text);
+  }
+
+  DropdownMenuItem<String> _servingItem(
+    BuildContext context,
+    String value,
+    String text,
+  ) {
+    final servingLabel = localizeServingLabel(S.of(context), text);
     // The label is the food's own text, in grams or millilitres (#1368).
     final servingText = widget.usesImperialUnits
         ? imperialServingLabel(S.of(context), servingLabel)
         : servingLabel;
     return DropdownMenuItem(
-      value: UnitDropdownItem.serving.toString(),
+      value: value,
       // The serving's weight ends the text; at a large font it wraps
       // rather than being cut off.
       child: Text(servingText, overflow: TextOverflow.ellipsis, maxLines: 3),

@@ -14,6 +14,8 @@
 /// an old row and a new one are the same row.
 library;
 
+import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/features/add_meal/domain/entity/meal_portion_entity.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
 
 const _portionSeparator = '#';
@@ -59,4 +61,26 @@ bool isPortionUnit(String unit) =>
 String storedUnit(String unit) {
   final at = unit.indexOf(_portionSeparator);
   return at < 0 ? unit : unit.substring(0, at);
+}
+
+/// [sizes] with the serving [meal] already has in front, so that the first is
+/// always the one it is shown and counted with: a food from "Recently" keeps
+/// the size it was last logged in.
+List<MealPortionEntity> ownServingFirst(
+  MealEntity meal,
+  List<MealPortionEntity> sizes,
+) {
+  final weight = meal.servingQuantity;
+  if (weight == null || weight <= 0) return sizes;
+  final text = meal.servingSize ?? '';
+  final own = sizes.firstWhere(
+    (size) =>
+        size.gramWeight == weight && MealEntity.portionText(size) == text,
+    orElse: () => MealPortionEntity(
+      label: text,
+      gramWeight: weight,
+      localized: meal.servingSizeIsLocalized,
+    ),
+  );
+  return [own, ...sizes.where((size) => size != own)];
 }

@@ -28,6 +28,7 @@ import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/domain/usecase/get_intake_usecase.dart';
 import 'package:opennutritracker/features/add_meal/data/repository/products_repository.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/features/add_meal/domain/entity/meal_nutriments_entity.dart';
 import 'package:opennutritracker/features/add_meal/domain/usecase/search_products_usecase.dart';
 import 'package:opennutritracker/features/add_meal/presentation/add_meal_screen.dart';
 import 'package:opennutritracker/features/add_meal/presentation/add_meal_type.dart';
@@ -217,6 +218,73 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(NoResultsWidget), findsWidgets);
+    });
+
+    MealEntity meal(String name, MealSourceEntity source) => MealEntity(
+      code: '$source $name',
+      name: name,
+      url: null,
+      mealQuantity: null,
+      mealUnit: 'g',
+      servingQuantity: null,
+      servingUnit: 'g',
+      servingSize: null,
+      nutriments: MealNutrimentsEntity.empty(),
+      source: source,
+    );
+
+    Future<void> searchMilk(WidgetTester tester) async {
+      await tester.pumpWidget(_app());
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'milk');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+    }
+
+    testWidgets('foods are there at once, and stay put when products come', (
+      tester,
+    ) async {
+      await _register();
+      final gate = _repository.offGate = Completer<void>();
+      _repository.fdcResults = [meal('Milk, whole', MealSourceEntity.fdc)];
+      // A better match than the food, and still below it.
+      _repository.offResults = [meal('Milk', MealSourceEntity.off)];
+      await searchMilk(tester);
+
+      final food = find.textContaining('Milk, whole');
+      expect(food, findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      final before = tester.getTopLeft(food);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(food), before);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      final product = find.descendant(
+        of: find.byType(ListView),
+        matching: find.textContaining(RegExp(r'^Milk\s*$')),
+      );
+      expect(product, findsOneWidget);
+      expect(tester.getTopLeft(product).dy, greaterThan(before.dy));
+    });
+
+    testWidgets('that the products did not answer moves nothing either', (
+      tester,
+    ) async {
+      await _register();
+      final gate = _repository.offGate = Completer<void>();
+      _repository.offThrows = true;
+      _repository.fdcResults = [meal('Milk, whole', MealSourceEntity.fdc)];
+      await searchMilk(tester);
+      final food = find.textContaining('Milk, whole');
+      final before = tester.getTopLeft(food);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(food), before);
+      final notice = find.text(l10nEn.partialResultsNotice);
+      expect(tester.getTopLeft(notice).dy, greaterThan(before.dy));
     });
 
     testWidgets('an untouched search field shows no zero-result state', (

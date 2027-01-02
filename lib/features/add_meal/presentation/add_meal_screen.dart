@@ -540,15 +540,17 @@ class _AddMealScreenState extends State<AddMealScreen> {
                   return BlocBuilder<FoodBloc, FoodState>(
                     bloc: _foodBloc,
                     builder: (context, fs) {
-                      // Wait for BOTH sources (OFF and the Supabase backend)
-                      // before rendering the merged list — showing whichever
-                      // lands first would make results pop in and shift when
-                      // the second source arrives. A failed source counts as
+                      // The plain foods are in the app and shown at once;
+                      // the products come below them, so that nothing moves
+                      // under the finger when they arrive. Without any food
+                      // to show it waits. A failed source counts as
                       // answered so one outage doesn't block the other's
                       // results, but it is tracked separately from a genuine
                       // zero-result answer so the two never look the same.
-                      if (_productsPending(ps, query) ||
-                          _foodPending(fs, query)) {
+                      final productsPending = _productsPending(ps, query);
+                      if (_foodPending(fs, query) ||
+                          productsPending &&
+                              (fs is! FoodLoadedState || fs.food.isEmpty)) {
                         return _pendingSpinner;
                       }
                       // A provider timeout or rate limit doesn't fail the
@@ -564,13 +566,23 @@ class _AddMealScreenState extends State<AddMealScreen> {
                           : (productsFailed
                                 ? _onProductsRefreshButtonPressed
                                 : _onFoodRefreshButtonPressed);
-                      final products = ps is ProductsLoadedState
+                      final products =
+                          ps is ProductsLoadedState && !productsPending
                           ? ps.products
                           : const <MealEntity>[];
                       final foods = fs is FoodLoadedState
                           ? fs.food
                           : const <MealEntity>[];
-                      final merged = mergeAndRankMeals(products, foods, query);
+                      final first = mergeAndRankMeals(const [], foods, query);
+                      final shown = first.toSet();
+                      final merged = [
+                        ...first,
+                        ...mergeAndRankMeals(
+                          products,
+                          foods,
+                          query,
+                        ).where((meal) => !shown.contains(meal)),
+                      ];
                       final imperial = ps is ProductsLoadedState
                           ? ps.usesImperialUnits
                           : (fs is FoodLoadedState
@@ -629,27 +641,34 @@ class _AddMealScreenState extends State<AddMealScreen> {
                               _onCustomAddButtonPressed(imperial),
                         );
                       }
-                      return Column(
-                        children: [
-                          // Both down with local matches left: say nothing
-                          // online answered, not that one source is missing.
-                          if (productsFailed || foodFailed)
-                            PartialResultsNotice(
+                      // Where the products belong: that they are on their
+                      // way, or that a source did not answer. Both down with
+                      // local matches left: say nothing online answered, not
+                      // that one source is missing.
+                      final between = productsPending
+                          ? _pendingSpinner
+                          : productsFailed || foodFailed
+                          ? PartialResultsNotice(
                               onRetry: retryFailed,
                               allSourcesDown: productsFailed && foodFailed,
-                            ),
-                          Expanded(
-                            child: Semantics(
-                              identifier: 'add-meal-all-list',
-                              container: true,
-                              child: ListView.builder(
-                                itemCount: merged.length,
-                                itemBuilder: (context, index) =>
-                                    _mealCard(merged[index], imperial),
-                              ),
-                            ),
-                          ),
-                        ],
+                            )
+                          : null;
+                      return Semantics(
+                        identifier: 'add-meal-all-list',
+                        container: true,
+                        child: ListView.builder(
+                          itemCount: merged.length + (between == null ? 0 : 1),
+                          itemBuilder: (context, index) {
+                            if (between != null && index == first.length) {
+                              return between;
+                            }
+                            final after = between != null && index > first.length;
+                            return _mealCard(
+                              merged[after ? index - 1 : index],
+                              imperial,
+                            );
+                          },
+                        ),
                       );
                     },
                   );

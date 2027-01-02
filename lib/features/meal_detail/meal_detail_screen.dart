@@ -26,6 +26,7 @@ import 'package:opennutritracker/core/utils/demo/unsplash_attribution.dart';
 import 'package:opennutritracker/core/utils/navigation_options.dart';
 import 'package:opennutritracker/features/add_meal/presentation/log_tray.dart';
 import 'package:opennutritracker/features/add_meal/domain/entity/meal_entity.dart';
+import 'package:opennutritracker/features/add_meal/util/portion_unit.dart';
 import 'package:opennutritracker/features/add_meal/presentation/widgets/favourite_toggle_button.dart';
 import 'package:opennutritracker/features/edit_meal/presentation/edit_meal_screen.dart';
 import 'package:opennutritracker/features/meal_detail/presentation/bloc/meal_detail_bloc.dart';
@@ -173,7 +174,8 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
       // listener in build() swaps the displayed meal in when it arrives.
       // Not for a logged entry: its totals come from the food as it was
       // logged, so the screen has to show those same values.
-      if (_editingIntake == null) {
+      // The sizes of a plain food change nothing about that.
+      if (_editingIntake == null || meal.source == MealSourceEntity.fdc) {
         _mealDetailBloc.add(HydrateMealEvent(meal));
       }
     }
@@ -293,6 +295,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
     return {
       if (meal.scalableServingQuantity != null)
         UnitDropdownItem.serving.toString(),
+      for (var i = 0; i < meal.portions.length; i++) portionUnit(i),
       if (meal.isSolid || neither) ...[
         UnitDropdownItem.g.toString(),
         UnitDropdownItem.oz.toString(),
@@ -345,7 +348,13 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
         amount: unchanged
             ? editing.amount
             : double.parse(state.totalQuantityConverted.replaceAll(',', '.')),
-        unit: unchanged ? editing.unit : state.selectedUnit,
+        unit: unchanged
+            ? editing.unit
+            // The entry keeps its food as it was logged, and with it only one
+            // size: in any other it is an amount.
+            : portionIndexOf(state.selectedUnit) != null
+            ? _baseUnitForMeal()
+            : state.selectedUnit,
         type: type,
       ),
     );
@@ -557,7 +566,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
                         value: double.parse(totalQuantity),
                         meal: meal,
                         displayUnit:
-                            selectedUnit == UnitDropdownItem.serving.toString()
+                            isPortionUnit(selectedUnit)
                             ? meal.servingUnit
                             : selectedUnit,
                         usesImperialUnits: _usesImperialUnits,

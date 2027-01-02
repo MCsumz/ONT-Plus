@@ -42,8 +42,8 @@ class LoadDailyTotalsEvent extends MealDetailEvent {
 }
 
 /// Fetch the full product record for a thin Open Food Facts search result so
-/// the detail view can show serving options and micronutrients. A no-op for
-/// non-OFF meals, already-detailed meals, or meals without a code.
+/// the detail view can show serving options and micronutrients, or the sizes of
+/// a food ONT+ carries with it. A no-op for other meals, already-detailed meals, or meals without a code.
 class HydrateMealEvent extends MealDetailEvent {
   final MealEntity meal;
 

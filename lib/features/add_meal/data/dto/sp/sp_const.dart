@@ -85,6 +85,10 @@ class SPConst {
   /// choice rather than the one `food_summary` picked. #864.
   static const portionsByFoodIdsFn = 'portions_by_food_ids';
 
+  /// Every size of a food, also those its source only names by a unit. Only
+  /// ONT+'s own FoodBook knows this one.
+  static const sizesByFoodIdsFn = 'sizes_by_food_ids';
+
   /// food_source.code prefix shared by the USDA FDC sources
   /// (fdc_foundation, fdc_sr_legacy, fdc_survey). Only these foods have a
   /// public detail page to link to.

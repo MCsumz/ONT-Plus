@@ -198,6 +198,20 @@ class SpFoodDataSource {
   /// needed translating.
   Future<Map<int, List<MealPortionEntity>>?> fetchPortions(
     List<int> foodIds,
+  ) => _fetchPortions(SPConst.portionsByFoodIdsFn, foodIds);
+
+  /// Every size the food page offers. A server only knows the portions.
+  Future<Map<int, List<MealPortionEntity>>?> fetchSizes(List<int> foodIds) =>
+      _fetchPortions(
+        locator.isRegistered<FoodBook>()
+            ? SPConst.sizesByFoodIdsFn
+            : SPConst.portionsByFoodIdsFn,
+        foodIds,
+      );
+
+  Future<Map<int, List<MealPortionEntity>>?> _fetchPortions(
+    String question,
+    List<int> foodIds,
   ) async {
     // Nothing to ask about is not a failure: an empty page has no record to
     // penalise or to spare.
@@ -208,7 +222,7 @@ class SpFoodDataSource {
 
     try {
       final rows = await _rpcRows(
-        SPConst.portionsByFoodIdsFn,
+        question,
         // English has no translations to look for, and the function treats an
         // unmatched locale as "none verified", so passing 'en' asks the same
         // question without a special case here.

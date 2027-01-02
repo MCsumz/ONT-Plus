@@ -11,7 +11,7 @@ import 'package:opennutritracker/features/add_meal/data/dto/sp/sp_const.dart';
 /// that is searched for leaves the phone, and it works without a connection.
 ///
 /// It answers the five questions the original app asks a server, by the same
-/// rules and in the same form.
+/// rules and in the same form, and one more: all sizes of a food.
 class FoodBook {
   FoodBook({Future<ByteData> Function()? load})
     : _load = load ?? (() => rootBundle.load(asset));
@@ -59,6 +59,7 @@ class FoodBook {
             : const [],
       SPConst.foodSummaryByIdsFn => pages.byIds(ids(), sources: sources),
       SPConst.portionsByFoodIdsFn => pages.portions(ids()),
+      SPConst.sizesByFoodIdsFn => pages.portions(ids(), all: true),
       // None that a person has looked at, so far.
       SPConst.portionLabelsByFoodIdsFn => const [],
       _ => throw ArgumentError.value(question, 'question'),
@@ -101,7 +102,7 @@ class FoodPages {
 
   static const _id = 0, _source = 1, _code = 2, _name = 3, _title = 4;
   static const _category = 5, _german = 6, _serving = 7, _portions = 8;
-  static const _amounts = 9;
+  static const _amounts = 9, _described = 10;
 
   /// In the order of the file.
   static const _nutrients = [
@@ -139,7 +140,9 @@ class FoodPages {
   final _inGerman = _Words();
 
   String _sourceOf(int at) => _sources[_foods[at][_source] as int];
-  bool _hasPortion(int at) => (_foods[at][_portions] as List).isNotEmpty;
+  /// Whether the source describes its portions in words of their own. The
+  /// order of a search and the meal entry go by that.
+  bool _hasPortion(int at) => _foods[at][_described] == 1;
 
   List<Map<String, dynamic>> search(
     String term, {
@@ -172,9 +175,10 @@ class FoodPages {
         if (sources == null || sources.contains(_sourceOf(at))) _row(at),
   ];
 
-  List<Map<String, dynamic>> portions(List<int> ids) => [
+  /// The portions the meal entry counts in, or with [all] every size there is.
+  List<Map<String, dynamic>> portions(List<int> ids, {bool all = false}) => [
     for (final id in ids)
-      if (_at[id] case final at?)
+      if (_at[id] case final at? when all || _hasPortion(at))
         for (final (i, portion) in (_foods[at][_portions] as List).indexed)
           {
             'food_id': id,
