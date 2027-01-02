@@ -2,6 +2,17 @@
 
 What changed in each version of ONT+, the newest first. The app shows it under Settings > What's new.
 
+## 2.8.69 - 2027-01-02
+
+### Backups, whole or not at all
+
+- **Importing a backup is all or nothing:** if a file in the backup is damaged, ONT+ now notices before it writes anything, and says that nothing was changed. Before, part of the backup could be imported already.
+- **After the demo,** resetting the profile also takes away the demo's name and picture.
+- **Trends** shows the same daily average in both places.
+- **After an import** a running fast is on Home right away.
+- **A new day** comes up on Home even if the phone's clock or time zone is changed while ONT+ is open.
+- **With large text** the grams in the Diary are no longer cut off, and the numbers on top of Trends keep apart.
+
 ## 2.8.68 - 2027-01-02
 
 ### Each day its own goal

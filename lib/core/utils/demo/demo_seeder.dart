@@ -328,10 +328,14 @@ Future<void> _wipeActiveProfileAndDemoContent() async {
 /// `bootstrapActiveProfile` creates on first run, so a subsequent real
 /// onboarding starts from nothing.
 Future<void> exitDemoMode() async {
-  final active = locator<GetProfilesUsecase>().getActiveProfile();
-
   await _wipeActiveProfileAndDemoContent();
+  await clearDemoIdentity();
+}
 
+/// Takes the demo's name and picture off the active profile, which is the
+/// user's own from then on.
+Future<void> clearDemoIdentity() async {
+  final active = locator<GetProfilesUsecase>().getActiveProfile();
   if (active == null) return;
   if (active.imagePath != null) {
     await UserImageStorage.delete(active.imagePath!);

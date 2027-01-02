@@ -209,6 +209,19 @@ class ImportDataUsecase {
       TrackedDayBoundaryRecord.fromJson,
     );
 
+    // The extras and the photos as well. They are written last, and a damaged
+    // one found only then would leave half of the backup behind.
+    ExportImportFailure.guardSync(
+      ExportImportFailureReason.unreadableOrWrongFormat,
+      'Could not read the extras or photos of the backup',
+      () {
+        _extras?.check(archive);
+        for (final entry in archive.files) {
+          if (entry.isFile) entry.content;
+        }
+      },
+    );
+
     final imported = await withTrackedDayLockOnProfile(() async {
       await _writeEntriesAndRows(
         userActivityDBOs,

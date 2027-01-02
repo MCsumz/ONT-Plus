@@ -370,7 +370,9 @@ class TrendsHeroCard extends StatelessWidget {
                   ('$onTrack', s.trendsOnTrackDaysLabel),
                 ]) ...[
                   Expanded(
-                    child: Column(
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: Dimens.spacing8),
+                      child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         AutoSizeText(
@@ -389,6 +391,7 @@ class TrendsHeroCard extends StatelessWidget {
                           style: text.labelSmall?.copyWith(color: soft),
                         ),
                       ],
+                    ),
                     ),
                   ),
                 ],
@@ -1067,11 +1070,16 @@ String _capitalized(String word) =>
 /// macro against its goal.
 class TrendsMacrosCard extends StatelessWidget {
   final MacroAverages macros;
+
+  /// The same average as on top of the page. Worked out from the macros it
+  /// would be a little different, as foods round theirs.
+  final double averageKcal;
   final double? bodyWeightKg;
 
   const TrendsMacrosCard({
     super.key,
     required this.macros,
+    required this.averageKcal,
     required this.bodyWeightKg,
   });
 
@@ -1094,7 +1102,6 @@ class TrendsMacrosCard extends StatelessWidget {
         goal.protein,
       ),
     ];
-    final energy = macros.carbs * 4 + macros.fat * 9 + macros.protein * 4;
     return AppCard(
       padding: const EdgeInsets.all(Dimens.spacing20),
       child: Column(
@@ -1109,7 +1116,7 @@ class TrendsMacrosCard extends StatelessWidget {
           if (!macros.isEmpty) ...[
             const SizedBox(height: Dimens.spacing16),
             _Donut(
-              centre: EnergyDisplay.formatValue(context, energy),
+              centre: EnergyDisplay.formatValue(context, averageKcal),
               centreLabel: s.trendsPerDayLabel,
               parts: [
                 (
@@ -1147,7 +1154,7 @@ class TrendsMacrosCard extends StatelessWidget {
                 ),
                 const SizedBox(width: Dimens.spacing8),
                 Text(
-                  '${intake.toInt()} / ${target.toInt()} g',
+                  '${intake.round()} / ${target.round()} g',
                   style: text.bodySmall?.copyWith(
                     color: colors.palette.textStrong,
                     fontWeight: FontWeight.w700,

@@ -79,16 +79,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       0,
       state.dayStartMinutes,
     );
-    _newDay = Timer(
-      // A little after it, so that a clock read then is on the new day.
-      next.difference(DayBoundaryCalc.now) + const Duration(seconds: 1),
-      () {
-        _homeBloc.add(const LoadItemsEvent());
-        locator<DiaryBloc>().add(const LoadDiaryYearEvent());
-        locator<CalendarDayBloc>().add(RefreshCalendarDayEvent());
-        locator<TrendsBloc>().add(const RefreshTrendsEvent(quiet: true));
-      },
-    );
+    _watchFor(next);
+  }
+
+  /// Looks at the clock every minute, and not only once at the end: it may be
+  /// set to another time or zone meanwhile, which a timer does not notice.
+  void _watchFor(DateTime next) {
+    const most = Duration(minutes: 1);
+    // A little after it, so that a clock read then is on the new day.
+    final left =
+        next.difference(DayBoundaryCalc.now) + const Duration(seconds: 1);
+    _newDay = Timer(left < most ? left : most, () {
+      if (DayBoundaryCalc.now.isBefore(next)) return _watchFor(next);
+      _homeBloc.add(const LoadItemsEvent());
+      locator<DiaryBloc>().add(const LoadDiaryYearEvent());
+      locator<CalendarDayBloc>().add(RefreshCalendarDayEvent());
+      locator<TrendsBloc>().add(const RefreshTrendsEvent(quiet: true));
+    });
   }
 
   @override

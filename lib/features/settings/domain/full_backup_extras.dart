@@ -66,6 +66,16 @@ class FullBackupExtras {
     ]);
   }
 
+  /// Reads every extra in [archive] as [restoreFrom] does, without writing
+  /// anything. Throws if one of them is damaged.
+  void check(Archive archive) {
+    _list(archive, waterFileName, WaterIntakeDBO.fromJson);
+    _list(archive, fastingFileName, FastingSessionDBO.fromJson);
+    _list(archive, customMealsFileName, MealDBO.fromJson);
+    _profile(archive);
+    _preferences(archive);
+  }
+
   /// Merges the extras in [archive] into this phone: entries are added or
   /// replaced by id, nothing is removed. A backup's profile and preferences
   /// replace this phone's, except that the weight follows the newest
@@ -97,15 +107,20 @@ class FullBackupExtras {
   /// The body profile and its units; the weight follows the newest
   /// weigh-in on file. Returns whether the archive held a profile.
   Future<bool> restoreProfile(Archive archive) async {
-    final profileFile = archive.findFile(profileFileName);
-    if (profileFile == null) return false;
-    await applyProfile(
-      SyncProfile.fromJson(
-        jsonDecode(utf8.decode(profileFile.content as List<int>))
-            as Map<String, dynamic>,
-      ),
-    );
+    final profile = _profile(archive);
+    if (profile == null) return false;
+    await applyProfile(profile);
     return true;
+  }
+
+  static SyncProfile? _profile(Archive archive) {
+    final file = archive.findFile(profileFileName);
+    return file == null
+        ? null
+        : SyncProfile.fromJson(
+            jsonDecode(utf8.decode(file.content as List<int>))
+                as Map<String, dynamic>,
+          );
   }
 
   /// Makes [profile] this phone's, as [restoreProfile] does.
@@ -129,11 +144,15 @@ class FullBackupExtras {
 
   /// Theme, units, food databases, display toggles and the day boundary.
   Future<void> restorePreferences(Archive archive) async {
+    final preferences = _preferences(archive);
+    if (preferences != null) await applyPreferences(preferences);
+  }
+
+  static AppPreferencesBackup? _preferences(Archive archive) {
     final file = archive.findFile(preferencesFileName);
-    if (file == null) return;
+    if (file == null) return null;
     final json = jsonDecode(utf8.decode(file.content as List<int>));
-    if (json is! Map<String, dynamic>) return;
-    await applyPreferences(AppPreferencesBackup(json));
+    return json is Map<String, dynamic> ? AppPreferencesBackup(json) : null;
   }
 
   /// Applies [preferences], as [restorePreferences] does.

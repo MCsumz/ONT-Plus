@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:opennutritracker/core/utils/demo/demo_seeder.dart';
+import 'package:opennutritracker/core/domain/usecase/get_config_usecase.dart';
 import 'package:opennutritracker/core/presentation/widgets/fold_group.dart';
 import 'package:opennutritracker/core/presentation/widgets/liquid_glass.dart';
 import 'package:opennutritracker/core/utils/phone_setting.dart';
@@ -1341,7 +1343,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
     if (confirmed != true) return;
+    final wasDemo =
+        (await locator<GetConfigUsecase>().getConfig()).isDemoData;
     await locator<DeleteAllUserDataUsecase>().deleteAll();
+    if (wasDemo) await clearDemoIdentity();
     if (!mounted) return;
     navigator.pushNamedAndRemoveUntil(
       NavigationOptions.onboardingRoute,

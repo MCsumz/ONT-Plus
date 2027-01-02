@@ -154,7 +154,11 @@ class _TrendsView extends StatelessWidget {
               TrendsWeekdayCard(averages: weekdays),
               gap,
             ],
-            TrendsMacrosCard(macros: macros, bodyWeightKg: state.bodyWeightKg),
+            TrendsMacrosCard(
+              macros: macros,
+              averageKcal: calories.averageKcal,
+              bodyWeightKg: state.bodyWeightKg,
+            ),
             gap,
             if (meals.values.any((kcal) => kcal > 0)) ...[
               TrendsMealsCard(totals: meals, window: eatingWindow),
