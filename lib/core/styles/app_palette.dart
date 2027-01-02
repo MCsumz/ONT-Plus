@@ -62,7 +62,7 @@ class AppPalette {
           : color;
 
   /// The ring once the day is over its goal. The scheme's error colour is made
-  /// for text: on dark it is a pale salmon, and paler still with the glow.
+  /// for text: on dark it is brighter, and would be paler with the glow.
   Color get ringOver => brightness == Brightness.light
       ? const Color(0xFFB8362C)
       : const Color(0xFFCB3F35);
@@ -140,11 +140,16 @@ class AppPalette {
     return white >= _contrastRatio(black, background) ? Colors.white : black;
   }
 
-  /// The accent for a button on the bar a message shows on, which is dark on
-  /// a light page and light on a dark one: as light or dark as it takes to be
-  /// read there, in its own hue.
+  /// The bar a message shows on: dark on a light page, and on a dark one a
+  /// little lighter than the cards, not white.
+  Color get messageBar => brightness == Brightness.light
+      ? textStrong
+      : const Color(0xFF3A3733);
+
+  /// The accent for a button on [messageBar]: as light or dark as it takes to
+  /// be read there, in its own hue.
   Color get _accentOnMessage {
-    final bar = textStrong;
+    final bar = messageBar;
     final lighter = bar.computeLuminance() < 0.5;
     final hsl = HSLColor.fromColor(accent);
     var lightness = hsl.lightness;
@@ -177,8 +182,13 @@ class AppPalette {
         onTertiary: onAccent,
         tertiaryContainer: surfaceMuted,
         onTertiaryContainer: textStrong,
-        error: brightness == Brightness.light ? const Color(0xFFC4453A) : const Color(0xFFFFB4AB),
-        onError: brightness == Brightness.light ? Colors.white : const Color(0xFF690005),
+        // Material's own red is a pale pink in the dark.
+        error: brightness == Brightness.light ? const Color(0xFFC4453A) : const Color(0xFFFF5449),
+        onError: brightness == Brightness.light ? Colors.white : Colors.black,
+        errorContainer: brightness == Brightness.light ? const Color(0xFFC4453A) : ringOver,
+        onErrorContainer: Colors.white,
+        inverseSurface: messageBar,
+        onInverseSurface: brightness == Brightness.light ? surface : textStrong,
         surface: surface,
         onSurface: textStrong,
         surfaceContainerLowest: canvas,

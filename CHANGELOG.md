@@ -2,6 +2,15 @@
 
 What changed in each version of ONT+, the newest first. The app shows it under Settings > What's new.
 
+## 2.8.66 - 2027-01-02
+
+### Stronger colours in the dark
+
+- **Strong red in the dark:** errors, warnings and the field for deleting are a clear red now, and no longer a pale pink.
+- **Messages in the dark:** those at the bottom, such as the one with Undo, are on dark grey and no longer on a white bar.
+
+In the light design nothing changes.
+
 ## 2.8.65 - 2027-01-01
 
 ### Sheets that are easy to close
